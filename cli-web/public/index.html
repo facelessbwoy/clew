@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#0c0c0e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Claude Code</title>
+  <link rel="preload" href="/vendor/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/vendor/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/vendor/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/vendor/xterm.css?v=1" />
+  <link rel="stylesheet" href="/live.css?v=9" />
+</head>
+<body>
+  <div class="shell" id="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" id="conn-dot" aria-hidden="true"></span>
+        <span class="brand-name">Claude Code</span>
+        <span class="brand-ver desktop-only">v2.1.88</span>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="View">
+        <button type="button" class="tab active" data-tab="pty" role="tab" aria-selected="true">CLI</button>
+        <button type="button" class="tab tab-settings" data-tab="settings" role="tab" aria-selected="false" aria-label="Settings" title="Settings">
+          <svg class="tab-gear" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span class="tab-label">Settings</span>
+        </button>
+      </nav>
+
+      <div class="telemetry desktop-only" id="telemetry">
+        <span id="stat-conn">…</span>
+        <span class="sep">·</span>
+        <span id="stat-size">—×—</span>
+        <span class="sep">·</span>
+        <span id="stat-bytes">0 B / 0 B</span>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn-icon" id="btn-restart" title="Restart CLI" aria-label="Restart CLI">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" />
+            <path d="M13.5 2.5v3h-3" />
+          </svg>
+          <span class="desktop-only">Restart</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- View 1: Live interactive PTY running node clew-code/dist/main.js -->
+    <main class="view active" id="view-pty">
+      <div class="term-wrap" id="term-wrap">
+        <div id="terminal"></div>
+      </div>
+
+      <div class="keybar" id="keybar" role="toolbar" aria-label="Terminal helper keys">
+        <div class="kgroup">
+          <button type="button" class="kbtn kbtn-mod" id="key-ctrl" data-key="ctrl" aria-pressed="false">Ctrl</button>
+          <button type="button" class="kbtn" id="key-tab" data-key="tab">Tab</button>
+          <button type="button" class="kbtn kbtn-mod" id="key-shift" data-key="shift" aria-pressed="false">Shift</button>
+          <button type="button" class="kbtn" id="key-esc" data-key="esc">Esc</button>
+        </div>
+        <span class="ksep" aria-hidden="true"></span>
+        <div class="kgroup kgroup-arrows">
+          <button type="button" class="kbtn kbtn-arrow" id="key-left" data-arrow="D" aria-label="Left arrow">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+          </button>
+          <button type="button" class="kbtn kbtn-arrow" id="key-up" data-arrow="A" aria-label="Up arrow">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10 8 5.5 12.5 10"/></svg>
+          </button>
+          <button type="button" class="kbtn kbtn-arrow" id="key-down" data-arrow="B" aria-label="Down arrow">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg>
+          </button>
+          <button type="button" class="kbtn kbtn-arrow" id="key-right" data-arrow="C" aria-label="Right arrow">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- View 2: Settings (flat Anthropic design, custom menus, Anthropic typography stack) -->
+    <main class="view" id="view-settings">
+      <div class="settings-scroll" id="settings-scroll">
+        <div class="settings-inner">
+
+          <header class="s-page-header">
+            <div class="s-title-row">
+              <svg class="s-title-gear" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+              <h1 class="s-title">Settings</h1>
+            </div>
+            <p class="s-subtitle">Adjust the terminal appearance and CLI launch configuration.</p>
+          </header>
+
+          <section class="s-group">
+            <h2 class="s-heading">Terminal</h2>
+
+            <div class="s-row">
+              <div class="s-label-col">
+                <span class="s-label" id="lbl-font-size">Font size</span>
+                <span class="s-desc">Applies live to the active terminal</span>
+              </div>
+              <div class="cselect" id="cselect-font-size" data-key="fontSize">
+                <button type="button" class="cselect-trigger" id="btn-font-size" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-font-size btn-font-size">
+                  <span class="cselect-value" id="val-font-size">Auto</span>
+                  <svg class="cselect-chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 6.2 8 10l3.8-3.8"/></svg>
+                </button>
+                <div class="cselect-menu" id="menu-font-size" role="listbox" aria-labelledby="lbl-font-size" hidden></div>
+              </div>
+            </div>
+
+            <div class="s-row">
+              <div class="s-label-col">
+                <span class="s-label" id="lbl-cursor-style">Cursor style</span>
+                <span class="s-desc">Shape of the terminal caret</span>
+              </div>
+              <div class="cselect" id="cselect-cursor-style" data-key="cursorStyle">
+                <button type="button" class="cselect-trigger" id="btn-cursor-style" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-cursor-style btn-cursor-style">
+                  <span class="cselect-value" id="val-cursor-style">Block</span>
+                  <svg class="cselect-chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 6.2 8 10l3.8-3.8"/></svg>
+                </button>
+                <div class="cselect-menu" id="menu-cursor-style" role="listbox" aria-labelledby="lbl-cursor-style" hidden></div>
+              </div>
+            </div>
+
+            <label class="s-row s-row-toggle">
+              <div class="s-label-col">
+                <span class="s-label">Blink cursor</span>
+              </div>
+              <span class="s-switch">
+                <input type="checkbox" id="set-cursor-blink" class="s-switch-input" checked />
+                <span class="s-switch-track" aria-hidden="true"><span class="s-switch-thumb"></span></span>
+              </span>
+            </label>
+
+            <label class="s-row s-row-toggle">
+              <div class="s-label-col">
+                <span class="s-label">Show helper key row</span>
+                <span class="s-desc">Ctrl, Tab, Shift, Esc, and arrow keys</span>
+              </div>
+              <span class="s-switch">
+                <input type="checkbox" id="set-show-keybar" class="s-switch-input" checked />
+                <span class="s-switch-track" aria-hidden="true"><span class="s-switch-thumb"></span></span>
+              </span>
+            </label>
+
+            <label class="s-row s-row-toggle">
+              <div class="s-label-col">
+                <span class="s-label">Haptic feedback</span>
+                <span class="s-desc">Subtle vibration when tapping helper keys</span>
+              </div>
+              <span class="s-switch">
+                <input type="checkbox" id="set-haptics" class="s-switch-input" checked />
+                <span class="s-switch-track" aria-hidden="true"><span class="s-switch-thumb"></span></span>
+              </span>
+            </label>
+          </section>
+
+          <section class="s-group">
+            <h2 class="s-heading">CLI Launch</h2>
+
+            <div class="s-row">
+              <div class="s-label-col">
+                <span class="s-label" id="lbl-provider">Provider</span>
+                <span class="s-desc" id="desc-provider">Native Anthropic API or in-process proxy</span>
+              </div>
+              <div class="cselect" id="cselect-provider" data-key="provider">
+                <button type="button" class="cselect-trigger" id="btn-provider" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-provider btn-provider">
+                  <span class="cselect-value" id="val-provider">Anthropic</span>
+                  <svg class="cselect-chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 6.2 8 10l3.8-3.8"/></svg>
+                </button>
+                <div class="cselect-menu" id="menu-provider" role="listbox" aria-labelledby="lbl-provider" hidden></div>
+              </div>
+            </div>
+
+            <div class="s-row" id="row-reasoning-effort" hidden>
+              <div class="s-label-col">
+                <span class="s-label" id="lbl-reasoning-effort">Reasoning effort</span>
+                <span class="s-desc">Nemotron 3.5 thinking depth</span>
+              </div>
+              <div class="cselect" id="cselect-reasoning-effort" data-key="reasoningEffort">
+                <button type="button" class="cselect-trigger" id="btn-reasoning-effort" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-reasoning-effort btn-reasoning-effort">
+                  <span class="cselect-value" id="val-reasoning-effort">High</span>
+                  <svg class="cselect-chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 6.2 8 10l3.8-3.8"/></svg>
+                </button>
+                <div class="cselect-menu" id="menu-reasoning-effort" role="listbox" aria-labelledby="lbl-reasoning-effort" hidden></div>
+              </div>
+            </div>
+
+            <div class="s-row s-row-field" id="row-provider-status">
+              <div class="s-label-head">
+                <label class="s-label" id="lbl-provider-key" for="set-api-key">API key</label>
+                <span class="s-key-badge" id="provider-key-badge">not set</span>
+              </div>
+              <div class="s-input-wrap">
+                <input type="password" id="set-api-key" class="s-input s-input-has-btn" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste API key" />
+                <button type="button" class="s-eye-btn" id="btn-toggle-key-vis" aria-label="Show API key" aria-pressed="false" title="Show API key">
+                  <svg id="icon-eye-open" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
+                    <circle cx="12" cy="12" r="2.8" />
+                  </svg>
+                  <svg id="icon-eye-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                    <path d="M3 3l18 18" />
+                    <path d="M10.6 10.6a2.8 2.8 0 0 0 3.8 3.8" />
+                    <path d="M9.4 5.9A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.1 4.1" />
+                    <path d="M6.4 8.2A17 17 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.6 0 3.1-.4 4.4-1" />
+                  </svg>
+                </button>
+              </div>
+              <div class="s-key-bar">
+                <div class="s-key-btns">
+                  <button type="button" class="btn btn-sm" id="btn-save-key">Save key</button>
+                  <button type="button" class="btn btn-sm" id="btn-test-provider">Test</button>
+                  <button type="button" class="btn btn-sm btn-ghost-danger" id="btn-clear-key" hidden>Clear</button>
+                </div>
+                <span class="s-desc" id="provider-test-msg">Stored in server memory only until restart</span>
+              </div>
+            </div>
+
+            <div class="s-row">
+              <div class="s-label-col">
+                <span class="s-label" id="lbl-perm-mode">Permission mode</span>
+                <span class="s-desc">Applied when restarting the CLI</span>
+              </div>
+              <div class="cselect" id="cselect-perm-mode" data-key="permissionMode">
+                <button type="button" class="cselect-trigger" id="btn-perm-mode" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-perm-mode btn-perm-mode">
+                  <span class="cselect-value" id="val-perm-mode">Default</span>
+                  <svg class="cselect-chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 6.2 8 10l3.8-3.8"/></svg>
+                </button>
+                <div class="cselect-menu" id="menu-perm-mode" role="listbox" aria-labelledby="lbl-perm-mode" hidden></div>
+              </div>
+            </div>
+
+            <label class="s-row s-row-field" for="set-model">
+              <span class="s-label">Model</span>
+              <input type="text" id="set-model" class="s-input" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Default, sonnet, opus, or model ID" />
+            </label>
+
+            <label class="s-row s-row-field" for="set-base-url">
+              <span class="s-label">Custom base URL <span class="s-opt">optional override</span></span>
+              <input type="url" id="set-base-url" class="s-input" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Leave blank for built-in provider proxy" />
+            </label>
+
+            <label class="s-row s-row-toggle">
+              <div class="s-label-col">
+                <span class="s-label">Use host ~/.claude.json</span>
+                <span class="s-desc">Disable the isolated config directory</span>
+              </div>
+              <span class="s-switch">
+                <input type="checkbox" id="set-default-cfg" class="s-switch-input" />
+                <span class="s-switch-track" aria-hidden="true"><span class="s-switch-thumb"></span></span>
+              </span>
+            </label>
+
+            <p class="s-note">
+              Selecting <strong>NVIDIA NIM</strong> routes the CLI through this server's loopback-only proxy (<code>/proxy/nim</code>). Keys entered above are held in server memory only until restart — never written to disk, browser storage, or logs.
+            </p>
+
+            <div class="s-actions">
+              <button type="button" class="btn btn-primary" id="btn-apply-restart">Apply &amp; restart CLI</button>
+              <button type="button" class="btn" id="btn-reset-settings">Reset defaults</button>
+            </div>
+          </section>
+
+          <section class="s-group">
+            <h2 class="s-heading">Environment</h2>
+            <dl class="s-dl" id="env-list">
+              <div class="s-kv"><dt>Entry</dt><dd>clew-code/dist/main.js</dd></div>
+              <div class="s-kv"><dt>Bundle</dt><dd id="env-dist">—</dd></div>
+              <div class="s-kv"><dt>Node</dt><dd id="env-node">—</dd></div>
+              <div class="s-kv"><dt>Source files</dt><dd id="env-src">—</dd></div>
+              <div class="s-kv"><dt>Branch</dt><dd id="env-branch">—</dd></div>
+              <div class="s-kv"><dt>API key</dt><dd id="env-key">—</dd></div>
+              <div class="s-kv"><dt>Base URL</dt><dd id="env-base">—</dd></div>
+            </dl>
+          </section>
+
+          <section class="s-group s-group-last">
+            <h2 class="s-heading">More</h2>
+            <p class="s-note">
+              On mobile, opening this preview in a standalone browser tab lets the keyboard dock directly below the helper row instead of overlapping an embedded sheet.
+            </p>
+            <div class="s-links">
+              <a class="s-link" href="/simulator.html">Legacy UI mirror ↗</a>
+              <button type="button" class="s-link-btn" id="btn-open-tab">Open standalone tab ↗</button>
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </main>
+
+    <div class="menu-backdrop" id="menu-backdrop" hidden></div>
+  </div>
+
+  <script src="/vendor/xterm.js?v=1"></script>
+  <script src="/vendor/addon-fit.js?v=1"></script>
+  <script src="/vendor/addon-web-links.js?v=1"></script>
+  <script src="/live.js?v=9"></script>
+</body>
+</html>

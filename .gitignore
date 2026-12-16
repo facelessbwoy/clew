@@ -1,0 +1,15 @@
+# Dependencies & build output
+node_modules/
+clew-code/dist/
+dist/
+build/
+
+# Secrets & local env files
+.env
+.env.*
+!.env.example
+
+# OS / editor / runtime junk
+.DS_Store
+*.log
+.claude/
