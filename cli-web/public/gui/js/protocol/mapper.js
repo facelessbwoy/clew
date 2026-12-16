@@ -283,7 +283,7 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
       },
     }));
     lastToolKind = 'done';
-    if (onTurnComplete) onTurnComplete();
+    if (onTurnComplete) onTurnComplete({ isError });
   }
 
   function handleCliEvent(obj) {

@@ -1,0 +1,164 @@
+/**
+ * Client-side priority FIFO message queue mirroring clew-code/src/utils/messageQueueManager.ts
+ * and cli/print.ts's drainCommandQueue() batching semantics.
+ *
+ * Priority order: 'now' (0) > 'next' (1, default for user prompts) > 'later' (2).
+ * Within the same priority level, items are dequeued FIFO.
+ */
+const PRIORITY_ORDER = {
+  now: 0,
+  next: 1,
+  later: 2,
+};
+
+let seq = 1;
+
+export function isQueuedItemEditable(item) {
+  return Boolean(item) && item.mode !== 'task-notification' && !item.isMeta;
+}
+
+export function isQueuedItemVisible(item) {
+  if (!item) return false;
+  if (item.origin?.kind === 'channel') return true;
+  return isQueuedItemEditable(item);
+}
+
+function canBatchWith(head, next) {
+  if (!head || !next) return false;
+  if (head.mode !== 'prompt' || next.mode !== 'prompt') return false;
+  if (head.isMeta || next.isMeta) return false;
+  return (head.workload || '') === (next.workload || '');
+}
+
+export function createMessageQueue() {
+  let queue = [];
+  let snapshot = Object.freeze([]);
+  const listeners = new Set();
+
+  const notify = () => {
+    snapshot = Object.freeze([...queue]);
+    for (const fn of listeners) fn(snapshot);
+  };
+
+  const findBestIndex = (filter) => {
+    let bestIdx = -1;
+    let bestPriority = Infinity;
+    for (let i = 0; i < queue.length; i += 1) {
+      const cmd = queue[i];
+      if (filter && !filter(cmd)) continue;
+      const p = PRIORITY_ORDER[cmd.priority ?? 'next'] ?? 1;
+      if (p < bestPriority) {
+        bestIdx = i;
+        bestPriority = p;
+      }
+    }
+    return bestIdx;
+  };
+
+  return {
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    getSnapshot: () => snapshot,
+    getAll: () => [...queue],
+    size: () => queue.length,
+    hasItems: () => queue.length > 0,
+
+    enqueue(command) {
+      const value = typeof command === 'string' ? command : String(command?.value ?? '');
+      if (!value.trim()) return null;
+      const entry = {
+        id: command?.id || `q_${seq++}`,
+        value,
+        mode: command?.mode || 'prompt',
+        priority: command?.priority || 'next',
+        isMeta: Boolean(command?.isMeta),
+        origin: command?.origin || null,
+        workload: command?.workload || '',
+        createdAt: Date.now(),
+      };
+      queue.push(entry);
+      notify();
+      return entry;
+    },
+
+    peek(filter) {
+      const idx = findBestIndex(filter);
+      return idx >= 0 ? queue[idx] : undefined;
+    },
+
+    dequeue(filter) {
+      const idx = findBestIndex(filter);
+      if (idx < 0) return undefined;
+      const [item] = queue.splice(idx, 1);
+      notify();
+      return item;
+    },
+
+    /**
+     * Mirrors print.ts:drainCommandQueue() — pulls the highest-priority item and
+     * greedily coalesces consecutive prompt-mode followers into a single follow-up turn.
+     */
+    drainBatch(filter) {
+      const head = this.dequeue(filter);
+      if (!head) return null;
+      const batch = [head];
+      if (head.mode === 'prompt') {
+        while (canBatchWith(head, this.peek(filter))) {
+          const next = this.dequeue(filter);
+          if (!next) break;
+          batch.push(next);
+        }
+      }
+      const combinedText = batch.length === 1
+        ? batch[0].value
+        : batch.map((c) => c.value).join('\n\n');
+      return { batch, combinedText };
+    },
+
+    /**
+     * Mirrors messageQueueManager.ts:popAllEditable() — pulls all editable queued
+     * items back into the composer input joined by `\n`, leaving non-editable items queued.
+     */
+    popAllEditable(currentInput = '') {
+      if (queue.length === 0) return null;
+      const editable = [];
+      const remaining = [];
+      for (const cmd of queue) {
+        if (isQueuedItemEditable(cmd)) editable.push(cmd);
+        else remaining.push(cmd);
+      }
+      if (editable.length === 0) return null;
+      queue = remaining;
+      notify();
+      const texts = editable.map((c) => c.value);
+      const joined = [...texts, currentInput].filter((s) => Boolean(s && s.trim())).join('\n');
+      return { text: joined, count: editable.length, items: editable };
+    },
+
+    removeById(id) {
+      const idx = queue.findIndex((c) => c.id === id);
+      if (idx < 0) return null;
+      const [removed] = queue.splice(idx, 1);
+      notify();
+      return removed;
+    },
+
+    promoteToNow(id) {
+      const idx = queue.findIndex((c) => c.id === id);
+      if (idx < 0) return null;
+      const [item] = queue.splice(idx, 1);
+      item.priority = 'now';
+      queue.unshift(item);
+      notify();
+      return item;
+    },
+
+    clear() {
+      if (queue.length === 0) return;
+      queue = [];
+      notify();
+    },
+  };
+}
