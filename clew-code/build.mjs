@@ -18,7 +18,6 @@ const STUB_PACKAGES = new Set([
   '@ant/computer-use-mcp',
   '@ant/computer-use-swift',
   'audio-capture-napi',
-  'color-diff-napi',
   'image-processor-napi',
   'modifiers-napi',
   'url-handler-napi',
@@ -194,12 +193,6 @@ const NAMED_STUBS = {
     export const createClaudeForChromeMcpServer = () => null;
     export default {};
   `,
-  'color-diff-napi': `
-    export class ColorDiff { static diff() { return []; } }
-    export class ColorFile { constructor() {} }
-    export const getSyntaxTheme = () => null;
-    export default { ColorDiff, ColorFile, getSyntaxTheme };
-  `,
   '@opentelemetry/api': `
     const noopSpan = {
       setAttribute() { return noopSpan; },
@@ -304,6 +297,14 @@ const claudeLocalPlugin = {
       if (spec === 'bun:bundle') {
         return { path: bunBundleStubFile };
       }
+      // Route color-diff-napi to the built-in pure-TS implementation instead of
+      // the no-op stub (which lacks ColorFile.render / ColorDiff.render).
+      if (spec === 'color-diff-napi') {
+        const tsColorDiff = resolveTsCandidate(
+          path.join(SRC_DIR, 'native-ts', 'color-diff', 'index.ts'),
+        );
+        if (tsColorDiff) return { path: tsColorDiff };
+      }
       if (isStubPackage(spec)) {
         return { path: spec, namespace: 'noop-stub' };
       }
@@ -350,6 +351,18 @@ const claudeLocalPlugin = {
       // commander >= 13 rejects multi-char short flags like '-d2e'
       if (args.path.endsWith('/src/main.tsx') && src.includes("'-d2e, --debug-to-stderr'")) {
         src = src.replace("'-d2e, --debug-to-stderr'", "'--debug-to-stderr'");
+      }
+      // highlight.js 11.x exposes `_emitter` rather than `emitter`
+      if (
+        args.path.endsWith('/src/native-ts/color-diff/index.ts') &&
+        src.includes('result.emitter')
+      ) {
+        src = src
+          .replaceAll('result.emitter', '(result.emitter ?? result._emitter)')
+          .replace(
+            'Object.keys((result.emitter ?? result._emitter))',
+            'Object.keys((result.emitter ?? result._emitter) ?? {})',
+          );
       }
       const ext = path.extname(args.path).slice(1);
       const loader = ext === 'tsx' ? 'tsx' : ext === 'ts' ? 'ts' : ext === 'jsx' ? 'jsx' : 'js';
