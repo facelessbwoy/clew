@@ -1380,6 +1380,192 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (pathname === '/api/workspace/list' && req.method === 'GET') {
+      const rootReal = fs.realpathSync(WORKSPACE_ROOT);
+      const rawDir = String(url.searchParams.get('dir') || '').replace(/^\/+/, '');
+      const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+      const targetAbs = rawDir ? path.resolve(WORKSPACE_ROOT, rawDir) : WORKSPACE_ROOT;
+      if (targetAbs !== WORKSPACE_ROOT && !targetAbs.startsWith(WORKSPACE_ROOT + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const relCheck = path.relative(WORKSPACE_ROOT, targetAbs).split(path.sep).join('/');
+      if (relCheck === '.git' || relCheck.startsWith('.git/')) {
+        return sendJson(res, 403, { error: 'Access to .git is forbidden' });
+      }
+      if (!fs.existsSync(targetAbs)) return sendJson(res, 200, { dir: rawDir, entries: [] });
+      const targetReal = fs.realpathSync(targetAbs);
+      if (targetReal !== rootReal && !targetReal.startsWith(rootReal + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+
+      if (q) {
+        const matches = [];
+        const walk = (absDir, depth) => {
+          if (depth > 6 || matches.length >= 60) return;
+          let items;
+          try { items = fs.readdirSync(absDir, { withFileTypes: true }); } catch { return; }
+          for (const d of items) {
+            if (matches.length >= 60) return;
+            if (d.name === '.git' || d.name === 'node_modules') continue;
+            const childAbs = path.join(absDir, d.name);
+            const rel = path.relative(rootReal, childAbs).split(path.sep).join('/');
+            if (rel.toLowerCase().includes(q)) {
+              let size = 0;
+              let mtimeMs = 0;
+              try {
+                const st = fs.statSync(childAbs);
+                size = st.size;
+                mtimeMs = st.mtimeMs;
+              } catch {}
+              matches.push({ name: d.name, path: rel, type: d.isDirectory() ? 'dir' : 'file', size, mtimeMs });
+            }
+            if (d.isDirectory()) walk(childAbs, depth + 1);
+          }
+        };
+        walk(rootReal, 0);
+        matches.sort((a, b) => (a.type === b.type ? a.path.localeCompare(b.path) : (a.type === 'dir' ? -1 : 1)));
+        return sendJson(res, 200, { dir: rawDir, query: q, entries: matches });
+      }
+
+      let dirents;
+      try { dirents = fs.readdirSync(targetReal, { withFileTypes: true }); } catch (err) {
+        return sendJson(res, 500, { error: err.message });
+      }
+      const entries = [];
+      for (const d of dirents) {
+        if (d.name === '.git') continue;
+        const childAbs = path.join(targetReal, d.name);
+        const rel = path.relative(rootReal, childAbs).split(path.sep).join('/');
+        let size = 0;
+        let mtimeMs = 0;
+        try {
+          const st = fs.statSync(childAbs);
+          size = st.size;
+          mtimeMs = st.mtimeMs;
+        } catch {}
+        entries.push({ name: d.name, path: rel, type: d.isDirectory() ? 'dir' : 'file', size, mtimeMs });
+      }
+      entries.sort((a, b) => {
+        if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
+        return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+      });
+      return sendJson(res, 200, { dir: path.relative(rootReal, targetReal).split(path.sep).join('/'), entries });
+    }
+
+    if (pathname === '/api/workspace/save' && req.method === 'POST') {
+      const body = await readJsonBody(req, 1024 * 1024);
+      const rawPath = String(body.path || '').trim();
+      if (!rawPath) return sendJson(res, 400, { error: 'Missing path' });
+      const rootReal = fs.realpathSync(WORKSPACE_ROOT);
+      const abs = path.isAbsolute(rawPath) ? path.resolve(rawPath) : path.resolve(WORKSPACE_ROOT, rawPath);
+      if (abs === WORKSPACE_ROOT || !abs.startsWith(WORKSPACE_ROOT + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const rel = path.relative(WORKSPACE_ROOT, abs).split(path.sep).join('/');
+      if (rel === '.git' || rel.startsWith('.git/')) {
+        return sendJson(res, 403, { error: 'Refusing to write inside .git' });
+      }
+      const parent = path.dirname(abs);
+      fs.mkdirSync(parent, { recursive: true });
+      const parentReal = fs.realpathSync(parent);
+      if (parentReal !== rootReal && !parentReal.startsWith(rootReal + path.sep)) {
+        return sendJson(res, 403, { error: 'Parent escapes workspace root' });
+      }
+      const content = String(body.content ?? '');
+      const finalPath = path.join(parentReal, path.basename(abs));
+      if (fs.existsSync(finalPath)) {
+        const finalReal = fs.realpathSync(finalPath);
+        if (finalReal === rootReal || !finalReal.startsWith(rootReal + path.sep)) {
+          return sendJson(res, 403, { error: 'Target escapes workspace root' });
+        }
+        const relReal = path.relative(rootReal, finalReal).split(path.sep).join('/');
+        if (relReal === '.git' || relReal.startsWith('.git/')) {
+          return sendJson(res, 403, { error: 'Refusing to write inside .git' });
+        }
+      } else {
+        try {
+          if (fs.lstatSync(finalPath).isSymbolicLink()) {
+            return sendJson(res, 403, { error: 'Refusing to write through dangling symlink' });
+          }
+        } catch {}
+      }
+      fs.writeFileSync(finalPath, content, 'utf8');
+      getWorkspaceFiles(true);
+      return sendJson(res, 200, { path: rel, bytes: Buffer.byteLength(content, 'utf8') });
+    }
+
+    if (pathname === '/api/workspace/delete' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const rawPath = String(body.path || '').trim();
+      if (!rawPath) return sendJson(res, 400, { error: 'Missing path' });
+      const rootReal = fs.realpathSync(WORKSPACE_ROOT);
+      const abs = path.isAbsolute(rawPath) ? path.resolve(rawPath) : path.resolve(WORKSPACE_ROOT, rawPath);
+      if (abs === WORKSPACE_ROOT || !abs.startsWith(WORKSPACE_ROOT + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const rel = path.relative(WORKSPACE_ROOT, abs).split(path.sep).join('/');
+      if (rel === '.git' || rel.startsWith('.git/')) {
+        return sendJson(res, 403, { error: 'Refusing to delete inside .git' });
+      }
+      if (!fs.existsSync(abs)) return sendJson(res, 404, { error: 'Not found' });
+      const real = fs.realpathSync(abs);
+      if (real === rootReal || !real.startsWith(rootReal + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const st = fs.statSync(real);
+      if (!st.isFile()) return sendJson(res, 400, { error: 'Only files can be deleted from the viewer' });
+      fs.unlinkSync(real);
+      getWorkspaceFiles(true);
+      return sendJson(res, 200, { deleted: rel });
+    }
+
+    if (pathname === '/api/workspace/download' && req.method === 'GET') {
+      const rawPath = String(url.searchParams.get('path') || '').trim();
+      const asDl = url.searchParams.get('dl') === '1';
+      if (!rawPath) return sendJson(res, 400, { error: 'Missing path' });
+      const rootReal = fs.realpathSync(WORKSPACE_ROOT);
+      const abs = path.isAbsolute(rawPath) ? path.resolve(rawPath) : path.resolve(WORKSPACE_ROOT, rawPath);
+      if (abs === WORKSPACE_ROOT || !abs.startsWith(WORKSPACE_ROOT + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const relCheck = path.relative(WORKSPACE_ROOT, abs).split(path.sep).join('/');
+      if (relCheck === '.git' || relCheck.startsWith('.git/')) {
+        return sendJson(res, 403, { error: 'Access to .git is forbidden' });
+      }
+      if (!fs.existsSync(abs)) return sendJson(res, 404, { error: 'Not found' });
+      const real = fs.realpathSync(abs);
+      if (real !== rootReal && !real.startsWith(rootReal + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const relReal = path.relative(rootReal, real).split(path.sep).join('/');
+      if (relReal === '.git' || relReal.startsWith('.git/')) {
+        return sendJson(res, 403, { error: 'Access to .git is forbidden' });
+      }
+      const st = fs.statSync(real);
+      if (!st.isFile() || st.size > 5 * 1024 * 1024) {
+        return sendJson(res, 400, { error: 'Unsupported or oversized file (>5MB)' });
+      }
+      const ext = path.extname(real).toLowerCase();
+      const mimeMap = {
+        '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
+        '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8',
+        '.js': 'text/javascript; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
+      };
+      const safeType = (!asDl && (ext === '.html' || ext === '.htm' || ext === '.svg'))
+        ? 'text/plain; charset=utf-8'
+        : (mimeMap[ext] || 'text/plain; charset=utf-8');
+      const headers = {
+        'Content-Type': asDl ? 'application/octet-stream' : safeType,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      };
+      if (asDl) {
+        headers['Content-Disposition'] = `attachment; filename="${path.basename(real).replace(/"/g, '')}"`;
+      }
+      res.writeHead(200, headers);
+      return fs.createReadStream(real).pipe(res);
+    }
+
     if (pathname === '/api/tool/file-raw' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const rawPath = String(body.path || '').trim();

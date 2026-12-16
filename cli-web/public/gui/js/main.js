@@ -15,6 +15,7 @@ import { applyTheme, loadPrefs, savePrefs } from './state/prefs.js';
 import { deriveTitle, saveSessions, upsertSession } from './state/sessions.js';
 import { createInitialState, createStore } from './state/store.js';
 import { mountSettingsPanel } from './views/settings-panel.js';
+import { mountWorkspaceManager } from '../modules/workspaceManager/index.js';
 
 let prefs = loadPrefs();
 applyTheme(prefs.theme);
@@ -30,6 +31,7 @@ const sidebarEl = document.getElementById('gui-sidebar');
 const scrim = document.getElementById('gui-scrim');
 const settingsRoot = document.getElementById('gui-settings-root');
 const inspectorRoot = document.getElementById('gui-inspector-root');
+const workspaceRoot = document.getElementById('gui-workspace-root');
 
 const store = createStore(createInitialState(prefs));
 
@@ -72,6 +74,10 @@ function setSidebarOpen(open) {
 scrim.addEventListener('click', () => setSidebarOpen(false));
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (!workspaceRoot.hidden) {
+    workspaceManager.setOpen(false);
+    return;
+  }
   if (!inspectorRoot.hidden) {
     inspector.setOpen(false);
     return;
@@ -79,6 +85,11 @@ document.addEventListener('keydown', (e) => {
   if (settingsRoot.hidden && store.getState().sidebarOpen) {
     setSidebarOpen(false);
   }
+});
+
+const workspaceManager = mountWorkspaceManager(workspaceRoot, {
+  getState: () => store.getState(),
+  onClose: () => workspaceManager.setOpen(false),
 });
 
 const inspector = mountInspector(inspectorRoot, {
@@ -159,7 +170,7 @@ function selectChat(id) {
 
 const header = mountHeader(document.getElementById('gui-header'), {
   onToggleSidebar: () => setSidebarOpen(!store.getState().sidebarOpen),
-  onOpenInspector: () => inspector.setOpen(true),
+  onOpenInspector: () => workspaceManager.setOpen(true),
   onOpenSettings: () => settingsPanel.setOpen(true),
   onNewSession: startNewChat,
   onRenameActive: () => renameChat(store.getState().activeChatId, store.getState().activeTitle),
@@ -283,6 +294,7 @@ store.subscribe((state) => {
   transcript.update(state);
   composer.update(state);
   inspector.refresh();
+  workspaceManager.refresh();
   syncSpinnerTimers(state);
 });
 
