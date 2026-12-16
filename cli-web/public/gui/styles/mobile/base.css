@@ -1,10 +1,10 @@
 /* Mobile base layout rules (<= 860px) */
 .gui-transcript {
-  padding: 16px 14px 12px;
+  padding: 12px 12px 10px;
 }
 
 .gui-composer-wrap {
-  padding: 6px 12px max(12px, env(safe-area-inset-bottom));
+  padding: 4px 10px max(10px, env(safe-area-inset-bottom));
 }
 
 .msg-user {
@@ -12,5 +12,5 @@
 }
 
 .msg-text pre {
-  font-size: 12px;
+  font-size: 11px;
 }

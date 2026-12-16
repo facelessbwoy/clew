@@ -36,9 +36,9 @@
 .sb-brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   font-family: var(--serif);
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 500;
   color: var(--fg);
   letter-spacing: -0.015em;
@@ -51,8 +51,8 @@
 
 .sb-close-btn {
   appearance: none;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -78,15 +78,15 @@
   appearance: none;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
   width: 100%;
-  height: 38px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 9px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--fg);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 450;
   text-align: left;
   cursor: pointer;

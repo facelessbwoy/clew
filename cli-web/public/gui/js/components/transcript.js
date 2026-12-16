@@ -177,11 +177,20 @@ function copyText(text, btn) {
   }).catch(() => {});
 }
 
+const USER_TRUNCATE_CHARS = 260;
+const USER_TRUNCATE_LINES = 6;
+
+function shouldTruncateUserText(text) {
+  const s = String(text || '');
+  return s.length > USER_TRUNCATE_CHARS || s.split('\n').length > USER_TRUNCATE_LINES;
+}
+
 export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked, onToggleBlock, onPermissionDecision }) {
   const inner = document.createElement('div');
   inner.className = 'tx-inner';
   root.innerHTML = '';
   root.append(inner);
+  const expandedUserIds = new Set();
 
   // Delegate code block Copy buttons inside rendered markdown
   root.addEventListener('click', (e) => {
@@ -234,7 +243,40 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           wrap.className = 'msg-user-wrap';
           const bubble = document.createElement('div');
           bubble.className = 'msg-user';
-          bubble.textContent = item.text;
+
+          const isLong = shouldTruncateUserText(item.text);
+          const itemKey = item.id || item.text.slice(0, 48);
+          const expanded = expandedUserIds.has(itemKey);
+
+          const body = document.createElement('div');
+          body.className = `msg-user-body${isLong && !expanded ? ' clamped' : ''}`;
+          body.textContent = item.text;
+          bubble.append(body);
+
+          if (isLong) {
+            bubble.classList.add('truncatable');
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = `msg-user-toggle${expanded ? ' expanded' : ''}`;
+            toggle.setAttribute('aria-expanded', String(expanded));
+            const lbl = document.createElement('span');
+            lbl.textContent = expanded ? 'Show less' : 'Show more';
+            const chev = document.createElement('span');
+            chev.className = 'msg-user-chev';
+            chev.innerHTML = ICONS.chevDown;
+            toggle.append(lbl, chev);
+            toggle.addEventListener('click', () => {
+              const nowOpen = !expandedUserIds.has(itemKey);
+              if (nowOpen) expandedUserIds.add(itemKey);
+              else expandedUserIds.delete(itemKey);
+              body.classList.toggle('clamped', !nowOpen);
+              toggle.classList.toggle('expanded', nowOpen);
+              toggle.setAttribute('aria-expanded', String(nowOpen));
+              lbl.textContent = nowOpen ? 'Show less' : 'Show more';
+            });
+            bubble.append(toggle);
+          }
+
           const acts = document.createElement('div');
           acts.className = 'msg-actions';
           const editBtn = document.createElement('button');
