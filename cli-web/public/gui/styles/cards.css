@@ -423,6 +423,215 @@
 }
 .perm-btn.deny:hover { background: var(--surface-press); }
 
+/* Interactive AskUserQuestion card (single/multi-select, Other, preview, step tabs) */
+.ask-card {
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ask-top {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ask-badge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ask-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ask-tab {
+  appearance: none;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface-subtle);
+  color: var(--fg-muted);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.ask-tab.answered { color: var(--ok); border-color: var(--ok); }
+.ask-tab.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.ask-q-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.ask-chip {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--fg-muted);
+  background: var(--surface-press);
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+
+.ask-hint {
+  font-size: 11.5px;
+  color: var(--fg-dim);
+}
+
+.ask-question {
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.38;
+  color: var(--fg);
+}
+
+.ask-options {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+}
+
+.ask-opt {
+  appearance: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--rule-strong);
+  background: var(--surface-subtle);
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ask-opt:hover { background: var(--surface-press); border-color: var(--rule-hover); }
+.ask-opt.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ask-mark {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--rule-hover);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--accent-fg);
+  flex-shrink: 0;
+}
+
+.ask-mark.is-check { border-radius: 4px; }
+.ask-opt.selected .ask-mark {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+}
+
+.ask-opt-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ask-opt-label {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.ask-opt-desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+}
+
+.ask-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  background: var(--code-bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.ask-input:focus { outline: none; border-color: var(--accent); }
+
+.ask-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ask-preview-head {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-dim);
+}
+
+.ask-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.ask-nav-right {
+  display: flex;
+  gap: 7px;
+}
+
+.ask-nav-btn {
+  appearance: none;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ask-nav-btn.primary {
+  background: var(--accent-fill);
+  border: 1px solid var(--accent-fill);
+  color: var(--accent-fg);
+}
+.ask-nav-btn.primary:hover:not(:disabled) { background: var(--accent-fill-hover); }
+.ask-nav-btn.primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.ask-nav-btn.secondary {
+  background: transparent;
+  border: 1px solid var(--rule-hover);
+  color: var(--fg);
+}
+.ask-nav-btn.secondary:hover { background: var(--surface-press); }
+
 /* Inspector dialog (opened from folder icon or Skills/Tools sidebar link) */
 .ins-section {
   display: flex;

@@ -1,0 +1,9 @@
+/* Desktop collapsible inline side rail (>= 861px) */
+.gui-sidebar {
+  position: relative;
+  transform: none;
+}
+
+.gui-shell.sidebar-open .gui-sidebar {
+  width: var(--sidebar-w);
+}

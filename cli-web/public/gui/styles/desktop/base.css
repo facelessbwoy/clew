@@ -1,0 +1,16 @@
+/* Desktop base layout rules (>= 861px) */
+.gui-scrim {
+  display: none !important;
+}
+
+.gui-transcript {
+  padding: 22px 24px 16px;
+}
+
+.tx-inner {
+  max-width: 780px;
+}
+
+.msg-user {
+  max-width: min(76%, 560px);
+}
