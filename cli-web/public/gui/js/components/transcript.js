@@ -20,15 +20,15 @@ const STARTERS = [
 ];
 
 const TOOL_COUNTS = {
-  Read: ['Read', 'file', 'files'],
-  Write: ['Wrote', 'file', 'files'],
-  Edit: ['Edited', 'file', 'files'],
-  NotebookEdit: ['Edited', 'notebook', 'notebooks'],
-  Bash: ['Ran', 'command', 'commands'],
-  Grep: ['Searched', 'pattern', 'patterns'],
-  Glob: ['Found', 'path', 'paths'],
-  WebFetch: ['Fetched', 'page', 'pages'],
-  WebSearch: ['Searched web', 'time', 'times'],
+  Read: { done: 'Read', active: 'Reading', sg: 'file', pl: 'files' },
+  Write: { done: 'Wrote', active: 'Writing', sg: 'file', pl: 'files' },
+  Edit: { done: 'Edited', active: 'Editing', sg: 'file', pl: 'files' },
+  NotebookEdit: { done: 'Edited', active: 'Editing', sg: 'notebook', pl: 'notebooks' },
+  Bash: { done: 'Ran', active: 'Running', sg: 'command', pl: 'commands' },
+  Grep: { done: 'Searched', active: 'Searching', sg: 'pattern', pl: 'patterns' },
+  Glob: { done: 'Found', active: 'Finding', sg: 'path', pl: 'paths' },
+  WebFetch: { done: 'Fetched', active: 'Fetching', sg: 'page', pl: 'pages' },
+  WebSearch: { done: 'Searched web', active: 'Searching web', sg: 'time', pl: 'times' },
 };
 
 function fmtSecs(ms) {
@@ -46,7 +46,10 @@ function summarizeWorkGroup(blocks, { isActive, isLastWork, workedMs }) {
       thoughtCount += 1;
       thoughtMs += b.durationMs || 0;
     } else if (b.type === 'tool_use') {
-      counts.set(b.name, (counts.get(b.name) || 0) + 1);
+      const rec = counts.get(b.name) || { done: 0, running: 0 };
+      if (b.status === 'running') rec.running += 1;
+      else rec.done += 1;
+      counts.set(b.name, rec);
     }
   }
 
@@ -55,12 +58,18 @@ function summarizeWorkGroup(blocks, { isActive, isLastWork, workedMs }) {
     const tDur = fmtSecs(thoughtMs);
     parts.push(tDur && counts.size === 0 ? `Thought for ${tDur}` : 'Thought');
   }
-  for (const [name, n] of counts.entries()) {
+  for (const [name, rec] of counts.entries()) {
     const spec = TOOL_COUNTS[name];
     if (spec) {
-      parts.push(`${spec[0]} ${n} ${n === 1 ? spec[1] : spec[2]}`);
+      if (rec.done > 0) {
+        parts.push(`${spec.done} ${rec.done} ${rec.done === 1 ? spec.sg : spec.pl}`);
+      }
+      if (rec.running > 0) {
+        parts.push(`${spec.active} ${rec.running} ${rec.running === 1 ? spec.sg : spec.pl}`);
+      }
     } else {
-      parts.push(`Used ${name}${n > 1 ? ` ×${n}` : ''}`);
+      if (rec.done > 0) parts.push(`Used ${name}${rec.done > 1 ? ` ×${rec.done}` : ''}`);
+      if (rec.running > 0) parts.push(`Running ${name}${rec.running > 1 ? ` ×${rec.running}` : ''}`);
     }
   }
 
@@ -208,7 +217,9 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           el.textContent = item.text;
           inner.append(el);
         } else if (item.kind === 'permission') {
-          inner.append(renderPermissionCard(item, onPermissionDecision));
+          if (!item.resolution) {
+            inner.append(renderPermissionCard(item, onPermissionDecision));
+          }
         } else if (item.kind === 'assistant') {
           const wrap = document.createElement('article');
           wrap.className = 'msg-assistant';

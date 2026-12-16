@@ -1,19 +1,20 @@
 /**
  * Semantic tool-call mapper: maps Claude Code tool names to crisp icons,
- * human action verbs (Read/Wrote/Edited/Ran/Searched/Fetched), and expandable JSON/output.
+ * tense-aware action verbs (Writing… -> Wrote / Running… -> Ran),
+ * and expandable JSON/output.
  */
 import { ICONS } from './icons.js';
 
 const TOOL_MAP = {
-  Read: { icon: ICONS.file, verb: 'Read' },
-  Write: { icon: ICONS.file, verb: 'Wrote' },
-  Edit: { icon: ICONS.edit, verb: 'Edited' },
-  NotebookEdit: { icon: ICONS.edit, verb: 'Edited notebook' },
-  Bash: { icon: ICONS.terminal, verb: 'Ran' },
-  Grep: { icon: ICONS.search, verb: 'Searched' },
-  Glob: { icon: ICONS.search, verb: 'Found' },
-  WebFetch: { icon: ICONS.globe, verb: 'Fetched' },
-  WebSearch: { icon: ICONS.globe, verb: 'Searched web' },
+  Read: { icon: ICONS.file, active: 'Reading…', done: 'Read', fail: 'Read' },
+  Write: { icon: ICONS.file, active: 'Writing…', done: 'Wrote', fail: 'Write' },
+  Edit: { icon: ICONS.edit, active: 'Editing…', done: 'Edited', fail: 'Edit' },
+  NotebookEdit: { icon: ICONS.edit, active: 'Editing notebook…', done: 'Edited notebook', fail: 'Edit notebook' },
+  Bash: { icon: ICONS.terminal, active: 'Running…', done: 'Ran', fail: 'Run' },
+  Grep: { icon: ICONS.search, active: 'Searching…', done: 'Searched', fail: 'Search' },
+  Glob: { icon: ICONS.search, active: 'Finding…', done: 'Found', fail: 'Find' },
+  WebFetch: { icon: ICONS.globe, active: 'Fetching…', done: 'Fetched', fail: 'Fetch' },
+  WebSearch: { icon: ICONS.globe, active: 'Searching web…', done: 'Searched web', fail: 'Web search' },
 };
 
 function shortPath(p) {
@@ -37,8 +38,18 @@ function summarizeInput(name, input, inputRaw) {
   return name === 'Tool' ? '…' : '';
 }
 
+export function getToolVerb(name, status) {
+  const entry = TOOL_MAP[name];
+  if (entry) {
+    if (status === 'running') return entry.active;
+    if (status === 'err') return entry.fail;
+    return entry.done;
+  }
+  return status === 'running' ? `Running ${name}…` : name;
+}
+
 export function renderToolCard(block, onToggle) {
-  const mapping = TOOL_MAP[block.name] || { icon: ICONS.wrench, verb: block.name };
+  const mapping = TOOL_MAP[block.name] || { icon: ICONS.wrench };
   const classes = ['tool-card'];
   if (block.open) classes.push('open');
   if (block.status === 'err') classes.push('error');
@@ -57,7 +68,7 @@ export function renderToolCard(block, onToggle) {
 
   const verb = document.createElement('span');
   verb.className = 'tool-verb';
-  verb.textContent = mapping.verb;
+  verb.textContent = getToolVerb(block.name, block.status);
 
   const summary = document.createElement('span');
   summary.className = 'tool-summary';
