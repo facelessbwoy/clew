@@ -38,6 +38,7 @@ cli-web/public/gui/
     │   └── transport.js         # /ws/stdio WebSocket client (prompt, allow/deny, SIGINT)
     ├── components/
     │   ├── icons.js             # Crisp stroke SVG icon library
+    │   ├── spinner-verbs.js     # Exact 187 Claude Code spinner verbs & glyph frames
     │   ├── header.js            # [sidebar-open] [Chat Title ▾] [folder]
     │   ├── sidebar.js           # Brand, New chat, Search, Tools & map, grouped Chats, Settings
     │   ├── inspector.js         # Workspace & Tools modal (session info, usage, tools, map)

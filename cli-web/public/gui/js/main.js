@@ -8,6 +8,7 @@ import { mountHeader } from './components/header.js';
 import { mountInspector } from './components/inspector.js';
 import { mountSidebar } from './components/sidebar.js';
 import { mountTranscript } from './components/transcript.js';
+import { pickSpinnerVerb, SPINNER_FRAMES } from './components/spinner-verbs.js';
 import { createEventMapper } from './protocol/mapper.js';
 import { createStdioTransport } from './protocol/transport.js';
 import { applyTheme, loadPrefs, savePrefs } from './state/prefs.js';
@@ -193,6 +194,7 @@ function sendPrompt(text) {
     ...s,
     busy: true,
     activeTurnStartedAt: Date.now(),
+    thinkingVerb: pickSpinnerVerb(s.thinkingVerb),
     activeTitle: s.activeTitle === 'New chat' ? deriveTitle([{ kind: 'user', text }]) : s.activeTitle,
   }));
   persistCurrentChat();
@@ -225,12 +227,53 @@ const transcript = mountTranscript(document.getElementById('gui-transcript'), {
   },
 });
 
+// Lightweight spinner animation: updates glyphs/elapsed in-place (no full re-render),
+// and rotates Claude Code thinking verbs every ~4.5s while a turn is active.
+let spinnerFrameTimer = null;
+let spinnerVerbTimer = null;
+let spinnerFrameIdx = 0;
+
+function syncSpinnerTimers(state) {
+  if (state.busy) {
+    if (!spinnerFrameTimer) {
+      spinnerFrameTimer = setInterval(() => {
+        spinnerFrameIdx = (spinnerFrameIdx + 1) % SPINNER_FRAMES.length;
+        const ch = SPINNER_FRAMES[spinnerFrameIdx];
+        document.querySelectorAll('.spinner-glyph').forEach((el) => { el.textContent = ch; });
+        const started = store.getState().activeTurnStartedAt;
+        const secs = started ? Math.floor((Date.now() - started) / 1000) : 0;
+        const label = secs >= 1 ? `${secs}s` : '';
+        document.querySelectorAll('.spinner-elapsed').forEach((el) => { el.textContent = label; });
+      }, 120);
+    }
+    if (!spinnerVerbTimer) {
+      spinnerVerbTimer = setInterval(() => {
+        const cur = store.getState();
+        if (!cur.busy) return;
+        const next = pickSpinnerVerb(cur.thinkingVerb);
+        store.update((s) => ({ ...s, thinkingVerb: next }));
+      }, 4500);
+    }
+  } else {
+    if (spinnerFrameTimer) {
+      clearInterval(spinnerFrameTimer);
+      spinnerFrameTimer = null;
+    }
+    if (spinnerVerbTimer) {
+      clearInterval(spinnerVerbTimer);
+      spinnerVerbTimer = null;
+    }
+    spinnerFrameIdx = 0;
+  }
+}
+
 store.subscribe((state) => {
   header.update(state);
   sidebar.update(state);
   transcript.update(state);
   composer.update(state);
   inspector.refresh();
+  syncSpinnerTimers(state);
 });
 
 fetch('/api/buddy')

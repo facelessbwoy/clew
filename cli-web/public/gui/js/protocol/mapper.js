@@ -3,6 +3,8 @@
  * events (plus /ws/stdio server messages) into structured GUI store mutations.
  * Tracks turn duration (`Worked for Xs`) and thinking duration (`Thought for Xs`).
  */
+import { pickSpinnerVerb } from '../components/spinner-verbs.js';
+
 const BUDDY_QUIPS = {
   write: 'Fresh file! Shiny.',
   edit: 'Nice diff!',
@@ -52,6 +54,9 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
     if (!ev || !ev.type) return;
     if (ev.type === 'message_start') {
       store.ensureActiveAssistant();
+      if (!store.getState().thinkingVerb) {
+        store.update((s) => ({ ...s, thinkingVerb: pickSpinnerVerb() }));
+      }
       return;
     }
 
@@ -257,6 +262,7 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
       busy: false,
       activeAssistantId: null,
       activeTurnStartedAt: 0,
+      thinkingVerb: '',
       activeStreamBlocks: {},
       usage: {
         turns: cur.usage.turns + 1,
@@ -343,7 +349,7 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
         const text = String(msg.data).trim();
         if (text) store.pushItem({ kind: 'notice', level: 'warn', text });
       } else if (msg.type === 'error') {
-        store.update((s) => ({ ...s, busy: false, connection: 'error' }));
+        store.update((s) => ({ ...s, busy: false, thinkingVerb: '', connection: 'error' }));
         store.pushItem({ kind: 'notice', level: 'error', text: String(msg.message || 'Unknown error') });
       } else if (msg.type === 'exit') {
         store.update((s) => ({
@@ -351,6 +357,7 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
           busy: false,
           activeAssistantId: null,
           activeTurnStartedAt: 0,
+          thinkingVerb: '',
           activeStreamBlocks: {},
           connection: 'closed',
         }));
