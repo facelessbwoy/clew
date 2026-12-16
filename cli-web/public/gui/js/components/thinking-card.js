@@ -1,9 +1,8 @@
 /**
- * Collapsible "Thought for Xs" block with lightbulb icon and vertical left rail.
- * Shows Claude Code's live spinner glyph & whimsical verb while streaming.
+ * Collapsible "Thought for Xs >" block with lightbulb icon and trailing chevron.
+ * The live spinning verb sits at the bottom of the thread rail rather than here.
  */
 import { ICONS } from './icons.js';
-import { SPINNER_FRAMES } from './spinner-verbs.js';
 
 function formatSeconds(ms) {
   if (!ms || ms < 500) return '';
@@ -11,7 +10,7 @@ function formatSeconds(ms) {
   return `${s}s`;
 }
 
-export function renderThinkingCard(block, onToggle, verb = '') {
+export function renderThinkingCard(block, onToggle) {
   const card = document.createElement('div');
   card.className = `think-card${block.open ? ' open' : ''}`;
 
@@ -20,29 +19,23 @@ export function renderThinkingCard(block, onToggle, verb = '') {
   btn.className = 'think-toggle';
   btn.setAttribute('aria-expanded', String(Boolean(block.open)));
 
-  const chev = document.createElement('span');
-  chev.className = 'think-chev';
-  chev.innerHTML = ICONS.chevRight;
-
   const icon = document.createElement('span');
-  if (block.streaming) {
-    icon.className = 'spinner-glyph';
-    icon.textContent = SPINNER_FRAMES[0];
-  } else {
-    icon.className = 'think-icon';
-    icon.innerHTML = ICONS.bulb;
-  }
+  icon.className = 'think-icon';
+  icon.innerHTML = ICONS.bulb;
 
   const label = document.createElement('span');
   if (block.streaming) {
-    label.className = 'spinner-verb';
-    label.textContent = `${verb || 'Thinking'}…`;
+    label.textContent = 'Thinking…';
   } else {
     const dur = formatSeconds(block.durationMs);
     label.textContent = dur ? `Thought for ${dur}` : 'Thought';
   }
 
-  btn.append(chev, icon, label);
+  const chev = document.createElement('span');
+  chev.className = 'think-chev';
+  chev.innerHTML = ICONS.chevRight;
+
+  btn.append(icon, label, chev);
   btn.addEventListener('click', () => onToggle(block.id));
   card.append(btn);
 

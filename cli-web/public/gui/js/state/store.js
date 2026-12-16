@@ -75,25 +75,31 @@ export function createStore(initialState) {
       notify();
       return created;
     },
-    ensureActiveAssistant() {
+    ensureActiveAssistant({ startWork = false } = {}) {
       if (state.activeAssistantId) {
         const found = state.items.find((it) => it.id === state.activeAssistantId);
-        if (found) return found;
+        if (found) {
+          if (startWork && !state.activeTurnStartedAt) {
+            state = { ...state, activeTurnStartedAt: Date.now() };
+            notify();
+          }
+          return found;
+        }
       }
-      const now = Date.now();
       const assistantItem = {
         id: makeId('asst'),
         kind: 'assistant',
         blocks: [],
         workedMs: 0,
-        workedOpen: true,
+        workedOpen: false,
+        openGroups: {},
         footer: null,
       };
       state = {
         ...state,
         items: [...state.items, assistantItem],
         activeAssistantId: assistantItem.id,
-        activeTurnStartedAt: state.activeTurnStartedAt || now,
+        activeTurnStartedAt: state.activeTurnStartedAt || (startWork ? Date.now() : 0),
         activeStreamBlocks: {},
         busy: true,
       };

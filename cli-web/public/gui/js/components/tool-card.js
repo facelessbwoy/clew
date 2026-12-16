@@ -67,7 +67,11 @@ export function renderToolCard(block, onToggle) {
   status.className = `tool-status ${block.status === 'err' ? 'err' : block.status === 'ok' ? 'ok' : 'running'}`;
   status.textContent = block.status === 'err' ? 'err' : block.status === 'ok' ? '✓' : '…';
 
-  head.append(icon, verb, summary, status);
+  const chev = document.createElement('span');
+  chev.className = 'tool-chev';
+  chev.innerHTML = ICONS.chevRight;
+
+  head.append(icon, verb, summary, status, chev);
   head.addEventListener('click', () => onToggle(block.id));
   card.append(head);
 

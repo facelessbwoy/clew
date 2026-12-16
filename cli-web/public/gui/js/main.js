@@ -193,7 +193,7 @@ function sendPrompt(text) {
   store.update((s) => ({
     ...s,
     busy: true,
-    activeTurnStartedAt: Date.now(),
+    activeTurnStartedAt: 0, // starts when LLM begins streaming or invoking tools
     thinkingVerb: pickSpinnerVerb(s.thinkingVerb),
     activeTitle: s.activeTitle === 'New chat' ? deriveTitle([{ kind: 'user', text }]) : s.activeTitle,
   }));
@@ -212,8 +212,14 @@ const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
 const transcript = mountTranscript(document.getElementById('gui-transcript'), {
   onStarter: (prompt) => sendPrompt(prompt),
   onEditPrompt: (text) => composer.setValue(text),
-  onToggleWorked: (itemId) => {
-    store.mutateItem(itemId, (it) => ({ ...it, workedOpen: !it.workedOpen }));
+  onToggleWorked: (itemId, segKey, currentOpen) => {
+    store.mutateItem(itemId, (it) => {
+      if (segKey) {
+        const prev = it.openGroups || {};
+        return { ...it, openGroups: { ...prev, [segKey]: !currentOpen } };
+      }
+      return { ...it, workedOpen: !it.workedOpen };
+    });
   },
   onToggleBlock: (itemId, blockId) => {
     store.mutateItem(itemId, (item) => ({

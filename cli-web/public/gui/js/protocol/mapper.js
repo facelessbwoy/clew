@@ -61,7 +61,8 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
     }
 
     if (ev.type === 'content_block_start') {
-      const asst = store.ensureActiveAssistant();
+      // Start total work timer only when the LLM actually begins streaming or invoking tools.
+      const asst = store.ensureActiveAssistant({ startWork: true });
       const cb = ev.content_block || {};
       const blockId = store.makeId(cb.type || 'blk');
       let block;
@@ -117,6 +118,9 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
 
     if (ev.type === 'content_block_delta') {
       const s = store.getState();
+      if (!s.activeTurnStartedAt) {
+        store.update((cur) => ({ ...cur, activeTurnStartedAt: cur.activeTurnStartedAt || Date.now() }));
+      }
       const itemId = s.activeAssistantId;
       const blockId = s.activeStreamBlocks[ev.index];
       if (!itemId || !blockId) return;
@@ -152,7 +156,8 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
 
   function handleAssistantSnapshot(obj) {
     const content = obj.message && Array.isArray(obj.message.content) ? obj.message.content : [];
-    const asst = store.ensureActiveAssistant();
+    const hasWorkOrText = content.some((cb) => cb && (cb.type === 'tool_use' || (cb.type === 'text' && cb.text)));
+    const asst = store.ensureActiveAssistant({ startWork: hasWorkOrText });
     for (const cb of content) {
       if (!cb || !cb.type) continue;
       if (cb.type === 'tool_use' && cb.id) {
@@ -233,7 +238,8 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
     const costUsd = Number(obj.total_cost_usd || 0);
     const durationMs = Number(obj.duration_ms || 0);
     const wallMs = s.activeTurnStartedAt ? Math.max(0, Date.now() - s.activeTurnStartedAt) : 0;
-    const workedMs = durationMs || wallMs;
+    // Prefer elapsed time since the LLM began streaming/calling tools over CLI spawn overhead.
+    const workedMs = wallMs || durationMs;
 
     if (asstId) {
       store.mutateItem(asstId, (it) => {

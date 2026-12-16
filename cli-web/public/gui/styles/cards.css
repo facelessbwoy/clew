@@ -72,6 +72,17 @@
 .tool-status.ok { color: var(--ok); }
 .tool-status.err { color: var(--err); }
 
+.tool-chev {
+  display: inline-flex;
+  color: var(--fg-dim);
+  flex-shrink: 0;
+  transition: transform 0.14s ease;
+}
+
+.tool-card.open .tool-chev {
+  transform: rotate(90deg);
+}
+
 .tool-body {
   border-top: 1px solid var(--rule);
   padding: 9px 10px;
