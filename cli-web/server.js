@@ -1260,6 +1260,35 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { providers: listProvidersSafe() });
     }
 
+    if (pathname === '/api/buddy' && req.method === 'GET') {
+      const cfgDir = ensureIsolatedClaudeConfig(null);
+      let companion = null;
+      let muted = false;
+      if (cfgDir) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(path.join(cfgDir, '.claude.json'), 'utf8'));
+          companion = parsed && parsed.companion ? parsed.companion : null;
+          muted = Boolean(parsed && parsed.companionMuted);
+        } catch {
+          companion = null;
+        }
+      }
+      return sendJson(res, 200, { companion, muted });
+    }
+
+    if ((pathname === '/gui' || pathname === '/gui/') && (req.method === 'GET' || req.method === 'HEAD')) {
+      const guiIndex = path.join(PUBLIC_DIR, 'gui', 'index.html');
+      if (fs.existsSync(guiIndex)) {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        });
+        if (req.method === 'HEAD') return res.end();
+        fs.createReadStream(guiIndex).pipe(res);
+        return;
+      }
+    }
+
     if (pathname === '/api/providers/key' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const id = String(body.provider || '').trim().toLowerCase();
@@ -1756,10 +1785,19 @@ function attachPtySession(ws, url) {
 }
 
 function attachStdioSession(ws, url) {
-  const rawMode = url.searchParams.get('permissionMode') || 'dontAsk';
+  const rawMode = url.searchParams.get('permissionMode') || 'default';
   const allowedModes = new Set(['dontAsk', 'acceptEdits', 'plan', 'bypassPermissions', 'default']);
-  const permMode = allowedModes.has(rawMode) ? rawMode : 'dontAsk';
-  const model = resolveCliModel(url.searchParams.get('model') || 'default');
+  const permMode = allowedModes.has(rawMode) ? rawMode : 'default';
+  const model = validateModelArg(url.searchParams.get('model'));
+  const baseUrl = validateBaseUrl(url.searchParams.get('baseUrl'));
+  const rawProvider = String(url.searchParams.get('provider') || 'anthropic').trim().toLowerCase();
+  const proxyProv = getProxyProvider(rawProvider);
+  const providerId = proxyProv ? proxyProv.id : 'anthropic';
+  const rawEffort = String(url.searchParams.get('reasoningEffort') || 'high').trim().toLowerCase();
+  const reasoningEffort = proxyProv && typeof proxyProv.normalizeEffort === 'function'
+    ? proxyProv.normalizeEffort(rawEffort)
+    : 'high';
+  const useDefaultConfig = url.searchParams.get('useDefaultConfig') === '1';
 
   if (!fs.existsSync(DIST_ENTRY)) {
     wsSendJson(ws, {
@@ -1778,6 +1816,7 @@ function attachStdioSession(ws, url) {
     return;
   }
 
+  const effectiveModel = model || (proxyProv && !baseUrl ? proxyProv.defaultModel : null);
   const args = [
     DIST_ENTRY,
     '-p',
@@ -1786,12 +1825,23 @@ function attachStdioSession(ws, url) {
     '--input-format', 'stream-json',
     '--output-format', 'stream-json',
     '--include-partial-messages',
+    '--permission-prompt-tool', 'stdio',
     '--permission-mode', permMode,
   ];
-  if (model) args.push('--model', model);
+  if (effectiveModel) args.push('--model', effectiveModel);
 
-  const env = buildCliEnv();
+  const env = buildCliEnv({
+    useDefaultConfig,
+    baseUrl,
+    customModel: effectiveModel,
+    providerId,
+    reasoningEffort,
+  });
   env.NO_COLOR = '1';
+
+  if (ws._socket && typeof ws._socket.setNoDelay === 'function') {
+    try { ws._socket.setNoDelay(true); } catch {}
+  }
 
   const proc = spawn(process.execPath, args, {
     cwd: WORKSPACE_ROOT,
@@ -1805,15 +1855,19 @@ function attachStdioSession(ws, url) {
   let bytesOut = 0;
   let stdoutLineBuf = '';
 
+  console.log(`[ws/stdio] open pid=${proc.pid} provider=${providerId} effort=${reasoningEffort} mode=${permMode} model=${effectiveModel || 'default'} customBase=${Boolean(baseUrl)} active=${activeLiveProcs.size}`);
+
   wsSendJson(ws, {
     type: 'meta',
     mode: 'stdio',
     pid: proc.pid,
+    provider: providerId,
+    reasoningEffort,
     permissionMode: permMode,
-    model: model || 'default',
+    model: effectiveModel || 'default',
     cwd: WORKSPACE_ROOT,
-    hasApiKey: hasApiCredentials(),
-    hasBaseUrl: Boolean(process.env.ANTHROPIC_BASE_URL),
+    hasApiKey: proxyProv ? Boolean(proxyProv.getApiKey()) : hasApiCredentials(),
+    hasBaseUrl: Boolean(baseUrl || proxyProv || process.env.ANTHROPIC_BASE_URL),
     entry: 'clew-code/dist/main.js',
   });
 
@@ -1873,6 +1927,7 @@ function attachStdioSession(ws, url) {
   });
 
   proc.on('close', (code, signal) => {
+    console.log(`[ws/stdio] close pid=${proc.pid} code=${code ?? 'null'} signal=${signal ?? 'null'} bytesIn=${bytesIn} bytesOut=${bytesOut}`);
     if (stdoutLineBuf.trim()) {
       wsSendJson(ws, { type: 'stdout', data: stdoutLineBuf.trim() });
     }

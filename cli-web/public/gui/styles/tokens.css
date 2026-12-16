@@ -1,0 +1,88 @@
+/* Flat Anthropic design tokens & self-hosted fonts */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/vendor/fonts/inter-latin.woff2) format("woff2-variations");
+}
+
+@font-face {
+  font-family: "Newsreader Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url(/vendor/fonts/newsreader-latin.woff2) format("woff2-variations");
+}
+
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(/vendor/fonts/jetbrains-mono-latin.woff2) format("woff2-variations");
+}
+
+:root {
+  --bg: #0c0c0e;
+  --surface: #0c0c0e;
+  --surface-subtle: #131316;
+  --surface-elevated: #17171b;
+  --surface-press: #1e1e24;
+  --rule: #1e1e23;
+  --rule-strong: #2b2b33;
+  --rule-hover: #3d3d47;
+  --fg: #ecebe6;
+  --fg-muted: #989792;
+  --fg-dim: #6c6b68;
+  --accent: #d77757;
+  --accent-fill: #c6613f;
+  --accent-fill-hover: #d46d4a;
+  --accent-fg: #faf9f5;
+  --accent-bg: #1b1411;
+  --ok: #5cc97d;
+  --ok-bg: #111b14;
+  --warn: #d4a759;
+  --warn-bg: #1c1710;
+  --err: #d86c72;
+  --err-bg: #1d1213;
+  --sans: "Anthropic Sans", "Styrene B", "Styrene A", "Inter Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --serif: "Anthropic Serif", "Tiempos Text", "Newsreader Variable", Georgia, "Times New Roman", serif;
+  --mono: "Anthropic Mono", "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --sidebar-w: 272px;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button, input, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+[hidden] {
+  display: none !important;
+}

@@ -1,0 +1,301 @@
+/* Composer, Buddy pill, custom ARIA select menus, and Settings drawer */
+.gui-composer-wrap {
+  flex-shrink: 0;
+  border-top: 1px solid var(--rule);
+  background: var(--bg);
+  padding: 8px calc(12px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+}
+
+.composer-inner {
+  max-width: 780px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.buddy-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  padding: 0 4px;
+}
+
+.buddy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--fg-muted);
+  min-width: 0;
+}
+
+.buddy-face { color: var(--accent); font-weight: 600; flex-shrink: 0; }
+.buddy-name { color: var(--fg-muted); font-style: italic; flex-shrink: 0; }
+.buddy-quip {
+  color: var(--fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  padding: 8px 9px 8px 13px;
+}
+
+.composer-box:focus-within {
+  border-color: var(--rule-hover);
+}
+
+.composer-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--fg);
+  max-height: 160px;
+  padding: 2px 0;
+}
+
+.composer-input::placeholder {
+  color: var(--fg-dim);
+}
+
+.composer-send {
+  appearance: none;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: none;
+  background: var(--accent-fill);
+  color: var(--accent-fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.composer-send:hover { background: var(--accent-fill-hover); }
+.composer-send:disabled { opacity: 0.45; cursor: default; }
+
+.composer-send.stop {
+  background: var(--surface-elevated);
+  border: 1px solid var(--rule-hover);
+  color: var(--fg);
+}
+
+.composer-hint {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--fg-dim);
+  padding: 0 4px;
+}
+
+/* Custom flat ARIA select */
+.cselect {
+  position: relative;
+  width: 100%;
+  z-index: 1;
+}
+
+.cselect.is-open {
+  z-index: 25;
+}
+
+.cselect-btn {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 11px;
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cselect-btn:hover,
+.cselect.is-open .cselect-btn {
+  border-color: var(--rule-hover);
+}
+
+.cselect-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  background: var(--surface-elevated);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  padding: 4px;
+  z-index: 30;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.cselect-opt {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+}
+
+.cselect-opt:hover,
+.cselect-opt[aria-selected="true"] {
+  background: var(--surface-press);
+}
+
+.cselect-opt-label { font-size: 13px; }
+.cselect-opt-hint { font-size: 11px; color: var(--fg-dim); }
+
+.gui-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+}
+
+/* Settings drawer modal */
+.gui-modal-root {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+
+.settings-dialog {
+  width: min(460px, 100%);
+  max-height: min(88dvh, 680px);
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.settings-title {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 500;
+  margin: 0;
+}
+
+.settings-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field-label {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.field-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--fg);
+  outline: none;
+}
+
+.field-input:focus { border-color: var(--rule-hover); }
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.btn-flat {
+  appearance: none;
+  height: 32px;
+  padding: 0 11px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.btn-flat:hover { border-color: var(--rule-hover); }
+.btn-flat.primary {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-fg);
+}
+.btn-flat.primary:hover { background: var(--accent-fill-hover); }
+
+.settings-status {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--fg-muted);
+  min-height: 16px;
+}
+
+.settings-status.ok { color: var(--ok); }
+.settings-status.err { color: var(--err); }
+
+.settings-foot {
+  padding: 11px 16px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
