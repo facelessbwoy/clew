@@ -45,6 +45,7 @@ export function createInitialState(prefs, existingSessions) {
     items: [], // ordered timeline: user | assistant | notice | permission
     activeAssistantId: null,
     activeTurnStartedAt: 0,
+    thinkingVerb: '',
     activeStreamBlocks: {}, // blockIndex -> blockId
     toolIndex: {}, // tool_use_id -> { itemId, blockId }
   };
