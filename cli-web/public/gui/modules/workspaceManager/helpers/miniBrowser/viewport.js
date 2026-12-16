@@ -1,7 +1,7 @@
 /**
- * Preview viewport host for helpers/miniBrowser/.
- * Supports full-bleed Desktop view (Screenshot_20261217-005813) and centered
- * rounded Mobile frame bezel (Screenshot_20261217-005819).
+ * Multi-tab preview viewport host for helpers/miniBrowser/.
+ * Keeps one mount container per tab so switching tabs preserves live iframe state.
+ * Supports full-bleed Desktop view and centered 390px rounded Mobile bezel frame.
  */
 export function createViewport({ onPickPort, onPickFile, onRefreshPorts }) {
   const stage = document.createElement('div');
@@ -10,23 +10,36 @@ export function createViewport({ onPickPort, onPickFile, onRefreshPorts }) {
   const frameShell = document.createElement('div');
   frameShell.className = 'mb-shell';
 
-  const engineMount = document.createElement('div');
-  engineMount.className = 'mb-engine-mount';
+  const tabMountsHost = document.createElement('div');
+  tabMountsHost.className = 'mb-engine-mount';
 
   const emptyState = document.createElement('div');
   emptyState.className = 'mb-empty';
 
-  frameShell.append(engineMount, emptyState);
+  frameShell.append(tabMountsHost, emptyState);
   stage.append(frameShell);
 
   return {
     el: stage,
-    mountNode: engineMount,
+    createTabMount() {
+      const node = document.createElement('div');
+      node.className = 'mb-tab-mount';
+      node.hidden = true;
+      tabMountsHost.append(node);
+      return node;
+    },
+    showTabMount(activeNode) {
+      emptyState.hidden = true;
+      tabMountsHost.hidden = false;
+      for (const child of tabMountsHost.children) {
+        child.hidden = child !== activeNode;
+      }
+    },
     setDeviceMode(mode) {
       stage.classList.toggle('device-mobile', mode === 'mobile');
     },
     showEmpty({ ports = [], htmlFiles = [] } = {}) {
-      engineMount.hidden = true;
+      tabMountsHost.hidden = true;
       emptyState.hidden = false;
       emptyState.innerHTML = '';
 
@@ -35,11 +48,11 @@ export function createViewport({ onPickPort, onPickFile, onRefreshPorts }) {
 
       const heading = document.createElement('h3');
       heading.className = 'mb-empty-title';
-      heading.textContent = 'Workspace Browser';
+      heading.textContent = 'New tab';
 
       const desc = document.createElement('p');
       desc.className = 'mb-empty-desc';
-      desc.textContent = 'Preview interactive HTML files or dev servers started by Claude inside the sandbox.';
+      desc.textContent = 'Enter a dev-server port (e.g. :5173) or pick a workspace HTML file to preview.';
 
       card.append(heading, desc);
 
@@ -87,10 +100,6 @@ export function createViewport({ onPickPort, onPickFile, onRefreshPorts }) {
       card.append(scanBtn);
 
       emptyState.append(card);
-    },
-    showEngine() {
-      emptyState.hidden = true;
-      engineMount.hidden = false;
     },
   };
 }

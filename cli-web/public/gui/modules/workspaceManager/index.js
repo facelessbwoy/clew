@@ -5,6 +5,7 @@
  * syntax-highlighted editor + safe Preview/Source pill toggle.
  */
 import { createEditor } from './editor.js';
+import { createFileTabs } from './fileTabs.js';
 import { createFileTree } from './fileTree.js';
 import { deleteFile, getDownloadUrl, listDir, readFileRaw, saveFile } from './helpers/api.js';
 import { getFileBadge, getFileExt, isImageFile, isPreviewable } from './helpers/fileIcons.js';
@@ -22,6 +23,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     loadingTree: false,
     dirCache: new Map(), // relDir -> entry[]
     expandedDirs: new Set(),
+    openTabs: [], // [{ path, savedContent, draftContent, isBinary, truncated, viewMode }]
     query: '',
     searchResults: [],
     activePath: '',
@@ -67,13 +69,14 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
   sourceTab.type = 'button';
   sourceTab.className = 'wm-pill-tab';
   sourceTab.textContent = 'Source';
-  previewTab.addEventListener('click', () => { wm.viewMode = 'preview'; render(); });
-  sourceTab.addEventListener('click', () => { wm.browserOpen = false; wm.viewMode = 'source'; render(); });
+  previewTab.addEventListener('click', () => { wm.viewMode = 'preview'; syncActiveTab(); render(); });
+  sourceTab.addEventListener('click', () => { wm.browserOpen = false; wm.viewMode = 'source'; syncActiveTab(); render(); });
   modePill.append(previewTab, sourceTab);
 
   const editor = createEditor({
     onChange: (next) => {
       wm.draftContent = next;
+      syncActiveTab();
       toolbar.update({
         hasFile: Boolean(wm.activePath),
         isBinary: wm.isBinary,
@@ -81,6 +84,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
         saving: wm.saving,
         treeOpen: wm.treeOpen,
       });
+      fileTabs.update({ tabs: wm.openTabs, activePath: wm.activePath, hidden: false });
     },
     onSave: () => handleSave(),
   });
@@ -160,11 +164,87 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     onClose: () => onClose(),
   });
 
+  const fileTabs = createFileTabs({
+    onSelectTab: (p) => selectTab(p),
+    onCloseTab: (p) => closeTab(p),
+  });
+
   main.append(banner, homePane, editor.el, preview.el, miniBrowser.el, modePill);
   body.append(tree.el, main);
-  panel.append(toolbar.el, body);
+  panel.append(toolbar.el, fileTabs.el, body);
   root.innerHTML = '';
   root.append(panel);
+
+  function findTab(filePath) {
+    return wm.openTabs.find((t) => t.path === filePath) || null;
+  }
+
+  function syncActiveTab() {
+    if (!wm.activePath) return;
+    const existing = findTab(wm.activePath);
+    if (existing) {
+      existing.savedContent = wm.savedContent;
+      existing.draftContent = wm.draftContent;
+      existing.isBinary = wm.isBinary;
+      existing.truncated = wm.truncated;
+      existing.viewMode = wm.viewMode;
+    } else {
+      wm.openTabs.push({
+        path: wm.activePath,
+        savedContent: wm.savedContent,
+        draftContent: wm.draftContent,
+        isBinary: wm.isBinary,
+        truncated: wm.truncated,
+        viewMode: wm.viewMode,
+      });
+    }
+  }
+
+  function applyTab(tab) {
+    wm.browserOpen = false;
+    wm.lastBrowserFile = '';
+    if (!tab) {
+      wm.activePath = '';
+      wm.savedContent = '';
+      wm.draftContent = '';
+      wm.isBinary = false;
+      wm.truncated = false;
+      wm.viewMode = 'source';
+      return;
+    }
+    wm.activePath = tab.path;
+    wm.savedContent = tab.savedContent;
+    wm.draftContent = tab.draftContent;
+    wm.isBinary = tab.isBinary;
+    wm.truncated = tab.truncated;
+    wm.viewMode = tab.viewMode;
+  }
+
+  function selectTab(filePath) {
+    if (wm.activePath === filePath && !wm.browserOpen) return;
+    syncActiveTab();
+    const target = findTab(filePath);
+    if (!target) return;
+    applyTab(target);
+    render(true);
+  }
+
+  function closeTab(filePath, { force = false } = {}) {
+    const idx = wm.openTabs.findIndex((t) => t.path === filePath);
+    if (idx < 0) return;
+    const tab = wm.openTabs[idx];
+    const isDirty = filePath === wm.activePath
+      ? (!wm.isBinary && wm.draftContent !== wm.savedContent)
+      : (!tab.isBinary && tab.draftContent !== tab.savedContent);
+    if (!force && isDirty && !window.confirm(`Discard unsaved changes to ${filePath}?`)) return;
+    if (wm.activePath === filePath) syncActiveTab();
+    wm.openTabs.splice(idx, 1);
+    if (wm.activePath === filePath) {
+      const next = wm.openTabs[Math.min(idx, wm.openTabs.length - 1)] || null;
+      applyTab(next);
+    }
+    render(true);
+  }
 
   function flashStatus(msg, isErr = false) {
     wm.statusMsg = isErr ? '' : msg;
@@ -246,14 +326,23 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     if (typeof window !== 'undefined' && window.innerWidth <= 860) {
       wm.treeOpen = false;
     }
+    syncActiveTab();
+    const alreadyOpen = findTab(filePath);
+    if (alreadyOpen && resetView) {
+      applyTab(alreadyOpen);
+      render(true);
+      return;
+    }
     if (isImageFile(filePath)) {
       wm.browserOpen = false;
       wm.lastBrowserFile = '';
       wm.activePath = filePath;
       wm.isBinary = true;
+      wm.truncated = false;
       wm.savedContent = '';
       wm.draftContent = '';
       wm.viewMode = 'preview';
+      syncActiveTab();
       render();
       return;
     }
@@ -273,6 +362,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
         wm.browserOpen = false;
         wm.lastBrowserFile = '';
       }
+      syncActiveTab();
       render(true);
       if (wm.truncated) flashStatus('File exceeds 200 KB; download to inspect full content.', true);
     } catch (err) {
@@ -288,6 +378,8 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
       await saveFile(wm.activePath, wm.draftContent);
       wm.savedContent = wm.draftContent;
       wm.lastBrowserFile = '';
+      syncActiveTab();
+      if (isHtmlFile(wm.activePath)) miniBrowser.reloadFile(wm.activePath);
       flashStatus(`Saved ${wm.activePath}`);
       const parent = wm.activePath.includes('/') ? wm.activePath.slice(0, wm.activePath.lastIndexOf('/')) : '';
       ensureDir(parent);
@@ -320,11 +412,8 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     if (!window.confirm(`Delete ${filePath}?`)) return;
     try {
       await deleteFile(filePath);
-      if (wm.activePath === filePath) {
-        wm.activePath = '';
-        wm.savedContent = '';
-        wm.draftContent = '';
-      }
+      if (findTab(filePath)) closeTab(filePath, { force: true });
+      else if (wm.activePath === filePath) applyTab(null);
       const parent = filePath.includes('/') ? filePath.slice(0, filePath.lastIndexOf('/')) : '';
       wm.dirCache.delete(parent);
       await ensureDir(parent);
@@ -398,6 +487,11 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     panel.classList.toggle('tree-open', wm.treeOpen);
     panel.classList.toggle('browser-active', useMiniBrowser);
     miniBrowser.setTreeOpen(wm.treeOpen);
+    fileTabs.update({
+      tabs: wm.openTabs,
+      activePath: wm.activePath,
+      hidden: useMiniBrowser,
+    });
     toolbar.update({
       hasFile,
       isBinary: wm.isBinary,
