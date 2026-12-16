@@ -1,20 +1,31 @@
 /**
- * Anthropic-style auto-growing textarea composer with Buddy strip and Send/Stop button.
+ * Screenshot-matched floating two-row composer card:
+ * Top row: auto-growing borderless textarea.
+ * Bottom row: '+' quick menu | compact model/provider pill ▾ | circular ↑ send / ■ stop.
  */
 import { createBuddyBadge } from './buddy-badge.js';
+import { ICONS } from './icons.js';
 
-export function mountComposer(root, { onSend, onStop }) {
+function shortModelLabel(session) {
+  if (session.provider === 'nim') {
+    const raw = String(session.model || 'Nemotron').split('/').pop();
+    if (raw.includes('nemotron')) return 'Nemotron';
+    return raw.length > 14 ? raw.slice(0, 13) + '…' : raw;
+  }
+  const m = String(session.model || '').toLowerCase();
+  if (m.includes('opus')) return 'Opus';
+  if (m.includes('haiku')) return 'Haiku';
+  return 'Sonnet';
+}
+
+export function mountComposer(root, { onSend, onStop, onNewChat, onOpenInspector, onOpenSettings }) {
   const inner = document.createElement('div');
   inner.className = 'composer-inner';
 
   const strip = document.createElement('div');
   strip.className = 'buddy-strip';
   const buddy = createBuddyBadge();
-  const modeHint = document.createElement('span');
-  modeHint.style.fontFamily = 'var(--mono)';
-  modeHint.style.fontSize = '10.5px';
-  modeHint.style.color = 'var(--fg-dim)';
-  strip.append(buddy.el, modeHint);
+  strip.append(buddy.el);
 
   const box = document.createElement('div');
   box.className = 'composer-box';
@@ -22,19 +33,106 @@ export function mountComposer(root, { onSend, onStop }) {
   const input = document.createElement('textarea');
   input.className = 'composer-input';
   input.rows = 1;
-  input.placeholder = 'Message Claude Code… (Shift+Enter for newline)';
+  input.placeholder = 'Message Claude Code…';
   input.setAttribute('aria-label', 'Message Claude Code');
+
+  const bar = document.createElement('div');
+  bar.className = 'composer-bar';
+
+  const left = document.createElement('div');
+  left.className = 'composer-bar-left';
+  const plusBtn = document.createElement('button');
+  plusBtn.type = 'button';
+  plusBtn.className = 'composer-plus';
+  plusBtn.setAttribute('aria-label', 'Quick actions');
+  plusBtn.setAttribute('aria-expanded', 'false');
+  plusBtn.innerHTML = ICONS.plus;
+
+  const pop = document.createElement('div');
+  pop.className = 'composer-pop';
+  pop.hidden = true;
+  const addPopItem = (label, hint, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'composer-pop-item';
+    b.innerHTML = `<span>${label}</span>${hint ? `<span class="composer-pop-hint">${hint}</span>` : ''}`;
+    b.addEventListener('click', () => {
+      pop.hidden = true;
+      plusBtn.setAttribute('aria-expanded', 'false');
+      fn();
+    });
+    pop.append(b);
+  };
+  addPopItem('New chat', '', onNewChat);
+  addPopItem('Workspace & tools', '', onOpenInspector);
+  addPopItem('Settings', '', onOpenSettings);
+  addPopItem('Raw terminal CLI', '/', () => { window.location.href = '/'; });
+
+  plusBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = pop.hidden;
+    pop.hidden = !open;
+    plusBtn.setAttribute('aria-expanded', String(open));
+  });
+  document.addEventListener('click', (e) => {
+    if (!pop.hidden && (!e.target.closest || !e.target.closest('.composer-box'))) {
+      pop.hidden = true;
+      plusBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  left.append(plusBtn);
+
+  const right = document.createElement('div');
+  right.className = 'composer-bar-right';
+  const modelPill = document.createElement('button');
+  modelPill.type = 'button';
+  modelPill.className = 'composer-model-pill';
+  modelPill.title = 'Change provider, model, or theme';
+  const modelLbl = document.createElement('span');
+  modelLbl.textContent = 'Sonnet';
+  const modelChev = document.createElement('span');
+  modelChev.innerHTML = ICONS.chevDown;
+  modelChev.style.display = 'inline-flex';
+  modelPill.append(modelLbl, modelChev);
+  modelPill.addEventListener('click', onOpenSettings);
 
   const sendBtn = document.createElement('button');
   sendBtn.type = 'button';
   sendBtn.className = 'composer-send';
-  sendBtn.textContent = 'Send';
+  sendBtn.setAttribute('aria-label', 'Send message');
+  sendBtn.innerHTML = ICONS.arrowUp;
+
+  right.append(modelPill, sendBtn);
+  bar.append(left, right);
+  box.append(input, bar, pop);
+
+  inner.append(strip, box);
+  root.innerHTML = '';
+  root.append(inner);
 
   let isBusy = false;
+  let isLive = false;
+
+  const syncSendVisual = () => {
+    const hasText = Boolean(input.value.trim());
+    if (isBusy) {
+      sendBtn.className = 'composer-send stop';
+      sendBtn.setAttribute('aria-label', 'Stop generation');
+      sendBtn.innerHTML = ICONS.stop;
+      sendBtn.disabled = false;
+    } else {
+      sendBtn.className = `composer-send${hasText && isLive ? ' ready' : ''}`;
+      sendBtn.setAttribute('aria-label', 'Send message');
+      sendBtn.innerHTML = ICONS.arrowUp;
+      sendBtn.disabled = !isLive;
+    }
+  };
 
   const autoResize = () => {
     input.style.height = 'auto';
-    input.style.height = `${Math.min(160, input.scrollHeight)}px`;
+    input.style.height = `${Math.min(170, input.scrollHeight)}px`;
+    syncSendVisual();
   };
 
   const submit = () => {
@@ -58,16 +156,6 @@ export function mountComposer(root, { onSend, onStop }) {
   });
   sendBtn.addEventListener('click', submit);
 
-  box.append(input, sendBtn);
-
-  const hint = document.createElement('div');
-  hint.className = 'composer-hint';
-  hint.innerHTML = '<span>/ws/stdio · stream-json</span><span>Enter send · Shift+Enter newline</span>';
-
-  inner.append(strip, box, hint);
-  root.innerHTML = '';
-  root.append(inner);
-
   return {
     focus: () => input.focus(),
     setValue: (text) => {
@@ -77,11 +165,10 @@ export function mountComposer(root, { onSend, onStop }) {
     },
     update(state) {
       isBusy = Boolean(state.busy);
+      isLive = state.connection === 'live';
       buddy.update(state.buddy);
-      modeHint.textContent = `${state.session.provider} · ${state.session.permissionMode}`;
-      sendBtn.textContent = isBusy ? 'Stop' : 'Send';
-      sendBtn.className = `composer-send${isBusy ? ' stop' : ''}`;
-      sendBtn.disabled = !isBusy && state.connection !== 'live';
+      modelLbl.textContent = shortModelLabel(state.session);
+      syncSendVisual();
     },
   };
 }

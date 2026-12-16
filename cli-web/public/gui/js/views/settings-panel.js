@@ -1,9 +1,14 @@
 /**
- * In-GUI Settings dialog using custom ARIA menus and the shared server key API.
+ * In-GUI Settings dialog:
+ * - Instant Anthropic theme switcher: Dark (#141413), Light milk white (#faf9f5), System
+ * - Custom ARIA selects (no blocking sibling backdrop) for Provider, Effort, Permission mode
+ * - RAM-only API key save / test / clear
  */
 import { closeAllCustomSelects, createCustomSelect } from '../components/custom-select.js';
+import { ICONS } from '../components/icons.js';
+import { applyTheme } from '../state/prefs.js';
 
-export function mountSettingsPanel(root, { getPrefs, onApply, onClose }) {
+export function mountSettingsPanel(root, { getPrefs, onThemePreview, onApply, onClose }) {
   function setOpen(open) {
     closeAllCustomSelects();
     root.hidden = !open;
@@ -21,7 +26,8 @@ export function mountSettingsPanel(root, { getPrefs, onApply, onClose }) {
   }
 
   function render() {
-    const prefs = { ...getPrefs() };
+    const initialPrefs = getPrefs();
+    const prefs = { ...initialPrefs };
     root.innerHTML = '';
 
     const dialog = document.createElement('div');
@@ -37,10 +43,13 @@ export function mountSettingsPanel(root, { getPrefs, onApply, onClose }) {
     title.textContent = 'Settings';
     const closeX = document.createElement('button');
     closeX.type = 'button';
-    closeX.className = 'hdr-btn hdr-btn-icon';
-    closeX.textContent = '✕';
+    closeX.className = 'hdr-icon-btn';
+    closeX.innerHTML = ICONS.close;
     closeX.setAttribute('aria-label', 'Close settings');
-    closeX.addEventListener('click', onClose);
+    closeX.addEventListener('click', () => {
+      applyTheme(getPrefs().theme);
+      onClose();
+    });
     head.append(title, closeX);
 
     const body = document.createElement('div');
@@ -48,6 +57,35 @@ export function mountSettingsPanel(root, { getPrefs, onApply, onClose }) {
 
     const status = document.createElement('div');
     status.className = 'settings-status';
+
+    // Theme switcher (instant live Anthropic Dark / Milk White Light / System)
+    const fTheme = document.createElement('div');
+    fTheme.className = 'field';
+    const lTheme = document.createElement('div');
+    lTheme.className = 'field-label';
+    lTheme.textContent = 'Theme';
+    const seg = document.createElement('div');
+    seg.className = 'theme-seg';
+    const themeOpts = [
+      { id: 'light', label: 'Light', icon: ICONS.sun },
+      { id: 'dark', label: 'Dark', icon: ICONS.moon },
+      { id: 'system', label: 'System', icon: ICONS.monitor },
+    ];
+    const segBtns = themeOpts.map((t) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `theme-seg-btn${prefs.theme === t.id ? ' active' : ''}`;
+      b.innerHTML = `${t.icon}<span>${t.label}</span>`;
+      b.addEventListener('click', () => {
+        prefs.theme = t.id;
+        applyTheme(t.id);
+        if (onThemePreview) onThemePreview(t.id);
+        segBtns.forEach((btn, i) => btn.classList.toggle('active', themeOpts[i].id === t.id));
+      });
+      seg.append(b);
+      return b;
+    });
+    fTheme.append(lTheme, seg);
 
     const fProv = document.createElement('div');
     fProv.className = 'field';
@@ -113,7 +151,6 @@ export function mountSettingsPanel(root, { getPrefs, onApply, onClose }) {
     lModel.textContent = 'Model override (optional)';
     const modelInput = document.createElement('input');
     modelInput.className = 'field-input';
-    modelInput.placeholder = 'Leave blank for provider default';
     modelInput.value = prefs.model || '';
     fModel.append(lModel, modelInput);
 
@@ -125,7 +162,6 @@ export function mountSettingsPanel(root, { getPrefs, onApply, onClose }) {
     const keyInput = document.createElement('input');
     keyInput.type = 'password';
     keyInput.className = 'field-input';
-    keyInput.placeholder = 'Paste key…';
     keyInput.autocomplete = 'off';
 
     function syncProviderFields() {
@@ -215,7 +251,7 @@ export function mountSettingsPanel(root, { getPrefs, onApply, onClose }) {
       updateKeyHint();
     });
 
-    body.append(fProv, fEffort, fMode, fModel, fKey, status);
+    body.append(fTheme, fProv, fEffort, fMode, fModel, fKey, status);
 
     const foot = document.createElement('div');
     foot.className = 'settings-foot';
@@ -223,7 +259,10 @@ export function mountSettingsPanel(root, { getPrefs, onApply, onClose }) {
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn-flat';
     cancelBtn.textContent = 'Cancel';
-    cancelBtn.addEventListener('click', onClose);
+    cancelBtn.addEventListener('click', () => {
+      applyTheme(getPrefs().theme);
+      onClose();
+    });
     const applyBtn = document.createElement('button');
     applyBtn.type = 'button';
     applyBtn.className = 'btn-flat primary';
@@ -239,7 +278,10 @@ export function mountSettingsPanel(root, { getPrefs, onApply, onClose }) {
   }
 
   root.addEventListener('click', (e) => {
-    if (e.target === root) onClose();
+    if (e.target === root) {
+      applyTheme(getPrefs().theme);
+      onClose();
+    }
   });
 
   return { setOpen };

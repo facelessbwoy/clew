@@ -1,7 +1,11 @@
 /**
- * Scrollable transcript renderer composing user bubbles, markdown replies,
- * thinking cards, tool cards, permission cards, and system notices.
+ * Editorial transcript renderer matching the screenshot layout:
+ * - Right-aligned user pill with Edit / Copy icons underneath
+ * - Assistant turn with Anthropic spark + "Claude Code" header
+ * - Collapsible "Worked for Xs" group wrapping thinking + mapped tool rows
+ * - Clean markdown prose with Copy button on code blocks and turn footer
  */
+import { ICONS } from './icons.js';
 import { renderMarkdown } from './markdown.js';
 import { renderPermissionCard } from './permission-card.js';
 import { renderThinkingCard } from './thinking-card.js';
@@ -13,21 +17,53 @@ const STARTERS = [
   'List all scripts in cli-web/',
 ];
 
-export function mountTranscript(root, { onStarter, onToggleBlock, onPermissionDecision }) {
+function fmtWorked(ms, streaming) {
+  if (streaming) return 'Working…';
+  if (!ms || ms < 500) return 'Worked';
+  const s = Math.max(1, Math.round(ms / 1000));
+  return `Worked for ${s}s`;
+}
+
+function copyText(text, btn) {
+  if (!navigator.clipboard) return;
+  navigator.clipboard.writeText(String(text || '')).then(() => {
+    if (!btn) return;
+    const prev = btn.textContent;
+    btn.title = 'Copied';
+    if (btn.classList.contains('md-copy-btn')) {
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = prev; }, 1200);
+    }
+  }).catch(() => {});
+}
+
+export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked, onToggleBlock, onPermissionDecision }) {
   const inner = document.createElement('div');
   inner.className = 'tx-inner';
   root.innerHTML = '';
   root.append(inner);
 
+  // Delegate code block Copy buttons inside rendered markdown
+  root.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('.md-copy-btn');
+    if (!btn) return;
+    const wrap = btn.closest('.md-code-wrap');
+    const code = wrap && wrap.querySelector('pre code');
+    if (code) copyText(code.textContent, btn);
+  });
+
   function renderEmpty() {
     const empty = document.createElement('div');
     empty.className = 'tx-empty';
+    const mark = document.createElement('div');
+    mark.className = 'tx-empty-mark';
+    mark.innerHTML = ICONS.brand;
     const h = document.createElement('h1');
     h.className = 'tx-empty-title';
-    h.textContent = 'Talk with Claude Code';
+    h.textContent = 'How can I help?';
     const p = document.createElement('p');
     p.className = 'tx-empty-sub';
-    p.textContent = 'Modular chat view over /ws/stdio stream-json. Every thought, tool call, result, and approval maps to its own component.';
+    p.textContent = 'Claude Code over /ws/stdio. Thoughts, tool calls, permissions, and replies map cleanly inline.';
     const starters = document.createElement('div');
     starters.className = 'tx-starters';
     for (const s of STARTERS) {
@@ -38,13 +74,13 @@ export function mountTranscript(root, { onStarter, onToggleBlock, onPermissionDe
       b.addEventListener('click', () => onStarter(s));
       starters.append(b);
     }
-    empty.append(h, p, starters);
+    empty.append(mark, h, p, starters);
     return empty;
   }
 
   return {
     update(state) {
-      const nearBottom = root.scrollHeight - root.scrollTop - root.clientHeight < 90;
+      const nearBottom = root.scrollHeight - root.scrollTop - root.clientHeight < 100;
       inner.innerHTML = '';
 
       if (state.items.length === 0) {
@@ -54,10 +90,30 @@ export function mountTranscript(root, { onStarter, onToggleBlock, onPermissionDe
 
       for (const item of state.items) {
         if (item.kind === 'user') {
-          const el = document.createElement('div');
-          el.className = 'msg-user';
-          el.textContent = item.text;
-          inner.append(el);
+          const wrap = document.createElement('div');
+          wrap.className = 'msg-user-wrap';
+          const bubble = document.createElement('div');
+          bubble.className = 'msg-user';
+          bubble.textContent = item.text;
+          const acts = document.createElement('div');
+          acts.className = 'msg-actions';
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'msg-act-btn';
+          editBtn.title = 'Edit prompt';
+          editBtn.setAttribute('aria-label', 'Edit prompt');
+          editBtn.innerHTML = ICONS.edit;
+          editBtn.addEventListener('click', () => onEditPrompt(item.text));
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'msg-act-btn';
+          copyBtn.title = 'Copy prompt';
+          copyBtn.setAttribute('aria-label', 'Copy prompt');
+          copyBtn.innerHTML = ICONS.copy;
+          copyBtn.addEventListener('click', () => copyText(item.text, copyBtn));
+          acts.append(editBtn, copyBtn);
+          wrap.append(bubble, acts);
+          inner.append(wrap);
         } else if (item.kind === 'notice') {
           const el = document.createElement('div');
           el.className = `msg-notice${item.level === 'error' ? ' error' : item.level === 'warn' ? ' warn' : ''}`;
@@ -68,29 +124,72 @@ export function mountTranscript(root, { onStarter, onToggleBlock, onPermissionDe
         } else if (item.kind === 'assistant') {
           const wrap = document.createElement('article');
           wrap.className = 'msg-assistant';
-          for (const block of item.blocks) {
-            if (block.type === 'thinking') {
-              wrap.append(renderThinkingCard(block, (id) => onToggleBlock(item.id, id)));
-            } else if (block.type === 'tool_use') {
-              wrap.append(renderToolCard(block, (id) => onToggleBlock(item.id, id)));
-            } else {
-              const txt = document.createElement('div');
-              txt.className = `msg-text${block.streaming ? ' stream-cursor' : ''}`;
-              txt.innerHTML = renderMarkdown(block.text);
-              wrap.append(txt);
+
+          const brand = document.createElement('div');
+          brand.className = 'asst-brand';
+          brand.innerHTML = `${ICONS.brandSm}<span>Claude Code</span>`;
+          wrap.append(brand);
+
+          const workBlocks = item.blocks.filter((b) => b.type === 'thinking' || b.type === 'tool_use');
+          const textBlocks = item.blocks.filter((b) => b.type === 'text');
+          const isStreaming = item.blocks.some((b) => b.streaming);
+
+          if (workBlocks.length > 0) {
+            const group = document.createElement('div');
+            group.className = `worked-group${item.workedOpen ? ' open' : ''}`;
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'worked-toggle';
+            toggle.setAttribute('aria-expanded', String(Boolean(item.workedOpen)));
+            toggle.innerHTML = `<span>${fmtWorked(item.workedMs, isStreaming && !item.footer)}</span><span class="worked-chev">${ICONS.chevRight}</span>`;
+            toggle.addEventListener('click', () => onToggleWorked(item.id));
+            group.append(toggle);
+
+            if (item.workedOpen) {
+              const body = document.createElement('div');
+              body.className = 'worked-body';
+              for (const b of workBlocks) {
+                if (b.type === 'thinking') {
+                  body.append(renderThinkingCard(b, (id) => onToggleBlock(item.id, id)));
+                } else {
+                  body.append(renderToolCard(b, (id) => onToggleBlock(item.id, id)));
+                }
+              }
+              group.append(body);
             }
+            wrap.append(group);
           }
+
+          for (const b of textBlocks) {
+            const txt = document.createElement('div');
+            txt.className = `msg-text${b.streaming ? ' stream-cursor' : ''}`;
+            txt.innerHTML = renderMarkdown(b.text);
+            wrap.append(txt);
+          }
+
           if (item.footer) {
             const ft = document.createElement('div');
-            ft.className = `turn-footer${item.footer.isError ? ' error' : ''}`;
+            ft.className = 'turn-footer';
+            const copyReply = document.createElement('button');
+            copyReply.type = 'button';
+            copyReply.className = 'msg-act-btn';
+            copyReply.title = 'Copy reply';
+            copyReply.setAttribute('aria-label', 'Copy reply');
+            copyReply.innerHTML = ICONS.copy;
+            const fullText = textBlocks.map((b) => b.text).join('\n\n');
+            copyReply.addEventListener('click', () => copyText(fullText, copyReply));
+
+            const meta = document.createElement('span');
+            meta.className = `turn-meta${item.footer.isError ? ' error' : ''}`;
             const parts = [];
             if (item.footer.summary) parts.push(item.footer.summary);
-            if (item.footer.durationMs) parts.push(`${item.footer.durationMs}ms`);
             if (item.footer.inTok || item.footer.outTok) {
               parts.push(`${item.footer.inTok}→${item.footer.outTok} tok`);
             }
             if (item.footer.costUsd) parts.push(`$${item.footer.costUsd.toFixed(4)}`);
-            ft.textContent = parts.join(' · ') || 'done';
+            meta.textContent = parts.join(' · ');
+
+            ft.append(copyReply, meta);
             wrap.append(ft);
           }
           inner.append(wrap);

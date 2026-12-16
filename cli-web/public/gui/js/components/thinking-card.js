@@ -1,6 +1,14 @@
 /**
- * Collapsible Thinking / Thoughts block for streaming reasoning_content.
+ * Collapsible "Thought for Xs" block with lightbulb icon and vertical left rail.
  */
+import { ICONS } from './icons.js';
+
+function formatSeconds(ms) {
+  if (!ms || ms < 500) return '';
+  const s = Math.max(1, Math.round(ms / 1000));
+  return `${s}s`;
+}
+
 export function renderThinkingCard(block, onToggle) {
   const card = document.createElement('div');
   card.className = `think-card${block.open ? ' open' : ''}`;
@@ -12,17 +20,19 @@ export function renderThinkingCard(block, onToggle) {
 
   const chev = document.createElement('span');
   chev.className = 'think-chev';
-  chev.textContent = '▸';
+  chev.innerHTML = ICONS.chevRight;
+
+  const icon = document.createElement('span');
+  icon.className = 'think-icon';
+  icon.innerHTML = ICONS.bulb;
 
   const label = document.createElement('span');
-  label.className = 'think-label';
-  label.textContent = block.streaming ? 'Thinking…' : 'Thought';
+  const dur = formatSeconds(block.durationMs);
+  label.textContent = block.streaming
+    ? 'Thinking…'
+    : dur ? `Thought for ${dur}` : 'Thought';
 
-  const meta = document.createElement('span');
-  meta.className = 'think-meta';
-  meta.textContent = `${block.text.length} chars`;
-
-  btn.append(chev, label, meta);
+  btn.append(chev, icon, label);
   btn.addEventListener('click', () => onToggle(block.id));
   card.append(btn);
 

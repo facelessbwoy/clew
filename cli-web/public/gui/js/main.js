@@ -1,24 +1,59 @@
 /**
  * Entry point for the modular Claude Code Chat GUI (/gui/).
- * Wires prefs, pub/sub store, /ws/stdio transport, event mapper, and UI components.
+ * Coordinates theme switching, localStorage chat history, sidebar drawer,
+ * folder inspector, header popover, floating composer, and /ws/stdio transport.
  */
 import { mountComposer } from './components/composer.js';
 import { mountHeader } from './components/header.js';
+import { mountInspector } from './components/inspector.js';
 import { mountSidebar } from './components/sidebar.js';
 import { mountTranscript } from './components/transcript.js';
 import { createEventMapper } from './protocol/mapper.js';
 import { createStdioTransport } from './protocol/transport.js';
-import { loadPrefs, savePrefs } from './state/prefs.js';
+import { applyTheme, loadPrefs, savePrefs } from './state/prefs.js';
+import { deriveTitle, saveSessions, upsertSession } from './state/sessions.js';
 import { createInitialState, createStore } from './state/store.js';
 import { mountSettingsPanel } from './views/settings-panel.js';
 
 let prefs = loadPrefs();
+applyTheme(prefs.theme);
+
+if (window.matchMedia) {
+  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+    if (prefs.theme === 'system') applyTheme('system');
+  });
+}
+
 const shell = document.getElementById('gui-shell');
 const sidebarEl = document.getElementById('gui-sidebar');
 const scrim = document.getElementById('gui-scrim');
+const settingsRoot = document.getElementById('gui-settings-root');
+const inspectorRoot = document.getElementById('gui-inspector-root');
 
 const store = createStore(createInitialState(prefs));
-const mapper = createEventMapper(store);
+
+function persistCurrentChat() {
+  const s = store.getState();
+  const hasUser = s.items.some((it) => it.kind === 'user');
+  if (!hasUser) return;
+  const title = s.activeTitle && s.activeTitle !== 'New chat'
+    ? s.activeTitle
+    : deriveTitle(s.items);
+  const record = {
+    id: s.activeChatId,
+    title,
+    updatedAt: Date.now(),
+    usage: s.usage,
+    items: s.items.filter((it) => it.kind !== 'permission' || it.resolution),
+  };
+  const nextList = upsertSession(s.sessions, record);
+  saveSessions(nextList);
+  store.update((cur) => ({ ...cur, activeTitle: title, sessions: nextList }));
+}
+
+const mapper = createEventMapper(store, {
+  onTurnComplete: persistCurrentChat,
+});
 
 const transport = createStdioTransport({
   getPrefs: () => prefs,
@@ -35,49 +70,149 @@ function setSidebarOpen(open) {
 
 scrim.addEventListener('click', () => setSidebarOpen(false));
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && store.getState().sidebarOpen && document.getElementById('gui-settings-root').hidden) {
+  if (e.key !== 'Escape') return;
+  if (!inspectorRoot.hidden) {
+    inspector.setOpen(false);
+    return;
+  }
+  if (settingsRoot.hidden && store.getState().sidebarOpen) {
     setSidebarOpen(false);
   }
 });
 
-const settingsPanel = mountSettingsPanel(document.getElementById('gui-settings-root'), {
+const inspector = mountInspector(inspectorRoot, {
+  getState: () => store.getState(),
+  onClose: () => inspector.setOpen(false),
+});
+
+const settingsPanel = mountSettingsPanel(settingsRoot, {
   getPrefs: () => prefs,
+  onThemePreview: (theme) => {
+    prefs = { ...prefs, theme };
+    savePrefs(prefs);
+    applyTheme(theme);
+  },
   onClose: () => settingsPanel.setOpen(false),
   onApply: (nextPrefs) => {
+    const connChanged = (
+      nextPrefs.provider !== prefs.provider
+      || nextPrefs.reasoningEffort !== prefs.reasoningEffort
+      || nextPrefs.permissionMode !== prefs.permissionMode
+      || nextPrefs.model !== prefs.model
+    );
     prefs = { ...prefs, ...nextPrefs };
     savePrefs(prefs);
+    applyTheme(prefs.theme);
     settingsPanel.setOpen(false);
     setSidebarOpen(false);
-    store.resetConversation(prefs);
-    transport.connect();
+    if (connChanged) {
+      persistCurrentChat();
+      store.resetConversation(prefs);
+      transport.connect();
+    }
   },
 });
+
+function startNewChat() {
+  persistCurrentChat();
+  setSidebarOpen(false);
+  store.resetConversation(prefs);
+  transport.connect();
+}
+
+function renameChat(id, currentTitle) {
+  const next = window.prompt('Rename chat', currentTitle || 'New chat');
+  if (!next || !next.trim()) return;
+  const trimmed = next.trim();
+  store.update((s) => {
+    const sessions = s.sessions.map((c) => (c.id === id ? { ...c, title: trimmed } : c));
+    saveSessions(sessions);
+    return {
+      ...s,
+      sessions,
+      activeTitle: s.activeChatId === id ? trimmed : s.activeTitle,
+    };
+  });
+}
+
+function deleteChat(id) {
+  store.update((s) => {
+    const sessions = s.sessions.filter((c) => c.id !== id);
+    saveSessions(sessions);
+    return { ...s, sessions };
+  });
+  if (store.getState().activeChatId === id) {
+    store.resetConversation(prefs);
+    transport.connect();
+  }
+}
+
+function selectChat(id) {
+  const target = store.getState().sessions.find((c) => c.id === id);
+  if (!target) return;
+  persistCurrentChat();
+  setSidebarOpen(false);
+  store.resetConversation(prefs, target);
+  transport.connect();
+}
 
 const header = mountHeader(document.getElementById('gui-header'), {
   onToggleSidebar: () => setSidebarOpen(!store.getState().sidebarOpen),
+  onOpenInspector: () => inspector.setOpen(true),
   onOpenSettings: () => settingsPanel.setOpen(true),
-  onNewSession: () => {
-    setSidebarOpen(false);
-    store.resetConversation(prefs);
-    transport.connect();
-  },
+  onNewSession: startNewChat,
+  onRenameActive: () => renameChat(store.getState().activeChatId, store.getState().activeTitle),
 });
 
-const sidebar = mountSidebar(document.getElementById('gui-sidebar'));
+const sidebar = mountSidebar(sidebarEl, {
+  onClose: () => setSidebarOpen(false),
+  onNewChat: startNewChat,
+  onToggleSearch: () => store.update((s) => ({ ...s, searchOpen: !s.searchOpen, searchQuery: s.searchOpen ? '' : s.searchQuery })),
+  onSearchChange: (q) => store.update((s) => ({ ...s, searchQuery: q })),
+  onOpenInspector: () => {
+    if (window.innerWidth <= 860) setSidebarOpen(false);
+    inspector.setOpen(true);
+  },
+  onOpenSettings: () => {
+    if (window.innerWidth <= 860) setSidebarOpen(false);
+    settingsPanel.setOpen(true);
+  },
+  onSelectChat: selectChat,
+  onRenameChat: renameChat,
+  onDeleteChat: deleteChat,
+});
 
 function sendPrompt(text) {
   if (!text) return;
   if (!transport.isOpen()) {
-    store.pushItem({ kind: 'notice', level: 'error', text: 'Not connected to /ws/stdio. Tap New to reconnect.' });
+    store.pushItem({ kind: 'notice', level: 'error', text: 'Not connected to /ws/stdio. Open title menu → New chat to reconnect.' });
     return;
   }
   store.pushItem({ kind: 'user', text });
-  store.update((s) => ({ ...s, busy: true }));
+  store.update((s) => ({
+    ...s,
+    busy: true,
+    activeTurnStartedAt: Date.now(),
+    activeTitle: s.activeTitle === 'New chat' ? deriveTitle([{ kind: 'user', text }]) : s.activeTitle,
+  }));
+  persistCurrentChat();
   transport.sendUserMessage(text);
 }
 
+const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
+  onSend: sendPrompt,
+  onStop: () => transport.interrupt(),
+  onNewChat: startNewChat,
+  onOpenInspector: () => inspector.setOpen(true),
+  onOpenSettings: () => settingsPanel.setOpen(true),
+});
+
 const transcript = mountTranscript(document.getElementById('gui-transcript'), {
   onStarter: (prompt) => sendPrompt(prompt),
+  onEditPrompt: (text) => composer.setValue(text),
+  onToggleWorked: (itemId) => {
+    store.mutateItem(itemId, (it) => ({ ...it, workedOpen: !it.workedOpen }));
+  },
   onToggleBlock: (itemId, blockId) => {
     store.mutateItem(itemId, (item) => ({
       ...item,
@@ -90,19 +225,14 @@ const transcript = mountTranscript(document.getElementById('gui-transcript'), {
   },
 });
 
-const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
-  onSend: sendPrompt,
-  onStop: () => transport.interrupt(),
-});
-
 store.subscribe((state) => {
   header.update(state);
   sidebar.update(state);
   transcript.update(state);
   composer.update(state);
+  inspector.refresh();
 });
 
-// Hydrate Buddy metadata from the server so the pill matches the raw CLI companion
 fetch('/api/buddy')
   .then((r) => r.json())
   .then((data) => {
@@ -119,7 +249,6 @@ fetch('/api/buddy')
   })
   .catch(() => {});
 
-// Initial render + connect to real clew-code/dist/main.js over /ws/stdio
 sidebarEl.setAttribute('aria-hidden', 'true');
 header.update(store.getState());
 sidebar.update(store.getState());

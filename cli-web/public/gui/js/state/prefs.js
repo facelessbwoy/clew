@@ -1,9 +1,11 @@
 /**
- * Shared client preferences synced with the raw CLI view (`/`) via localStorage.
+ * Shared client preferences synced with the raw CLI view (`/`) via localStorage,
+ * plus live Anthropic theme switching (dark warm obsidian / milk-white light / system).
  */
 export const PREFS_KEY = 'claude-cli-web-prefs-v1';
 
 export const DEFAULT_PREFS = Object.freeze({
+  theme: 'dark', // 'dark' | 'light' | 'system'
   fontSize: 'auto',
   cursorStyle: 'block',
   cursorBlink: true,
@@ -34,4 +36,20 @@ export function savePrefs(nextPrefs) {
   } catch {
     // ignore storage quota / privacy mode errors
   }
+}
+
+export function resolveTheme(themePref) {
+  if (themePref === 'light') return 'light';
+  if (themePref === 'system' && typeof window !== 'undefined' && window.matchMedia) {
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+  return 'dark';
+}
+
+export function applyTheme(themePref) {
+  if (typeof document === 'undefined') return;
+  const resolved = resolveTheme(themePref);
+  document.documentElement.dataset.theme = resolved;
+  const meta = document.getElementById('meta-theme-color');
+  if (meta) meta.setAttribute('content', resolved === 'light' ? '#faf9f5' : '#141413');
 }
