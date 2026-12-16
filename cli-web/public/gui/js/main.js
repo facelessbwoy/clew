@@ -227,8 +227,8 @@ const transcript = mountTranscript(document.getElementById('gui-transcript'), {
       blocks: item.blocks.map((b) => (b.id === blockId ? { ...b, open: !b.open } : b)),
     }));
   },
-  onPermissionDecision: (item, allow) => {
-    transport.sendPermissionResponse(item.requestId, allow, item.input);
+  onPermissionDecision: (item, result) => {
+    transport.sendPermissionResponse(item.requestId, result);
     store.update((s) => ({
       ...s,
       items: s.items.filter((it) => it.id !== item.id),

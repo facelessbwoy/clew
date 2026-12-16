@@ -1380,6 +1380,36 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (pathname === '/api/tool/file-raw' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const rawPath = String(body.path || '').trim();
+      if (!rawPath) return sendJson(res, 400, { error: 'Missing path' });
+      const rootReal = fs.realpathSync(WORKSPACE_ROOT);
+      const abs = path.isAbsolute(rawPath)
+        ? path.resolve(rawPath)
+        : path.resolve(WORKSPACE_ROOT, rawPath);
+      if (abs !== WORKSPACE_ROOT && !abs.startsWith(WORKSPACE_ROOT + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      if (!fs.existsSync(abs)) {
+        return sendJson(res, 200, { exists: false, path: path.relative(WORKSPACE_ROOT, abs), content: '' });
+      }
+      const real = fs.realpathSync(abs);
+      if (real !== rootReal && !real.startsWith(rootReal + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const stat = fs.statSync(real);
+      if (!stat.isFile()) return sendJson(res, 400, { error: 'Not a file' });
+      if (stat.size > 200 * 1024) {
+        return sendJson(res, 200, { exists: true, truncated: true, path: path.relative(WORKSPACE_ROOT, abs), content: '' });
+      }
+      return sendJson(res, 200, {
+        exists: true,
+        path: path.relative(WORKSPACE_ROOT, abs),
+        content: fs.readFileSync(real, 'utf8'),
+      });
+    }
+
     if (pathname === '/api/tool/read' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const abs = safeResolve(body.path);
