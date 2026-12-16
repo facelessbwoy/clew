@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: clew-code
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    # Note: Free/512MB instances can hit OOM during the esbuild step on some builds;
+    # switch to `starter` (512MB) or `standard` (2GB) if a build is killed for memory.
+    plan: starter
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLEW_ACCESS_PASSWORD
+        generateValue: true
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: NIM_DEFAULT_MODEL
+        value: nvidia/nemotron-3.5-super-vl-120b-a12b

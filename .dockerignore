@@ -1,0 +1,10 @@
+.git
+.gitignore
+claude-code-main.zip
+**/node_modules
+clew-code/dist
+.env
+.env.*
+*.log
+.DS_Store
+.claude

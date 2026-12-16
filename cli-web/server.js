@@ -1,0 +1,1914 @@
+'use strict';
+
+const http = require('http');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFile, spawn } = require('child_process');
+const { WebSocketServer } = require('ws');
+const { createProxyHandler } = require('./proxy/router');
+const { getProxyProvider, listProvidersSafe } = require('./proxy/providers');
+const { probeProvider } = require('./proxy/openai-engine');
+const { setRuntimeKey, clearRuntimeKey, getRuntimeKey, getKeyInfo } = require('./proxy/key-store');
+
+const PORT = Number(process.env.PORT || 3000);
+const ACCESS_PASSWORD = String(process.env.CLEW_ACCESS_PASSWORD || '').trim();
+const PROXY_TOKEN = crypto.randomBytes(32).toString('hex');
+const handleProxyRequest = createProxyHandler({ proxyToken: PROXY_TOKEN });
+
+function checkAccessAuth(req) {
+  if (!ACCESS_PASSWORD) return true;
+  const auth = req.headers.authorization;
+  if (typeof auth !== 'string' || !/^Basic\s+/i.test(auth)) return false;
+  let decoded = '';
+  try {
+    decoded = Buffer.from(auth.replace(/^Basic\s+/i, '').trim(), 'base64').toString('utf8');
+  } catch {
+    return false;
+  }
+  const sep = decoded.indexOf(':');
+  const supplied = sep >= 0 ? decoded.slice(sep + 1) : decoded;
+  const a = Buffer.from(supplied, 'utf8');
+  const b = Buffer.from(ACCESS_PASSWORD, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+const HOST = '0.0.0.0';
+const WORKSPACE_ROOT = path.resolve(__dirname, '..');
+const SOURCE_ROOT = path.join(WORKSPACE_ROOT, 'clew-code');
+const DIST_ENTRY = path.join(SOURCE_ROOT, 'dist', 'main.js');
+const PTY_BRIDGE = path.join(__dirname, 'pty_bridge.py');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const VENDOR_FILES = {
+  '/vendor/xterm.js': path.join(__dirname, 'node_modules', '@xterm', 'xterm', 'lib', 'xterm.js'),
+  '/vendor/xterm.css': path.join(__dirname, 'node_modules', '@xterm', 'xterm', 'css', 'xterm.css'),
+  '/vendor/addon-fit.js': path.join(__dirname, 'node_modules', '@xterm', 'addon-fit', 'lib', 'addon-fit.js'),
+  '/vendor/addon-web-links.js': path.join(__dirname, 'node_modules', '@xterm', 'addon-web-links', 'lib', 'addon-web-links.js'),
+  '/vendor/fonts/inter-latin.woff2': path.join(__dirname, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2'),
+  '/vendor/fonts/newsreader-latin.woff2': path.join(__dirname, 'node_modules', '@fontsource-variable', 'newsreader', 'files', 'newsreader-latin-wght-normal.woff2'),
+  '/vendor/fonts/jetbrains-mono-latin.woff2': path.join(__dirname, 'node_modules', '@fontsource-variable', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-wght-normal.woff2'),
+};
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const IGNORE_DIRS = new Set([
+  '.git',
+  'node_modules',
+  '.cache',
+  '.next',
+  'dist',
+  'build',
+]);
+
+function safeResolve(relPath) {
+  const cleaned = String(relPath || '').replace(/^\/+/, '');
+  const resolved = path.resolve(WORKSPACE_ROOT, cleaned);
+  if (resolved !== WORKSPACE_ROOT && !resolved.startsWith(WORKSPACE_ROOT + path.sep)) {
+    throw new Error('Path escapes workspace root');
+  }
+  return resolved;
+}
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+function readJsonBody(req, limitBytes = 256 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > limitBytes) {
+        reject(new Error('Request body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (chunks.length === 0) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function execCmd(bin, args, opts = {}) {
+  return new Promise((resolve) => {
+    execFile(
+      bin,
+      args,
+      {
+        cwd: opts.cwd || WORKSPACE_ROOT,
+        timeout: opts.timeout || 10000,
+        maxBuffer: opts.maxBuffer || 256 * 1024,
+        env: { ...process.env, NO_COLOR: '1', GIT_PAGER: 'cat' },
+      },
+      (err, stdout, stderr) => {
+        resolve({
+          exitCode: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
+          stdout: String(stdout || ''),
+          stderr: String(stderr || ''),
+          timedOut: Boolean(err && err.killed),
+        });
+      }
+    );
+  });
+}
+
+let cachedFiles = null;
+let cachedFilesAt = 0;
+
+function collectFiles(dir, out, maxCount = 3000) {
+  if (out.length >= maxCount) return;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    if (out.length >= maxCount) break;
+    if (IGNORE_DIRS.has(entry.name)) continue;
+    const full = path.join(dir, entry.name);
+    const rel = path.relative(WORKSPACE_ROOT, full);
+    if (entry.isDirectory()) {
+      collectFiles(full, out, maxCount);
+    } else if (entry.isFile()) {
+      out.push(rel);
+    }
+  }
+}
+
+function getWorkspaceFiles(force = false) {
+  const now = Date.now();
+  if (!force && cachedFiles && now - cachedFilesAt < 10000) {
+    return cachedFiles;
+  }
+  const files = [];
+  collectFiles(WORKSPACE_ROOT, files, 3000);
+  cachedFiles = files;
+  cachedFilesAt = now;
+  return files;
+}
+
+function hasApiCredentials() {
+  return Boolean(getRuntimeKey('anthropic') || process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+}
+
+function hasRealEngine() {
+  return fs.existsSync(DIST_ENTRY) && hasApiCredentials();
+}
+
+function getDiagnostics() {
+  const hasZip = fs.existsSync(path.join(WORKSPACE_ROOT, 'claude-code-main.zip'));
+  const hasUnzipped = fs.existsSync(SOURCE_ROOT);
+  const hasPackageJson = fs.existsSync(path.join(SOURCE_ROOT, 'package.json'));
+  const hasTsconfig = fs.existsSync(path.join(SOURCE_ROOT, 'tsconfig.json'));
+  const hasBuildHarness = fs.existsSync(path.join(SOURCE_ROOT, 'build.mjs'));
+  const hasDist = fs.existsSync(DIST_ENTRY);
+  let distSizeBytes = 0;
+  if (hasDist) {
+    try {
+      distSizeBytes = fs.statSync(DIST_ENTRY).size;
+    } catch {
+      distSizeBytes = 0;
+    }
+  }
+  const hasClaudeMd = fs.existsSync(path.join(WORKSPACE_ROOT, 'CLAUDE.md'));
+  const hasApiKey = hasApiCredentials();
+  const hasBaseUrl = Boolean(process.env.ANTHROPIC_BASE_URL);
+  const realCliReady = hasDist && hasApiKey;
+  const engine = realCliReady ? 'claude-code-dist' : 'local-simulator';
+
+  let srcFileCount = 0;
+  let bunBundleCount = 0;
+  let macroCount = 0;
+  const antPackages = new Set();
+
+  if (hasUnzipped) {
+    const srcDir = path.join(SOURCE_ROOT, 'src');
+    const stack = [srcDir];
+    while (stack.length > 0) {
+      const cur = stack.pop();
+      let entries = [];
+      try {
+        entries = fs.readdirSync(cur, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const e of entries) {
+        const full = path.join(cur, e.name);
+        if (e.isDirectory()) {
+          stack.push(full);
+        } else if (/\.(ts|tsx|js|jsx)$/.test(e.name)) {
+          srcFileCount++;
+          try {
+            const text = fs.readFileSync(full, 'utf8');
+            const bunMatches = text.match(/bun:bundle|bun:ffi/g);
+            if (bunMatches) bunBundleCount += bunMatches.length;
+            const macroMatches = text.match(/\bMACRO\.\w+/g);
+            if (macroMatches) macroCount += macroMatches.length;
+            const antMatches = text.match(/['"](@ant\/[\w-]+|[\w-]+-napi)(?:\/[^'"\s]*)?['"]/g);
+            if (antMatches) {
+              for (const m of antMatches) {
+                const raw = m.slice(1, -1);
+                const pkg = raw.startsWith('@') ? raw.split('/').slice(0, 2).join('/') : raw;
+                antPackages.add(pkg);
+              }
+            }
+          } catch {
+            // ignore unreadable file
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    nodeVersion: process.version,
+    platform: `${process.platform} ${process.arch}`,
+    workspaceRoot: WORKSPACE_ROOT,
+    hasZip,
+    hasUnzipped,
+    hasPackageJson,
+    hasTsconfig,
+    hasBuildHarness,
+    hasDist,
+    distSizeBytes,
+    hasClaudeMd,
+    hasApiKey,
+    hasBaseUrl,
+    realCliReady,
+    engine,
+    srcFileCount,
+    bunBundleCount,
+    macroCount,
+    antPackages: Array.from(antPackages).sort(),
+  };
+}
+
+let cachedDiag = null;
+function getCachedDiagnostics(force = false) {
+  if (!cachedDiag || force) {
+    cachedDiag = getDiagnostics();
+  }
+  return cachedDiag;
+}
+
+function searchInFiles(query, subDir = 'clew-code/src', maxHits = 30) {
+  const startDir = safeResolve(subDir);
+  if (!fs.existsSync(startDir)) return [];
+  const lower = query.toLowerCase();
+  const hits = [];
+  const stack = [startDir];
+
+  while (stack.length > 0 && hits.length < maxHits) {
+    const cur = stack.pop();
+    let entries = [];
+    try {
+      entries = fs.readdirSync(cur, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const e of entries) {
+      if (hits.length >= maxHits) break;
+      if (IGNORE_DIRS.has(e.name)) continue;
+      const full = path.join(cur, e.name);
+      if (e.isDirectory()) {
+        stack.push(full);
+      } else if (/\.(ts|tsx|js|jsx|md|json|css|html)$/.test(e.name)) {
+        try {
+          const stat = fs.statSync(full);
+          if (stat.size > 1024 * 1024) continue;
+          const content = fs.readFileSync(full, 'utf8');
+          if (!content.toLowerCase().includes(lower)) continue;
+          const lines = content.split(/\r?\n/);
+          const rel = path.relative(WORKSPACE_ROOT, full);
+          for (let i = 0; i < lines.length && hits.length < maxHits; i++) {
+            if (lines[i].toLowerCase().includes(lower)) {
+              hits.push({
+                file: rel,
+                line: i + 1,
+                text: lines[i].trim().slice(0, 140),
+              });
+            }
+          }
+        } catch {
+          // skip
+        }
+      }
+    }
+  }
+  return hits;
+}
+
+function globFiles(pattern, maxHits = 60) {
+  const files = getWorkspaceFiles();
+  const normalized = String(pattern || '').trim();
+  if (!normalized || normalized === '*') return files.slice(0, maxHits);
+  const esc = normalized
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*/g, '__GLOBSTAR__')
+    .replace(/\*/g, '[^/]*')
+    .replace(/\?/g, '.')
+    .replace(/__GLOBSTAR__/g, '.*');
+  let regex;
+  try {
+    regex = new RegExp(esc, 'i');
+  } catch {
+    return files.filter((f) => f.toLowerCase().includes(normalized.toLowerCase())).slice(0, maxHits);
+  }
+  return files.filter((f) => regex.test(f)).slice(0, maxHits);
+}
+
+function generateRepoClaudeMd(diag) {
+  const topDirs = [];
+  const srcDir = path.join(SOURCE_ROOT, 'src');
+  if (fs.existsSync(srcDir)) {
+    for (const e of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      if (e.isDirectory()) topDirs.push(e.name + '/');
+    }
+    topDirs.sort();
+  }
+  return `# CLAUDE.md
+
+This file provides guidance to Claude Code when working with code in this repository.
+
+## Repository Layout
+
+- \`claude-code-main.zip\` — Archived Claude Code npm sourcemap leak snapshot (2,209 files)
+- \`clew-code/\` — Unzipped source tree (\`README.md\`, \`assets/\`, \`src/\` with ${diag.srcFileCount} JS/TS files)
+- \`cli-web/\` — Zero-dependency interactive browser terminal mimicking the Claude Code CLI
+
+## Build Status Notes
+
+Running the README's build commands directly inside \`clew-code/\` fails because the archive is a sourcemap extraction without project metadata:
+
+- \`npm install\` → \`ENOENT: Could not read package.json\`
+- \`npm run build\` → \`ENOENT: Could not read package.json\`
+- \`node dist/main.js\` → \`MODULE_NOT_FOUND\`
+- Source relies on ${diag.bunBundleCount} \`bun:bundle\`/\`bun:ffi\` imports, ${diag.macroCount} \`MACRO.*\` compile-time defines, and private \`@ant/*\` / \`*-napi\` packages (${diag.antPackages.length} detected).
+
+## Running the Interactive CLI Interface
+
+\`\`\`bash
+cd cli-web
+node server.js
+\`\`\`
+
+## Key Source Directories (\`clew-code/src/\`)
+
+${topDirs.slice(0, 20).map((d) => `- \`src/${d}\``).join('\n')}
+`;
+}
+
+async function planLocalAgentTurn(prompt, mode) {
+  const q = String(prompt || '').trim();
+  const lower = q.toLowerCase();
+  const diag = getCachedDiagnostics();
+
+  // Direct file read shortcut if prompt mentions a specific file path
+  const fileMatch = q.match(/(?:clew-code\/|cli-web\/|README\.md|CLAUDE\.md|src\/)[\w./-]+/);
+  if (fileMatch) {
+    let target = fileMatch[0].replace(/[.,:;!?)]+$/, '');
+    if (target.startsWith('src/')) target = 'clew-code/' + target;
+    let abs;
+    try {
+      abs = safeResolve(target);
+    } catch {
+      abs = null;
+    }
+    if (abs && fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+      const content = fs.readFileSync(abs, 'utf8');
+      const lines = content.split(/\r?\n/);
+      const preview = lines.slice(0, 28).join('\n');
+      return {
+        steps: [
+          {
+            type: 'tool',
+            tool: 'Read',
+            args: target,
+            summary: `Read ${lines.length} lines`,
+            detail: lines.slice(0, 45).map((l, i) => `${String(i + 1).padStart(4)}  ${l}`).join('\n'),
+            status: 'ok',
+          },
+        ],
+        response:
+          `I inspected \`${target}\` (${lines.length} lines, ${content.length.toLocaleString()} chars).\n\n` +
+          '```ts\n' +
+          preview +
+          (lines.length > 28 ? `\n// … ${lines.length - 28} more lines (press ctrl+o or click the Read block above to expand)` : '') +
+          '\n```\n\n' +
+          `Ask me to search for a symbol inside it or mention another file with \`@\`.`,
+      };
+    }
+  }
+
+  // Build / npm install / run CLI questions
+  if (/(npm install|npm run build|dist\/main\.js|why.*(fail|build|run)|package\.json|bun:bundle|macro)/i.test(q)) {
+    return {
+      steps: [
+        {
+          type: 'tool',
+          tool: 'Glob',
+          args: 'clew-code/*',
+          summary: 'Found 3 entries (README.md, assets/, src/)',
+          detail: 'clew-code/README.md\nclew-code/assets/\nclew-code/src/  (no package.json, no tsconfig.json, no dist/)',
+          status: 'ok',
+        },
+        {
+          type: 'tool',
+          tool: 'Grep',
+          args: '"bun:bundle" in clew-code/src',
+          summary: `Found ${diag.bunBundleCount} bun:* references across ${diag.srcFileCount} source files`,
+          detail: `MACRO.* defines: ${diag.macroCount}\nPrivate / native packages (${diag.antPackages.length}):\n` +
+            diag.antPackages.map((p) => '  - ' + p).join('\n'),
+          status: 'ok',
+        },
+      ],
+      response:
+        `The unzipped \`clew-code/\` archive **cannot** be built directly with \`npm install && npm run build && node dist/main.js\`:\n\n` +
+        `- **Missing project manifest:** No \`package.json\`, \`tsconfig.json\`, lockfile, or \`dist/\` directory exists in \`claude-code-main.zip\` (it only contains \`README.md\`, \`assets/\`, and \`src/\`).\n` +
+        `- **Bun-only build primitives:** \`src/\` contains **${diag.bunBundleCount}** \`bun:bundle\` / \`bun:ffi\` references and **${diag.macroCount}** compile-time \`MACRO.*\` constants.\n` +
+        `- **Private & native packages:** ${diag.antPackages.length} internal or native addons are imported (including ${diag.antPackages.slice(0, 5).map((p) => `\`${p}\``).join(', ')}).\n` +
+        `- **No API credentials:** \`ANTHROPIC_API_KEY\` is not set in this sandbox.\n\n` +
+        `This interactive interface runs locally on Node ${diag.nodeVersion} and mirrors Claude Code's Ink terminal UI using real files, themes, sprites, commands, and spinner verbs from \`clew-code/src/\`.`,
+    };
+  }
+
+  // Buddy / Tamagotchi questions
+  if (/(buddy|tamagotchi|companion|sprite|gacha|mulberry|species|pet|hatch)/i.test(q)) {
+    const companionHits = searchInFiles('mulberry32', 'clew-code/src/buddy', 5);
+    return {
+      steps: [
+        {
+          type: 'tool',
+          tool: 'Glob',
+          args: 'clew-code/src/buddy/*',
+          summary: 'Found 6 files',
+          detail: 'CompanionSprite.tsx\ncompanion.ts\nprompt.ts\nsprites.ts\ntypes.ts\nuseBuddyNotification.tsx',
+          status: 'ok',
+        },
+        {
+          type: 'tool',
+          tool: 'Read',
+          args: 'clew-code/src/buddy/companion.ts',
+          summary: 'Read 134 lines',
+          detail: companionHits.map((h) => `${h.file}:${h.line}  ${h.text}`).join('\n') || 'Deterministic Mulberry32 PRNG with salt friend-2026-401',
+          status: 'ok',
+        },
+      ],
+      response:
+        `The **Buddy** companion system lives in \`clew-code/src/buddy/\` and is **actually running live** inside this terminal!\n\n` +
+        `- **PRNG:** FNV-1a hash + Mulberry32 PRNG seeded with \`userId + 'friend-2026-401'\` (\`companion.ts\`).\n` +
+        `- **18 Species:** \`duck\`, \`goose\`, \`blob\`, \`cat\`, \`dragon\`, \`octopus\`, \`owl\`, \`penguin\`, \`turtle\`, \`snail\`, \`ghost\`, \`axolotl\`, \`capybara\`, \`cactus\`, \`robot\`, \`rabbit\`, \`mushroom\`, \`chonk\`.\n` +
+        `- **Rarities:** Common (60%), Uncommon (25%), Rare (10%), Epic (4%), Legendary (1%), plus 1% shiny.\n` +
+        `- **Eyes & Hats:** 6 eye glyphs (\`· ✦ × ◉ @ °\`) and 8 hats (\`none\`, \`crown\`, \`tophat\`, \`propeller\`, \`halo\`, \`wizard\`, \`beanie\`, \`tinyduck\`).\n` +
+        `- **Stats:** \`DEBUGGING\`, \`PATIENCE\`, \`CHAOS\`, \`WISDOM\`, \`SNARK\` (one peak, one dump).\n\n` +
+        `Try \`/buddy\`, \`/buddy pet\`, \`/buddy reroll\`, or \`/buddy seed <anything>\` to roll and animate real sprites from \`sprites.ts\`!`,
+    };
+  }
+
+  // Dream / autoDream / memory questions
+  if (/(dream|autodream|memory|memdir)/i.test(q)) {
+    const files = globFiles('clew-code/src/services/autoDream/**', 20);
+    return {
+      steps: [
+        {
+          type: 'tool',
+          tool: 'Glob',
+          args: 'clew-code/src/services/autoDream/**',
+          summary: `Found ${files.length} files`,
+          detail: files.join('\n') || 'No files found',
+          status: 'ok',
+        },
+        {
+          type: 'tool',
+          tool: 'Read',
+          args: 'clew-code/README.md',
+          summary: 'Read 146 lines',
+          detail: 'autoDream runs as a background subagent: 1. Orient (MEMORY.md), 2. Gather, 3. Consolidate, 4. Prune.',
+          status: 'ok',
+        },
+      ],
+      response:
+        `The **autoDream** memory consolidation system lives in \`clew-code/src/services/autoDream/\` (${files.length} files) alongside \`src/memdir/\`.\n\n` +
+        `Its four-phase loop:\n` +
+        `1. **Orient** — read \`MEMORY.md\`\n` +
+        `2. **Gather** — find new signals from daily session logs\n` +
+        `3. **Consolidate** — update durable memory entries\n` +
+        `4. **Prune** — trim stale notes to keep context lean\n\n` +
+        `Run \`/memory\` or \`@clew-code/src/services/autoDream/\` to inspect the files.`,
+    };
+  }
+
+  // Undercover / codenames / kairos / ultraplan
+  if (/(undercover|kairos|ultraplan|tengu|capybara)/i.test(q)) {
+    const hits = searchInFiles('undercover', 'clew-code/src/utils', 12);
+    return {
+      steps: [
+        {
+          type: 'tool',
+          tool: 'Grep',
+          args: '"undercover" in clew-code/src/utils',
+          summary: `Found ${hits.length} matches`,
+          detail: hits.map((h) => `${h.file}:${h.line}  ${h.text}`).join('\n'),
+          status: 'ok',
+        },
+      ],
+      response:
+        `From \`clew-code/README.md\` and \`src/utils/undercover.ts\`:\n\n` +
+        `- **Undercover Mode** — strips internal model codenames and Anthropic-internal clues when employees contribute to public repos.\n` +
+        `- **KAIROS** — proactive assistant mode gated behind \`feature('KAIROS')\` (156 references in \`src/\`).\n` +
+        `- **ULTRAPLAN** — offloads complex planning to a remote session (10 feature-flag references in \`src/\`).\n\n` +
+        `Try \`@clew-code/src/utils/undercover.ts\` or ask me to search any term!`,
+    };
+  }
+
+  // Edit / write demo triggering real PermissionDialog
+  if (/(edit|update|create|write|modify|add a comment|claude\.md)/i.test(q) && !/how/i.test(lower)) {
+    if (lower.includes('claude.md') || lower.includes('/init')) {
+      const content = generateRepoClaudeMd(diag);
+      return {
+        steps: [
+          {
+            type: 'tool',
+            tool: 'Glob',
+            args: '*',
+            summary: `Scanned ${getWorkspaceFiles().length} workspace files`,
+            detail: 'README.md\nclaude-code-main.zip\nclew-code/\ncli-web/',
+            status: 'ok',
+          },
+          {
+            type: 'permission',
+            kind: 'write',
+            title: 'Create file',
+            filePath: 'CLAUDE.md',
+            content,
+            diff: content.split(/\r?\n/).map((line, i) => ({
+              type: 'add',
+              ln: i + 1,
+              text: line,
+            })),
+          },
+        ],
+        response:
+          mode === 'plan'
+            ? `In **Plan Mode**, no files are modified. Here's the plan:\n\n1. Scan repository layout and \`clew-code/src/\`\n2. Write \`CLAUDE.md\` with build notes and architecture summary\n\nPress \`shift+tab\` to leave plan mode and run \`/init\`.`
+            : `Created \`CLAUDE.md\` with workspace layout, build-status findings, and key \`clew-code/src/\` directories.`,
+      };
+    }
+
+    return {
+      steps: [
+        {
+          type: 'tool',
+          tool: 'Read',
+          args: 'README.md',
+          summary: 'Read 1 line',
+          detail: '   1  # clew',
+          status: 'ok',
+        },
+        {
+          type: 'permission',
+          kind: 'bash',
+          title: 'Bash command',
+          command: 'git status -sb',
+          description: 'Check repository working tree status before editing',
+        },
+      ],
+      response:
+        mode === 'plan'
+          ? `I'm currently in **Plan Mode** (\`⏸ plan mode on\`), so I won't modify files yet.\n\nPress \`shift+tab\` to cycle modes, or run \`/init\` to generate a real \`CLAUDE.md\` with an interactive Write permission prompt.`
+          : `I checked the workspace in local simulator mode (no live LLM API key is configured, so arbitrary code edits aren't synthesized by Claude). You can still:\n\n- Run **real** shell commands with \`!command\` (e.g. \`!ls -la\`, \`!git log -n 3\`)\n- Generate a real \`CLAUDE.md\` via \`/init\` (with interactive approval + colored diff)\n- Read and search any file in \`clew-code/src/\` using \`@path\` or \`search <term>\``,
+    };
+  }
+
+  // Search request
+  const searchMatch = q.match(/^(?:search|grep|find)\s+(?:for\s+)?["']?([^"']+)["']?$/i);
+  if (searchMatch) {
+    const term = searchMatch[1].trim();
+    const hits = searchInFiles(term, 'clew-code/src', 25);
+    return {
+      steps: [
+        {
+          type: 'tool',
+          tool: 'Grep',
+          args: `"${term}" in clew-code/src`,
+          summary: hits.length > 0 ? `Found ${hits.length} match${hits.length === 1 ? '' : 'es'}` : 'No matches found',
+          detail: hits.length > 0
+            ? hits.map((h) => `${h.file}:${h.line}  ${h.text}`).join('\n')
+            : `No occurrences of "${term}" in clew-code/src`,
+          status: 'ok',
+        },
+      ],
+      response:
+        hits.length > 0
+          ? `Found **${hits.length}** match${hits.length === 1 ? '' : 'es'} for \`${term}\`:\n\n` +
+            hits.slice(0, 10).map((h) => `- \`${h.file}:${h.line}\` — ${h.text.replace(/`/g, "'")}`).join('\n') +
+            (hits.length > 10 ? `\n\n…and ${hits.length - 10} more (click the Grep row or press \`ctrl+o\` to expand).` : '')
+          : `No matches found for \`${term}\` inside \`clew-code/src/\`.`,
+    };
+  }
+
+  // Tools / list commands / structure
+  if (/(tools?|structure|architecture|overview|explore|what is this|help me understand|repo)/i.test(q)) {
+    const toolDirs = [];
+    const tdir = path.join(SOURCE_ROOT, 'src', 'tools');
+    if (fs.existsSync(tdir)) {
+      for (const e of fs.readdirSync(tdir)) toolDirs.push(e);
+      toolDirs.sort();
+    }
+    return {
+      steps: [
+        {
+          type: 'tool',
+          tool: 'Glob',
+          args: 'clew-code/src/tools/*',
+          summary: `Found ${toolDirs.length} tool entries`,
+          detail: toolDirs.join('\n'),
+          status: 'ok',
+        },
+      ],
+      response:
+        `This workspace (\`/home/user/clew\`) contains the unzipped \`clew-code/\` source tree (**${diag.srcFileCount}** JS/TS files) and this interactive CLI mirror (\`cli-web/\`).\n\n` +
+        `> Highlighted tools inside \`src/tools/\` (${toolDirs.length} total): ${toolDirs.slice(0, 12).map((t) => `\`${t}\``).join(', ')}…\n\n` +
+        `Try these commands:\n` +
+        `- \`/help\` — browse commands & shortcuts\n` +
+        `- \`/buddy\` — hatch & pet your deterministic terminal companion\n` +
+        `- \`/theme\` — switch between all 6 real Claude Code themes\n` +
+        `- \`/context\` — view the colored context window grid\n` +
+        `- \`/doctor\` — inspect why raw \`npm install\` failed\n` +
+        `- \`search SPINNER_VERBS\` or \`!git status\` — real repo tools!`,
+    };
+  }
+
+  // Default: do a smart keyword grep in clew-code/src for the longest meaningful word!
+  const words = q
+    .replace(/[^a-zA-Z0-9_/-]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !/^(what|this|that|with|from|have|does|will|about|into|your|just|like|show|tell|give|please|can|you|the|and|for|are|how|why)$/i.test(w));
+  const keyword = words.sort((a, b) => b.length - a.length)[0];
+
+  if (keyword) {
+    const hits = searchInFiles(keyword, 'clew-code/src', 12);
+    return {
+      steps: [
+        {
+          type: 'tool',
+          tool: 'Grep',
+          args: `"${keyword}" in clew-code/src`,
+          summary: hits.length > 0 ? `Found ${hits.length} matches` : '0 matches',
+          detail: hits.map((h) => `${h.file}:${h.line}  ${h.text}`).join('\n') || `No matches for "${keyword}"`,
+          status: 'ok',
+        },
+      ],
+      response:
+        hits.length > 0
+          ? `Running in **local simulator mode** (no \`ANTHROPIC_API_KEY\` configured), so I ran a real grep for \`${keyword}\` across \`clew-code/src/\`:\n\n` +
+            hits.slice(0, 6).map((h) => `- \`${h.file}:${h.line}\` — ${h.text.replace(/`/g, "'")}`).join('\n') +
+            `\n\nTry \`!ls\`, \`@clew-code/src/buddy/companion.ts\`, \`search <term>\`, \`/init\`, or \`/help\`.`
+          : `Running in **local simulator mode** (no \`ANTHROPIC_API_KEY\` configured). I searched \`clew-code/src/\` for \`${keyword}\` and found 0 matches.\n\nTry:\n- \`explain the buddy system\`\n- \`why did npm install fail?\`\n- \`search SPINNER_VERBS\`\n- \`!git status\`\n- \`/help\`, \`/buddy\`, \`/theme\`, \`/model\`, \`/context\`, \`/init\``,
+    };
+  }
+
+  return {
+    steps: [],
+    response:
+      `Hello! You're using the **local interactive simulator** of Claude Code v2.1.88 (no \`ANTHROPIC_API_KEY\` is configured in this sandbox).\n\n` +
+      `Everything in this interface mimics the real CLI and connects to real files in \`/home/user/clew\`:\n` +
+      `- \`/help\` — open the tabbed help dialog\n` +
+      `- \`/buddy\` — meet your companion rolled from \`src/buddy/companion.ts\`\n` +
+      `- \`/theme\` — live-switch all 6 palettes from \`src/utils/theme.ts\`\n` +
+      `- \`/context\` — see the colored context usage grid\n` +
+      `- \`!ls -la\` — run real bash commands inside the workspace\n` +
+      `- \`shift+tab\` — cycle Default / Accept edits / Plan Mode / Bypass Permissions`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Bridge to real compiled clew-code/dist/main.js via stream-json
+// Active only when dist/main.js exists AND ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN is set.
+// ---------------------------------------------------------------------------
+const MODEL_CLI_MAP = {
+  default: null,
+  'opus-4-6-1m': 'opus',
+  'sonnet-4-6': 'sonnet',
+  'sonnet-1m': 'sonnet',
+  'haiku-4-5': 'haiku',
+};
+
+const MODE_CLI_MAP = {
+  default: 'dontAsk',
+  acceptEdits: 'acceptEdits',
+  plan: 'plan',
+  bypassPermissions: 'bypassPermissions',
+};
+
+const MAX_CLI_SESSIONS = 4;
+const CLI_IDLE_TTL_MS = 10 * 60 * 1000;
+const CLI_TURN_TIMEOUT_MS = 120 * 1000;
+const cliSessions = new Map();
+
+function sanitizeSessionId(raw) {
+  const s = String(raw || '').trim();
+  return /^[a-zA-Z0-9_-]{1,64}$/.test(s) ? s : 'default';
+}
+
+function resolveCliModel(raw) {
+  const key = String(raw || 'default').trim();
+  if (Object.prototype.hasOwnProperty.call(MODEL_CLI_MAP, key)) {
+    return MODEL_CLI_MAP[key];
+  }
+  if (/^(opus|sonnet|haiku|claude-[a-zA-Z0-9._-]+)$/.test(key)) {
+    return key;
+  }
+  return null;
+}
+
+function formatToolArgs(input) {
+  if (!input || typeof input !== 'object') return '';
+  if (typeof input.file_path === 'string') return input.file_path;
+  if (typeof input.command === 'string') return input.command;
+  if (typeof input.pattern === 'string') {
+    return input.path ? `${input.pattern} in ${input.path}` : input.pattern;
+  }
+  if (typeof input.url === 'string') return input.url;
+  if (typeof input.query === 'string') return input.query;
+  try {
+    const s = JSON.stringify(input);
+    return s.length > 120 ? s.slice(0, 117) + '…' : s;
+  } catch {
+    return '';
+  }
+}
+
+function formatToolResultText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part === 'string' ? part : part && part.text ? String(part.text) : ''))
+      .filter(Boolean)
+      .join('\n');
+  }
+  if (content == null) return '';
+  try {
+    return JSON.stringify(content, null, 2);
+  } catch {
+    return String(content);
+  }
+}
+
+function summarizeText(text, isError) {
+  const clean = String(text || '').trim();
+  if (!clean) return isError ? 'Tool error' : 'Done';
+  const lines = clean.split(/\r?\n/);
+  if (isError) return lines[0].slice(0, 120);
+  return `${lines.length} line${lines.length === 1 ? '' : 's'}`;
+}
+
+class ClaudeCliWorker {
+  constructor(sessionId, mode, model) {
+    this.sessionId = sessionId;
+    this.mode = mode;
+    this.model = model;
+    this.cliSessionId = null;
+    this.tools = [];
+    this.stdoutBuf = '';
+    this.stderrTail = '';
+    this.active = null;
+    this.closed = false;
+    this.lastUsedAt = Date.now();
+
+    const permMode = MODE_CLI_MAP[mode] || 'dontAsk';
+    const args = [
+      DIST_ENTRY,
+      '-p',
+      '--verbose',
+      '--no-session-persistence',
+      '--input-format', 'stream-json',
+      '--output-format', 'stream-json',
+      '--permission-mode', permMode,
+    ];
+    if (model) {
+      args.push('--model', model);
+    }
+
+    const env = {
+      ...process.env,
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      DISABLE_TELEMETRY: '1',
+      DISABLE_AUTOUPDATER: '1',
+      NO_COLOR: '1',
+    };
+
+    this.proc = spawn(process.execPath, args, {
+      cwd: WORKSPACE_ROOT,
+      env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    this.proc.stdout.setEncoding('utf8');
+    this.proc.stdout.on('data', (chunk) => this._onStdout(chunk));
+    this.proc.stderr.setEncoding('utf8');
+    this.proc.stderr.on('data', (chunk) => {
+      this.stderrTail = (this.stderrTail + chunk).slice(-4096);
+    });
+    this.proc.on('error', (err) => this._onExit(err));
+    this.proc.on('close', (code, signal) => {
+      this._onExit(
+        code === 0 ? null : new Error(`claude-code exited (${code ?? signal})${this.stderrTail.trim() ? `: ${this.stderrTail.trim().slice(0, 400)}` : ''}`)
+      );
+    });
+  }
+
+  _onStdout(chunk) {
+    this.stdoutBuf += chunk;
+    const lines = this.stdoutBuf.split('\n');
+    this.stdoutBuf = lines.pop() || '';
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let msg;
+      try {
+        msg = JSON.parse(trimmed);
+      } catch {
+        continue;
+      }
+      this._handleEvent(msg);
+    }
+  }
+
+  _handleEvent(msg) {
+    if (msg.type === 'system' && msg.subtype === 'init') {
+      this.cliSessionId = msg.session_id || this.cliSessionId;
+      if (Array.isArray(msg.tools)) this.tools = msg.tools;
+      return;
+    }
+    const turn = this.active;
+    if (!turn) return;
+
+    if (msg.type === 'assistant' && msg.message && Array.isArray(msg.message.content)) {
+      for (const block of msg.message.content) {
+        if (block && block.type === 'tool_use') {
+          turn.pendingTools.set(block.id, {
+            tool: block.name || 'Tool',
+            args: formatToolArgs(block.input),
+            isBash: block.name === 'Bash',
+          });
+        } else if (block && block.type === 'text' && typeof block.text === 'string' && block.text.length > 0) {
+          turn.assistantTexts.push(block.text);
+        }
+      }
+      return;
+    }
+
+    if (msg.type === 'user' && msg.message && Array.isArray(msg.message.content)) {
+      for (const block of msg.message.content) {
+        if (block && block.type === 'tool_result') {
+          const meta = turn.pendingTools.get(block.tool_use_id) || { tool: 'Tool', args: '', isBash: false };
+          turn.pendingTools.delete(block.tool_use_id);
+          const detail = formatToolResultText(block.content);
+          const isErr = Boolean(block.is_error);
+          turn.steps.push({
+            type: 'tool',
+            tool: meta.tool,
+            args: meta.args,
+            summary: summarizeText(detail, isErr),
+            detail: detail.slice(0, 16000),
+            status: isErr ? 'err' : 'ok',
+            isBash: meta.isBash,
+          });
+        }
+      }
+      return;
+    }
+
+    if (msg.type === 'result') {
+      // Flush any tool calls that never emitted a paired tool_result
+      for (const meta of turn.pendingTools.values()) {
+        turn.steps.push({
+          type: 'tool',
+          tool: meta.tool,
+          args: meta.args,
+          summary: 'Dispatched',
+          detail: '',
+          status: 'ok',
+          isBash: meta.isBash,
+        });
+      }
+      turn.pendingTools.clear();
+      clearTimeout(turn.timer);
+      const responseText =
+        typeof msg.result === 'string' && msg.result.length > 0
+          ? msg.result
+          : turn.assistantTexts.join('\n\n');
+      this.active = null;
+      this.lastUsedAt = Date.now();
+      turn.resolve({
+        engine: 'claude-code-dist',
+        steps: turn.steps,
+        response: responseText,
+        sessionId: msg.session_id || this.cliSessionId || this.sessionId,
+        tools: this.tools,
+        isError: Boolean(msg.is_error),
+        numTurns: typeof msg.num_turns === 'number' ? msg.num_turns : 1,
+        durationMs: typeof msg.duration_ms === 'number' ? msg.duration_ms : 0,
+        totalCostUsd: typeof msg.total_cost_usd === 'number' ? msg.total_cost_usd : 0,
+        usage: msg.usage || null,
+      });
+    }
+  }
+
+  _onExit(err) {
+    if (this.closed) return;
+    this.closed = true;
+    cliSessions.delete(this.sessionId);
+    if (this.active) {
+      const turn = this.active;
+      this.active = null;
+      clearTimeout(turn.timer);
+      turn.reject(err || new Error('claude-code process exited before completing turn'));
+    }
+  }
+
+  sendTurn(prompt, onCancel) {
+    if (this.closed) {
+      return Promise.reject(new Error('claude-code worker is closed'));
+    }
+    if (this.active) {
+      return Promise.reject(new Error('A turn is already in progress for this session'));
+    }
+    this.lastUsedAt = Date.now();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (this.active) {
+          this.kill();
+          reject(new Error('Turn timed out after 120s'));
+        }
+      }, CLI_TURN_TIMEOUT_MS);
+      this.active = {
+        resolve,
+        reject,
+        timer,
+        pendingTools: new Map(),
+        steps: [],
+        assistantTexts: [],
+      };
+      if (onCancel) {
+        onCancel(() => {
+          if (this.active) {
+            this.kill();
+          }
+        });
+      }
+      const payload = JSON.stringify({
+        type: 'user',
+        message: { role: 'user', content: String(prompt || '') },
+      });
+      this.proc.stdin.write(payload + '\n', (writeErr) => {
+        if (writeErr && this.active) {
+          clearTimeout(timer);
+          this.active = null;
+          reject(writeErr);
+        }
+      });
+    });
+  }
+
+  kill() {
+    if (this.closed) return;
+    this.closed = true;
+    cliSessions.delete(this.sessionId);
+    if (this.active) {
+      const turn = this.active;
+      this.active = null;
+      clearTimeout(turn.timer);
+      turn.reject(new Error('Turn aborted'));
+    }
+    try {
+      this.proc.stdin.end();
+    } catch {
+      // ignore
+    }
+    try {
+      this.proc.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function evictIdleCliSessions() {
+  const now = Date.now();
+  for (const [id, worker] of cliSessions.entries()) {
+    if (!worker.active && now - worker.lastUsedAt > CLI_IDLE_TTL_MS) {
+      worker.kill();
+    }
+  }
+  while (cliSessions.size >= MAX_CLI_SESSIONS) {
+    const oldest = [...cliSessions.values()]
+      .filter((w) => !w.active)
+      .sort((a, b) => a.lastUsedAt - b.lastUsedAt)[0];
+    if (!oldest) break;
+    oldest.kill();
+  }
+}
+
+function resetCliSession(rawSessionId) {
+  const sessionId = sanitizeSessionId(rawSessionId);
+  const existing = cliSessions.get(sessionId);
+  if (existing) {
+    existing.kill();
+    return true;
+  }
+  return false;
+}
+
+async function runRealClaudeTurn({ prompt, mode, model, sessionId }, onCancel) {
+  const id = sanitizeSessionId(sessionId);
+  const normMode = Object.prototype.hasOwnProperty.call(MODE_CLI_MAP, mode) ? mode : 'default';
+  const normModel = resolveCliModel(model);
+  let worker = cliSessions.get(id);
+  if (worker && (worker.closed || worker.mode !== normMode || worker.model !== normModel)) {
+    worker.kill();
+    worker = null;
+  }
+  if (!worker) {
+    evictIdleCliSessions();
+    worker = new ClaudeCliWorker(id, normMode, normModel);
+    cliSessions.set(id, worker);
+  }
+  return worker.sendTurn(prompt, onCancel);
+}
+
+const activeLiveProcs = new Set();
+const MAX_LIVE_PROCS = 4;
+
+function ensureIsolatedClaudeConfig(apiKeyOverride) {
+  if (process.env.CLAUDE_WEB_USE_DEFAULT_CONFIG === '1' || process.env.CLAUDE_CONFIG_DIR) {
+    return process.env.CLAUDE_CONFIG_DIR || null;
+  }
+  const dir = path.join(os.tmpdir(), 'claude-web-config');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const cfgPath = path.join(dir, '.claude.json');
+  let cfg = {};
+  if (fs.existsSync(cfgPath)) {
+    try {
+      cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    } catch {
+      cfg = {};
+    }
+  }
+  cfg.hasCompletedOnboarding = true;
+  if (!cfg.theme) cfg.theme = 'dark';
+  cfg.projects = cfg.projects && typeof cfg.projects === 'object' ? cfg.projects : {};
+  cfg.projects[WORKSPACE_ROOT] = {
+    ...(cfg.projects[WORKSPACE_ROOT] || {}),
+    hasTrustDialogAccepted: true,
+  };
+  const keyToApprove = apiKeyOverride || process.env.ANTHROPIC_API_KEY;
+  if (keyToApprove) {
+    const tail = String(keyToApprove).slice(-20);
+    const existing =
+      cfg.customApiKeyResponses && Array.isArray(cfg.customApiKeyResponses.approved)
+        ? cfg.customApiKeyResponses.approved
+        : [];
+    cfg.customApiKeyResponses = {
+      approved: existing.includes(tail) ? existing : [...existing, tail],
+      rejected:
+        cfg.customApiKeyResponses && Array.isArray(cfg.customApiKeyResponses.rejected)
+          ? cfg.customApiKeyResponses.rejected
+          : [],
+    };
+  }
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+  return dir;
+}
+
+function validateBaseUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
+}
+
+function validateModelArg(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s === 'default') return null;
+  return /^[a-zA-Z0-9._:/-]{1,100}$/.test(s) ? s : null;
+}
+
+function buildCliEnv(opts = {}) {
+  const env = {
+    ...process.env,
+    TERM: 'xterm-256color',
+    COLORTERM: 'truecolor',
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    DISABLE_TELEMETRY: '1',
+    DISABLE_AUTOUPDATER: '1',
+  };
+  const safeBaseUrl = validateBaseUrl(opts.baseUrl);
+  const proxyProv = !safeBaseUrl ? getProxyProvider(opts.providerId) : null;
+  const runtimeAnthropicKey = !proxyProv ? getRuntimeKey('anthropic') : '';
+
+  if (opts.useDefaultConfig) {
+    delete env.CLAUDE_CONFIG_DIR;
+  } else {
+    const cfgDir = ensureIsolatedClaudeConfig(runtimeAnthropicKey || null);
+    if (cfgDir) env.CLAUDE_CONFIG_DIR = cfgDir;
+  }
+
+  if (proxyProv) {
+    const effort = typeof proxyProv.normalizeEffort === 'function'
+      ? proxyProv.normalizeEffort(opts.reasoningEffort)
+      : 'high';
+    const modelAlias = opts.customModel || proxyProv.defaultModel;
+    env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${PORT}/proxy/${proxyProv.id}/effort/${effort}`;
+    env.ANTHROPIC_AUTH_TOKEN = PROXY_TOKEN;
+    delete env.ANTHROPIC_API_KEY;
+    env.API_TIMEOUT_MS = env.API_TIMEOUT_MS || '600000';
+    if (modelAlias) {
+      env.ANTHROPIC_CUSTOM_MODEL_OPTION = modelAlias;
+      env.ANTHROPIC_DEFAULT_HAIKU_MODEL = modelAlias;
+      env.ANTHROPIC_DEFAULT_OPUS_MODEL = modelAlias;
+      env.ANTHROPIC_DEFAULT_SONNET_MODEL = modelAlias;
+      env.ANTHROPIC_SMALL_FAST_MODEL = modelAlias;
+      env.CLAUDE_CODE_SUBAGENT_MODEL = modelAlias;
+    }
+    if (effort === 'none') {
+      env.CLAUDE_CODE_DISABLE_THINKING = '1';
+      env.CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING = '1';
+    }
+    return env;
+  }
+
+  if (runtimeAnthropicKey) {
+    env.ANTHROPIC_API_KEY = runtimeAnthropicKey;
+    delete env.ANTHROPIC_AUTH_TOKEN;
+  }
+
+  if (safeBaseUrl) {
+    env.ANTHROPIC_BASE_URL = safeBaseUrl;
+    if (opts.customModel) {
+      env.ANTHROPIC_CUSTOM_MODEL_OPTION = opts.customModel;
+      env.ANTHROPIC_DEFAULT_HAIKU_MODEL = opts.customModel;
+      env.ANTHROPIC_DEFAULT_OPUS_MODEL = opts.customModel;
+      env.ANTHROPIC_DEFAULT_SONNET_MODEL = opts.customModel;
+      env.ANTHROPIC_SMALL_FAST_MODEL = opts.customModel;
+      env.CLAUDE_CODE_SUBAGENT_MODEL = opts.customModel;
+    }
+  }
+  return env;
+}
+
+function wsSendJson(ws, obj) {
+  if (ws.readyState === ws.OPEN) {
+    try {
+      ws.send(JSON.stringify(obj));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function clampInt(raw, min, max, fallback) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    for (const worker of [...cliSessions.values()]) {
+      worker.kill();
+    }
+    for (const proc of [...activeLiveProcs]) {
+      try {
+        proc.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+    }
+    process.exit(0);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const pathname = url.pathname;
+
+  try {
+    if (pathname === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      if (req.method === 'HEAD') return res.end();
+      return res.end(JSON.stringify({ ok: true }));
+    }
+
+    if (pathname.startsWith('/proxy/')) {
+      await handleProxyRequest(req, res, pathname);
+      return;
+    }
+
+    if (!checkAccessAuth(req)) {
+      res.writeHead(401, {
+        'WWW-Authenticate': 'Basic realm="Clew Code", charset="UTF-8"',
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      return res.end('Authentication required');
+    }
+
+    if (pathname === '/api/providers' && req.method === 'GET') {
+      return sendJson(res, 200, { providers: listProvidersSafe() });
+    }
+
+    if (pathname === '/api/providers/key' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const id = String(body.provider || '').trim().toLowerCase();
+      if (id !== 'anthropic' && !getProxyProvider(id)) {
+        return sendJson(res, 404, { ok: false, error: `Unknown provider: ${id || '(empty)'}` });
+      }
+      const saved = setRuntimeKey(id, body.apiKey);
+      if (!saved.ok) {
+        return sendJson(res, 400, saved);
+      }
+      console.log(`[keys] updated in-memory key for provider=${id} (${saved.keyHint})`);
+      return sendJson(res, 200, saved);
+    }
+
+    if (pathname === '/api/providers/key' && req.method === 'DELETE') {
+      const id = String(url.searchParams.get('provider') || '').trim().toLowerCase();
+      if (id !== 'anthropic' && !getProxyProvider(id)) {
+        return sendJson(res, 404, { ok: false, error: `Unknown provider: ${id || '(empty)'}` });
+      }
+      clearRuntimeKey(id);
+      const prov = getProxyProvider(id);
+      const envName = prov ? prov.apiKeyEnv : 'ANTHROPIC_API_KEY';
+      const info = getKeyInfo(id, envName);
+      console.log(`[keys] cleared in-memory key for provider=${id} fallbackEnv=${info.keyConfigured}`);
+      return sendJson(res, 200, { ok: true, provider: id, ...info });
+    }
+
+    if (pathname === '/api/providers/test' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const id = String(body.provider || 'anthropic').trim().toLowerCase();
+      if (id === 'anthropic') {
+        const info = getKeyInfo('anthropic', 'ANTHROPIC_API_KEY');
+        const keyConfigured = info.keyConfigured || hasApiCredentials();
+        return sendJson(res, 200, {
+          ok: keyConfigured,
+          provider: 'anthropic',
+          keyConfigured,
+          keySource: info.keyConfigured ? info.keySource : (keyConfigured ? 'env' : 'none'),
+          latencyMs: 0,
+          error: keyConfigured ? null : 'ANTHROPIC_API_KEY is not set.',
+        });
+      }
+      const prov = getProxyProvider(id);
+      if (!prov) {
+        return sendJson(res, 404, { ok: false, error: `Unknown provider: ${id}` });
+      }
+      const probe = await probeProvider(prov, 8000);
+      return sendJson(res, 200, probe);
+    }
+
+    if (pathname === '/api/info' && req.method === 'GET') {
+      const diag = getCachedDiagnostics(url.searchParams.get('refresh') === '1');
+      const branchRes = await execCmd('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
+      const logRes = await execCmd('git', ['log', '-n', '5', '--pretty=format:%h\t%ar\t%s']);
+      const recentActivity = logRes.exitCode === 0 && logRes.stdout.trim()
+        ? logRes.stdout.trim().split('\n').map((line) => {
+            const [hash, timestamp, text] = line.split('\t');
+            return { hash, timestamp, text };
+          })
+        : [];
+      const files = getWorkspaceFiles();
+      return sendJson(res, 200, {
+        ...diag,
+        gitBranch: branchRes.exitCode === 0 ? branchRes.stdout.trim() : 'unknown',
+        recentActivity,
+        totalFiles: files.length,
+      });
+    }
+
+    if (pathname === '/api/files' && req.method === 'GET') {
+      const q = (url.searchParams.get('q') || '').toLowerCase();
+      const files = getWorkspaceFiles();
+      const matched = q
+        ? files.filter((f) => f.toLowerCase().includes(q))
+        : files;
+      return sendJson(res, 200, { files: matched.slice(0, 40), total: matched.length });
+    }
+
+    if (pathname === '/api/git' && req.method === 'GET') {
+      const [statusRes, diffRes, logRes] = await Promise.all([
+        execCmd('git', ['status', '-sb']),
+        execCmd('git', ['diff', '--stat', '--patch', '--', ':!claude-code-main.zip']),
+        execCmd('git', ['log', '-n', '8', '--oneline']),
+      ]);
+      return sendJson(res, 200, {
+        status: statusRes.stdout || statusRes.stderr,
+        diff: diffRes.stdout || '',
+        log: logRes.stdout || '',
+      });
+    }
+
+    if (pathname === '/api/tool/read' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const abs = safeResolve(body.path);
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+        return sendJson(res, 404, { error: 'File not found' });
+      }
+      const raw = fs.readFileSync(abs, 'utf8');
+      const lines = raw.split(/\r?\n/);
+      const offset = Math.max(0, Number(body.offset || 0));
+      const limit = Math.min(200, Math.max(1, Number(body.limit || 80)));
+      const slice = lines.slice(offset, offset + limit);
+      return sendJson(res, 200, {
+        path: path.relative(WORKSPACE_ROOT, abs),
+        totalLines: lines.length,
+        content: slice.map((l, i) => `${String(offset + i + 1).padStart(4)}  ${l}`).join('\n'),
+      });
+    }
+
+    if (pathname === '/api/tool/grep' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const query = String(body.query || '').trim();
+      if (!query) return sendJson(res, 400, { error: 'Missing query' });
+      const hits = searchInFiles(query, body.subDir || 'clew-code/src', 40);
+      return sendJson(res, 200, { query, hits });
+    }
+
+    if (pathname === '/api/tool/glob' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const files = globFiles(body.pattern || '*', 80);
+      return sendJson(res, 200, { pattern: body.pattern || '*', files });
+    }
+
+    if (pathname === '/api/tool/bash' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const command = String(body.command || '').trim();
+      if (!command) return sendJson(res, 400, { error: 'Empty command' });
+      const result = await execCmd('bash', ['-lc', command], {
+        cwd: WORKSPACE_ROOT,
+        timeout: 10000,
+        maxBuffer: 64 * 1024,
+      });
+      return sendJson(res, 200, {
+        command,
+        exitCode: result.exitCode,
+        stdout: result.stdout.slice(0, 16000),
+        stderr: result.stderr.slice(0, 8000),
+        timedOut: result.timedOut,
+      });
+    }
+
+    if (pathname === '/api/tool/write' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const rel = String(body.path || '').trim();
+      if (rel !== 'CLAUDE.md') {
+        return sendJson(res, 403, { error: 'Direct writes in the simulator are scoped to CLAUDE.md via /init.' });
+      }
+      const abs = safeResolve(rel);
+      const content = String(body.content || '');
+      fs.writeFileSync(abs, content, 'utf8');
+      getCachedDiagnostics(true);
+      getWorkspaceFiles(true);
+      return sendJson(res, 200, { path: rel, bytes: Buffer.byteLength(content, 'utf8') });
+    }
+
+    if (pathname === '/api/init' && req.method === 'GET') {
+      const diag = getCachedDiagnostics(true);
+      const content = generateRepoClaudeMd(diag);
+      const exists = fs.existsSync(path.join(WORKSPACE_ROOT, 'CLAUDE.md'));
+      return sendJson(res, 200, {
+        path: 'CLAUDE.md',
+        exists,
+        content,
+      });
+    }
+
+    if (pathname === '/api/chat/reset' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const reset = resetCliSession(body.sessionId);
+      return sendJson(res, 200, { reset });
+    }
+
+    if (pathname === '/api/chat' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      if (hasRealEngine()) {
+        let cancelFn = null;
+        let finished = false;
+        res.on('close', () => {
+          if (!finished && cancelFn) cancelFn();
+        });
+        try {
+          const result = await runRealClaudeTurn(
+            {
+              prompt: body.prompt,
+              mode: body.mode,
+              model: body.model,
+              sessionId: body.sessionId,
+            },
+            (fn) => {
+              cancelFn = fn;
+            }
+          );
+          finished = true;
+          return sendJson(res, 200, result);
+        } catch (err) {
+          finished = true;
+          if (res.writableEnded || res.destroyed) return;
+          return sendJson(res, 500, {
+            engine: 'claude-code-dist',
+            error: err && err.message ? err.message : 'Failed to run claude-code dist/main.js',
+          });
+        }
+      }
+      const plan = await planLocalAgentTurn(body.prompt, body.mode);
+      return sendJson(res, 200, { engine: 'local-simulator', ...plan });
+    }
+
+    // Vendor assets served locally from node_modules (zero CDN dependencies)
+    if ((req.method === 'GET' || req.method === 'HEAD') && Object.prototype.hasOwnProperty.call(VENDOR_FILES, pathname)) {
+      const fullPath = VENDOR_FILES[pathname];
+      if (!fs.existsSync(fullPath)) {
+        res.writeHead(404);
+        res.end('Vendor file not found');
+        return;
+      }
+      const ext = path.extname(fullPath);
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Cache-Control': 'public, max-age=3600',
+      });
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(fullPath).pipe(res);
+      return;
+    }
+
+    // Static files
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      let filePath = pathname === '/' ? '/index.html' : pathname;
+      filePath = path.normalize(filePath).replace(/^(\.\.[/\\])+/, '');
+      const fullPath = path.join(PUBLIC_DIR, filePath);
+      if (!fullPath.startsWith(PUBLIC_DIR)) {
+        res.writeHead(403);
+        res.end('Forbidden');
+        return;
+      }
+      if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+        const ext = path.extname(fullPath);
+        res.writeHead(200, {
+          'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+          Pragma: 'no-cache',
+          Expires: '0',
+        });
+        if (req.method === 'HEAD') return res.end();
+        fs.createReadStream(fullPath).pipe(res);
+        return;
+      }
+      // Fallback to index.html for SPA routes
+      const indexHtml = path.join(PUBLIC_DIR, 'index.html');
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        Pragma: 'no-cache',
+        Expires: '0',
+      });
+      fs.createReadStream(indexHtml).pipe(res);
+      return;
+    }
+
+    sendJson(res, 404, { error: 'Not found' });
+  } catch (err) {
+    sendJson(res, 500, { error: err && err.message ? err.message : 'Internal server error' });
+  }
+});
+
+const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
+
+function attachPtySession(ws, url) {
+  const cols = clampInt(url.searchParams.get('cols'), 20, 300, 100);
+  const rows = clampInt(url.searchParams.get('rows'), 10, 120, 32);
+  const rawPerm = url.searchParams.get('permissionMode') || 'default';
+  const allowedPerms = new Set(['default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk']);
+  const permissionMode = allowedPerms.has(rawPerm) ? rawPerm : 'default';
+  const model = validateModelArg(url.searchParams.get('model'));
+  const baseUrl = validateBaseUrl(url.searchParams.get('baseUrl'));
+  const rawProvider = String(url.searchParams.get('provider') || 'anthropic').trim().toLowerCase();
+  const proxyProv = getProxyProvider(rawProvider);
+  const providerId = proxyProv ? proxyProv.id : 'anthropic';
+  const rawEffort = String(url.searchParams.get('reasoningEffort') || 'high').trim().toLowerCase();
+  const reasoningEffort = proxyProv && typeof proxyProv.normalizeEffort === 'function'
+    ? proxyProv.normalizeEffort(rawEffort)
+    : 'high';
+  const useDefaultConfig = url.searchParams.get('useDefaultConfig') === '1';
+
+  if (!fs.existsSync(DIST_ENTRY)) {
+    wsSendJson(ws, {
+      type: 'error',
+      message: 'clew-code/dist/main.js not found. Run npm install && npm run build in clew-code/.',
+    });
+    ws.close(1011, 'dist/main.js missing');
+    return;
+  }
+  if (activeLiveProcs.size >= MAX_LIVE_PROCS) {
+    wsSendJson(ws, {
+      type: 'error',
+      message: `Maximum concurrent live CLI sessions (${MAX_LIVE_PROCS}) reached. Close another tab and retry.`,
+    });
+    ws.close(1013, 'too many sessions');
+    return;
+  }
+
+  const effectiveModel = model || (proxyProv && !baseUrl ? proxyProv.defaultModel : null);
+  const cliArgs = [PTY_BRIDGE, String(cols), String(rows), WORKSPACE_ROOT, process.execPath, DIST_ENTRY];
+  if (permissionMode !== 'default') {
+    cliArgs.push('--permission-mode', permissionMode);
+  }
+  if (effectiveModel) {
+    cliArgs.push('--model', effectiveModel);
+  }
+
+  const env = buildCliEnv({
+    useDefaultConfig,
+    baseUrl,
+    customModel: effectiveModel,
+    providerId,
+    reasoningEffort,
+  });
+  const proc = spawn('python3', cliArgs, {
+    cwd: WORKSPACE_ROOT,
+    env,
+    stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
+  });
+  activeLiveProcs.add(proc);
+
+  const ctrlStream = proc.stdio[3];
+  let closed = false;
+  let bytesIn = 0;
+  let bytesOut = 0;
+
+  console.log(`[ws/pty] open pid=${proc.pid} size=${cols}x${rows} provider=${providerId} effort=${reasoningEffort} mode=${permissionMode} model=${effectiveModel || 'default'} customBase=${Boolean(baseUrl)} active=${activeLiveProcs.size}`);
+
+  wsSendJson(ws, {
+    type: 'meta',
+    mode: 'pty',
+    pid: proc.pid,
+    cols,
+    rows,
+    cwd: WORKSPACE_ROOT,
+    provider: providerId,
+    reasoningEffort,
+    permissionMode,
+    model: effectiveModel || 'default',
+    hasApiKey: proxyProv ? Boolean(proxyProv.getApiKey()) : hasApiCredentials(),
+    hasBaseUrl: Boolean(baseUrl || proxyProv || process.env.ANTHROPIC_BASE_URL),
+    entry: 'clew-code/dist/main.js',
+  });
+
+  const pingTimer = setInterval(() => {
+    if (ws.readyState === ws.OPEN) {
+      try {
+        ws.ping();
+      } catch {
+        // ignore
+      }
+    }
+  }, 25000);
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(pingTimer);
+    activeLiveProcs.delete(proc);
+    try {
+      proc.stdin.end();
+    } catch {
+      // ignore
+    }
+    try {
+      if (ctrlStream && !ctrlStream.destroyed) ctrlStream.end();
+    } catch {
+      // ignore
+    }
+    try {
+      if (proc.exitCode === null) proc.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+  };
+
+  proc.stdout.on('data', (chunk) => {
+    bytesOut += chunk.length;
+    if (ws.readyState === ws.OPEN) {
+      ws.send(chunk, { binary: true });
+    }
+  });
+
+  proc.stderr.on('data', (chunk) => {
+    const text = chunk.toString('utf8');
+    if (text.trim()) {
+      wsSendJson(ws, { type: 'stderr', data: text });
+    }
+  });
+
+  proc.on('error', (err) => {
+    wsSendJson(ws, { type: 'error', message: `PTY bridge error: ${err.message}` });
+    cleanup();
+    try {
+      ws.close(1011, 'pty error');
+    } catch {
+      // ignore
+    }
+  });
+
+  proc.on('close', (code, signal) => {
+    console.log(`[ws/pty] close pid=${proc.pid} code=${code} signal=${signal || 'none'} tx=${bytesIn} rx=${bytesOut}`);
+    wsSendJson(ws, { type: 'exit', code: code ?? null, signal: signal ?? null, bytesIn, bytesOut });
+    cleanup();
+    try {
+      ws.close(1000, 'process exited');
+    } catch {
+      // ignore
+    }
+  });
+
+  ws.on('message', (data, isBinary) => {
+    if (closed) return;
+    if (isBinary) {
+      const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
+      bytesIn += buf.length;
+      if (!proc.stdin.destroyed) proc.stdin.write(buf);
+      return;
+    }
+    const text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data);
+    let msg = null;
+    if (text.startsWith('{')) {
+      try {
+        msg = JSON.parse(text);
+      } catch {
+        msg = null;
+      }
+    }
+    if (msg && msg.type === 'resize') {
+      const nextCols = clampInt(msg.cols, 20, 300, cols);
+      const nextRows = clampInt(msg.rows, 10, 120, rows);
+      if (ctrlStream && !ctrlStream.destroyed) {
+        ctrlStream.write(JSON.stringify({ type: 'resize', cols: nextCols, rows: nextRows }) + '\n');
+      }
+      return;
+    }
+    if (msg && msg.type === 'signal') {
+      if (ctrlStream && !ctrlStream.destroyed) {
+        ctrlStream.write(JSON.stringify({ type: 'signal', signal: String(msg.signal || '') }) + '\n');
+      }
+      return;
+    }
+    const payload = msg && msg.type === 'input' ? String(msg.data ?? '') : text;
+    if (payload.length > 0 && !proc.stdin.destroyed) {
+      const buf = Buffer.from(payload, 'utf8');
+      bytesIn += buf.length;
+      proc.stdin.write(buf);
+    }
+  });
+
+  ws.on('close', cleanup);
+  ws.on('error', cleanup);
+}
+
+function attachStdioSession(ws, url) {
+  const rawMode = url.searchParams.get('permissionMode') || 'dontAsk';
+  const allowedModes = new Set(['dontAsk', 'acceptEdits', 'plan', 'bypassPermissions', 'default']);
+  const permMode = allowedModes.has(rawMode) ? rawMode : 'dontAsk';
+  const model = resolveCliModel(url.searchParams.get('model') || 'default');
+
+  if (!fs.existsSync(DIST_ENTRY)) {
+    wsSendJson(ws, {
+      type: 'error',
+      message: 'clew-code/dist/main.js not found.',
+    });
+    ws.close(1011, 'dist/main.js missing');
+    return;
+  }
+  if (activeLiveProcs.size >= MAX_LIVE_PROCS) {
+    wsSendJson(ws, {
+      type: 'error',
+      message: `Maximum concurrent live CLI sessions (${MAX_LIVE_PROCS}) reached.`,
+    });
+    ws.close(1013, 'too many sessions');
+    return;
+  }
+
+  const args = [
+    DIST_ENTRY,
+    '-p',
+    '--verbose',
+    '--no-session-persistence',
+    '--input-format', 'stream-json',
+    '--output-format', 'stream-json',
+    '--include-partial-messages',
+    '--permission-mode', permMode,
+  ];
+  if (model) args.push('--model', model);
+
+  const env = buildCliEnv();
+  env.NO_COLOR = '1';
+
+  const proc = spawn(process.execPath, args, {
+    cwd: WORKSPACE_ROOT,
+    env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  activeLiveProcs.add(proc);
+
+  let closed = false;
+  let bytesIn = 0;
+  let bytesOut = 0;
+  let stdoutLineBuf = '';
+
+  wsSendJson(ws, {
+    type: 'meta',
+    mode: 'stdio',
+    pid: proc.pid,
+    permissionMode: permMode,
+    model: model || 'default',
+    cwd: WORKSPACE_ROOT,
+    hasApiKey: hasApiCredentials(),
+    hasBaseUrl: Boolean(process.env.ANTHROPIC_BASE_URL),
+    entry: 'clew-code/dist/main.js',
+  });
+
+  const pingTimer = setInterval(() => {
+    if (ws.readyState === ws.OPEN) {
+      try {
+        ws.ping();
+      } catch {
+        // ignore
+      }
+    }
+  }, 25000);
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(pingTimer);
+    activeLiveProcs.delete(proc);
+    try {
+      proc.stdin.end();
+    } catch {
+      // ignore
+    }
+    try {
+      if (proc.exitCode === null) proc.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+  };
+
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', (chunk) => {
+    bytesOut += Buffer.byteLength(chunk, 'utf8');
+    stdoutLineBuf += chunk;
+    const lines = stdoutLineBuf.split('\n');
+    stdoutLineBuf = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      wsSendJson(ws, { type: 'stdout', data: line });
+    }
+  });
+
+  proc.stderr.setEncoding('utf8');
+  proc.stderr.on('data', (chunk) => {
+    bytesOut += Buffer.byteLength(chunk, 'utf8');
+    wsSendJson(ws, { type: 'stderr', data: chunk });
+  });
+
+  proc.on('error', (err) => {
+    wsSendJson(ws, { type: 'error', message: `stdio spawn error: ${err.message}` });
+    cleanup();
+    try {
+      ws.close(1011, 'spawn error');
+    } catch {
+      // ignore
+    }
+  });
+
+  proc.on('close', (code, signal) => {
+    if (stdoutLineBuf.trim()) {
+      wsSendJson(ws, { type: 'stdout', data: stdoutLineBuf.trim() });
+    }
+    wsSendJson(ws, { type: 'exit', code: code ?? null, signal: signal ?? null, bytesIn, bytesOut });
+    cleanup();
+    try {
+      ws.close(1000, 'process exited');
+    } catch {
+      // ignore
+    }
+  });
+
+  ws.on('message', (data) => {
+    if (closed || proc.stdin.destroyed) return;
+    const text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data);
+    let msg = null;
+    if (text.startsWith('{')) {
+      try {
+        msg = JSON.parse(text);
+      } catch {
+        msg = null;
+      }
+    }
+    if (msg && msg.type === 'eof') {
+      proc.stdin.end();
+      return;
+    }
+    if (msg && msg.type === 'signal' && msg.signal === 'SIGINT') {
+      try {
+        proc.kill('SIGINT');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    const rawLine = msg && msg.type === 'stdin' ? String(msg.data ?? '') : text;
+    if (!rawLine) return;
+    const outLine = rawLine.endsWith('\n') ? rawLine : rawLine + '\n';
+    bytesIn += Buffer.byteLength(outLine, 'utf8');
+    proc.stdin.write(outLine);
+  });
+
+  ws.on('close', cleanup);
+  ws.on('error', cleanup);
+}
+
+server.on('upgrade', (req, socket, head) => {
+  if (!checkAccessAuth(req)) {
+    socket.write('HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm="Clew Code"\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+  let url;
+  try {
+    url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    socket.destroy();
+    return;
+  }
+  if (url.pathname === '/ws/pty') {
+    wss.handleUpgrade(req, socket, head, (ws) => attachPtySession(ws, url));
+    return;
+  }
+  if (url.pathname === '/ws/stdio') {
+    wss.handleUpgrade(req, socket, head, (ws) => attachStdioSession(ws, url));
+    return;
+  }
+  socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+  socket.destroy();
+});
+
+server.listen(PORT, HOST, () => {
+  const diag = getCachedDiagnostics();
+  console.log(`Claude Code CLI web interface listening on http://${HOST}:${PORT}`);
+  console.log(`Workspace: ${WORKSPACE_ROOT} (${diag.srcFileCount} source files indexed)`);
+  console.log(`Engine: ${diag.engine} (dist/main.js=${diag.hasDist ? `${(diag.distSizeBytes / 1048576).toFixed(1)}MB` : 'missing'}, apiKey=${diag.hasApiKey}, baseUrl=${diag.hasBaseUrl})`);
+  console.log(`Live WebSocket streams: /ws/pty (interactive TUI), /ws/stdio (stream-json NDJSON)`);
+  const proxyList = listProvidersSafe()
+    .filter((p) => p.type !== 'native')
+    .map((p) => `${p.id}->${p.defaultModel} (key=${p.keyConfigured})`)
+    .join(', ');
+  console.log(`In-process proxy providers (loopback-only /proxy/*): ${proxyList || 'none'}`);
+});
+
