@@ -10,11 +10,6 @@
   background: var(--surface-subtle);
 }
 
-.tool-card.error {
-  border-color: var(--err);
-  background: var(--err-bg);
-}
-
 .tool-head {
   appearance: none;
   width: 100%;
