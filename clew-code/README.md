@@ -1,142 +1,154 @@
-# Claude Code's Entire Source Code Got Leaked via a Sourcemap in npm, Let's Talk About It
+# clew-code
 
-> **PS:** This breakdown is also available on [this blog](https://kuber.studio/blog/AI/Claude-Code's-Entire-Source-Code-Got-Leaked-via-a-Sourcemap-in-npm,-Let's-Talk-About-it) with a better reading experience and UX :)
+Local build harness for running Anthropic's Claude Code CLI (`src/`) on Node.js 22 as a single self-contained ESM bundle (`dist/main.js`), paired with the mobile-first web terminal & multi-provider proxy in [`../cli-web/`](../cli-web/).
 
-> **Note:** There's a non-zero chance this repo might be taken down. If you want to play around with it later or archive it yourself, feel free to **fork it** and bookmark the external blog link!
-
----
-
-## ⚠️ Important Disclaimer
-
-**I did not leak these files.** I have simply provided an easy, documented way to access and study this codebase for research purposes. All files and information originate from public findings shared on Twitter/X. All credit for the discovery goes to the original source.
+> **Scope & Credits:** `src/` holds the archived Claude Code TypeScript source (originally discovered by [Chaofan Shou](https://x.com/Fried_rice/status/2038894956459290963) in npm sourcemaps). All original source files in `src/` remain property of **Anthropic PBC** and are left **unmodified**; every local compatibility patch, feature flag override, and companion shim lives in `build.mjs` and `stubs/`. This is not an official Anthropic product.
 
 ---
 
-Earlier today (March 31st, 2026) - **Chaofan Shou (@Fried_rice)** discovered something that Anthropic probably didn't want the world to see: the **entire source code** of Claude Code, Anthropic's official AI coding CLI, was sitting in plain sight on the npm registry via a sourcemap file bundled into the published package.
-
-[![The tweet announcing the leak](assets/x-post.png)](https://x.com/Fried_rice/status/2038894956459290963)
-
-This repository is a backup of that leaked source, providing a full breakdown of what's in it, how the leak happened, and the internal systems that were never meant to be public.
-
----
-
-## 🧐 How Did This Even Happen?
-
-When you publish a JavaScript/TypeScript package to npm, the build toolchain often generates **source map files** (`.map` files). These files bridge minified production code and the original source for debugging.
-
-The catch? **Source maps contain the original source code** embedded as strings inside a JSON file under the `sourcesContent` key.
-
-```json
-{
-  "version": 3,
-  "sources": ["../src/main.tsx", "../src/tools/BashTool.ts", "..."],
-  "sourcesContent": ["// The ENTIRE original source code of each file", "..."],
-  "mappings": "AAAA,SAAS,OAAO..."
-}
-```
-
-By forgetting to add `*.map` to `.npmignore` or failing to disable source maps in production builds (Bun's default behavior), the entire raw source was shipped to the npm registry.
-
-[![Claude Code source files exposed in npm package](assets/claude-npm-img.png)](assets/claude-npm-img.png)
-
----
-
-## 🛠 What's Under the Hood?
-
-Claude Code is not just a simple CLI. It's a massive **785KB `main.tsx`** entry point featuring a custom React terminal renderer (Ink), 40+ tools, and complex multi-agent orchestration.
-
-### 🐣 BUDDY - The Terminal Tamagotchi
-Inside [`src/buddy/`](./src/buddy/), there is a full **Tamagotchi-style companion system**.
-- **Deterministic Gacha:** Uses a Mulberry32 PRNG seeded from your `userId`.
-- **18 Species:** Ranging from Common (*Pebblecrab*) to Legendary (*Nebulynx*).
-- **Stats & Souls:** Every buddy has stats like `DEBUGGING`, `CHAOS`, and `SNARK`, with a "soul" description written by Claude.
-
-### 🕵️‍♂️ Undercover Mode - "Do Not Blow Your Cover"
-Anthropic employees use Claude Code to contribute to public repos. **Undercover Mode** ([`src/utils/undercover.ts`](./src/utils/undercover.ts)) prevents the AI from leaking internal info:
-- Blocks internal model codenames (e.g., *Capybara*, *Tengu*).
-- Hides the fact that the user is an AI.
-- Confirms that **"Tengu"** is likely the internal codename for Claude Code.
-
-### 🌙 The "Dream" System
-Claude Code "dreams" to consolidate memory. The **autoDream** service ([`src/services/autoDream/`](./src/services/autoDream/)) runs as a background subagent to:
-1. **Orient:** Read `MEMORY.md`.
-2. **Gather:** Find new signals from daily logs.
-3. **Consolidate:** Update durable memory files.
-4. **Prune:** Keep context efficient.
-
-### 🚀 KAIROS & ULTRAPLAN
-- **KAIROS:** An "always-on" proactive assistant that watches logs and acts without waiting for input.
-- **ULTRAPLAN:** Offloads complex tasks to a remote **Opus 4.6** session for up to 30 minutes of deep planning.
-
----
-
-## 📂 Architecture & Directory Structure
+## How It Works
 
 ```text
-src/
-├── main.tsx                 # CLI Entrypoint (Commander.js + React/Ink)
-├── QueryEngine.ts           # Core LLM logic
-├── Tool.ts                  # Base tool definitions
-├── tools/                   # 40+ Agent tools (Bash, Files, LSP, Web)
-├── services/                # Backend (MCP, OAuth, Analytics, Dreams)
-├── coordinator/             # Multi-agent orchestration (Swarm)
-├── bridge/                  # IDE Integration layer
-└── buddy/                   # The secret Tamagotchi system
+clew-code/src/ (unmodified TypeScript/TSX)
+        │
+        ▼  node build.mjs (esbuild + local stubs + feature DCE)
+clew-code/dist/main.js  (25.9 MB self-contained ESM, zero runtime deps)
+        │
+        ▼  spawned per session via cli-web/pty_bridge.py
+cli-web/server.js  (Web UI + WebSocket PTY + in-process /proxy/* bridge)
+```
+
+Key design choices in `build.mjs`:
+- **Self-contained bundle:** `bundle: true`, `platform: 'node'`, `target: 'node22'`, `format: 'esm'` with a `createRequire(import.meta.url)` banner. Stage 2 of the root `Dockerfile` ships only `dist/main.js` — no `clew-code/node_modules` needed at runtime.
+- **Zero edits to `src/`:** All telemetry/analytics/internal SDKs are stubbed via `STUB_PACKAGES`, `STUB_SRC_PATTERNS`, and `NAMED_STUBS`, and runtime shims are applied inside esbuild's `onLoad` hook.
+- **Real syntax highlighting & diffs (`color-diff-napi`):** Routes `color-diff-napi` to the built-in pure-TS implementation at `src/native-ts/color-diff/index.ts`, adapts `highlight.js` `11.x` (`result._emitter`), and memoizes `highlightLine()` (600-entry bounded cache) so Ink redraws stay fast.
+- **Feature flags & Buddy:** All `feature('FLAG')` calls are dead-code eliminated to `false` except those in `ENABLED_FEATURES` (`BUDDY`). The missing `/buddy` command and post-turn reaction observer are implemented in `stubs/buddy-command.js` and `stubs/buddy-observer.js`.
+- **Commander compatibility:** Rewrites `-d2e, --debug-to-stderr` to `--debug-to-stderr` in `onLoad` for `commander >= 13`.
+
+---
+
+## Directory Layout
+
+```text
+clew-code/
+├── build.mjs                # esbuild bundler, stubs, feature DCE, and onLoad shims
+├── package.json             # Build scripts & runtime deps bundled into dist/main.js
+├── tsconfig.json            # TypeScript configuration
+├── stubs/
+│   ├── bun-bundle.js        # Shim for bun:bundle
+│   ├── noop.js              # Generic Proxy stub for unused internal/telemetry modules
+│   ├── buddy-command.js     # /buddy slash command (card, pet, name, say, reroll, mute)
+│   └── buddy-observer.js    # Zero-API-cost post-turn companion quips (<= 23 chars)
+├── src/                     # Unmodified Claude Code source (1,900+ files)
+│   ├── entrypoints/cli.tsx  # Bundle entry point
+│   ├── buddy/               # Companion sprite, types, PRNG roller, speech bubble
+│   ├── native-ts/           # Pure-TS ports (color-diff, file-index, yoga-layout)
+│   ├── components/          # Ink TUI components
+│   ├── tools/               # File, Bash, Search, Web, Notebook, MCP tools
+│   └── services/            # API client, MCP, hooks, memory
+└── dist/
+    └── main.js              # Generated bundle (gitignored)
 ```
 
 ---
 
-## ⚙️ How to Use & Explore
+## Prerequisites
 
-### 📦 Prerequisites
-- **[Bun Runtime](https://bun.sh)** (Highly Recommended) or Node.js v18+
-- **TypeScript** installed globally
+- **Node.js 22+**
+- **Python 3** (required only when running via `cli-web/pty_bridge.py`)
+- **Git**
 
-### 🚀 Getting Started
+---
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/your-username/claude-leaked.git
-    cd claude-leaked
-    ```
+## Build & Run Locally
 
-2.  **Install Dependencies:**
-    ```bash
-    npm install
-    ```
+### 1. Build `clew-code/dist/main.js`
 
-3.  **Build the Project:**
-    ```bash
-    npm run build
-    ```
-
-4.  **Run the CLI:**
-    ```bash
-    node dist/main.js
-    ```
-
-### 🔍 Explore with MCP
-This repo includes an **MCP Server** to let you explore the source using Claude itself:
 ```bash
-claude mcp add code-explorer -- npx -y claude-code-explorer-mcp
+cd clew-code
+npm ci --no-audit --no-fund --legacy-peer-deps
+npm run build
+```
+
+Run standalone (with your own Anthropic API key):
+
+```bash
+ANTHROPIC_API_KEY="sk-ant-..." node dist/main.js
+```
+
+### 2. Run with the Web UI & NVIDIA NIM Proxy (`cli-web/`)
+
+From the repo root:
+
+```bash
+cd cli-web
+npm ci --no-audit --no-fund
+CLEW_ACCESS_PASSWORD="your-password" node server.js
+```
+
+Open `http://localhost:3000`, enter any username (e.g. `clew`) plus `CLEW_ACCESS_PASSWORD`, then open **Settings** (gear icon) to choose a provider:
+- **Anthropic:** uses `ANTHROPIC_API_KEY` (or a key saved in Settings).
+- **NVIDIA NIM:** routes through the in-process loopback-only proxy at `/proxy/nim` targeting `nvidia/nemotron-3.5-super-vl-120b-a12b` (uses `NVIDIA_API_KEY` or an in-memory key saved in Settings).
+
+Tap **Test**, then **Apply & restart CLI**.
+
+### 3. Tests
+
+```bash
+# Proxy unit, security, SSE, tool-call, retry, and real dist/main.js E2E test
+node cli-web/proxy/test/proxy.test.js
 ```
 
 ---
 
-## 📈 SEO & Rankings
-**Keywords:** `Claude Code Leak`, `Anthropic Source Code`, `AI Agent Framework`, `Claude 3.5 Sonnet CLI`, `Tengu Anthropic`, `npm sourcemap leak`, `Open Source AI Agent`.
+## Buddy Companion
+
+Buddy (`feature('BUDDY')`) is enabled out of the box. When launched through `cli-web/`, a default companion (`Pip`) is auto-seeded in the isolated `.claude.json` config if none exists yet.
+
+- **On mobile (`< 100` cols):** renders as a compact one-line face + name (or quip / heart). Idle animation ticks are paused on narrow screens to avoid wasted re-renders.
+- **On desktop (`>= 100` cols):** renders as a full animated multi-line ASCII sprite with blinking, fidgeting, floating hearts, and speech bubbles.
+
+Slash commands:
+
+| Command | Action |
+| --- | --- |
+| `/buddy` | Show companion card (sprite, rarity, species, hat, eyes, stats); hatches one if missing |
+| `/buddy pet` | Trigger floating heart burst and a happy quip |
+| `/buddy name <name>` | Rename your companion |
+| `/buddy say <text>` | Make your buddy speak in a bubble |
+| `/buddy reroll` | Hatch a new buddy with fresh species, rarity, hat, eyes, stats, and personality |
+| `/buddy mute` / `/buddy unmute` | Hide or restore your companion |
+| `/buddy help` | Show subcommand list |
 
 ---
 
-## 📜 Credits & Legal
+## Environment Variables (Web Server & Render)
 
-- **Discovery:** [Chaofan Shou (@Fried_rice)](https://x.com/Fried_rice)
-- **Source Post:** [Twitter/X Announcement](https://x.com/Fried_rice/status/2038894956459290963)
-- **Author of this Mirror:** [Yasas Banu](https://www.yasasbanuka.tech)
-
-**Disclaimer:** All original source code is the proprietary property of **Anthropic PBC**. This repository is for educational and archival purposes only. **This is not an official Anthropic product.**
+| Variable | Purpose |
+| --- | --- |
+| `CLEW_ACCESS_PASSWORD` | Enables HTTP Basic Auth across HTTP routes and WebSocket upgrades (`/ws/pty`, `/ws/stdio`). **Always set this on public deployments.** |
+| `NVIDIA_API_KEY` | Hosted NVIDIA NIM API key for `/proxy/nim` |
+| `ANTHROPIC_API_KEY` | Direct Anthropic API key |
+| `NIM_DEFAULT_MODEL` | Optional override (default: `nvidia/nemotron-3.5-super-vl-120b-a12b`) |
+| `NIM_UPSTREAM_BASE_URL` | Optional OpenAI-compatible upstream override |
+| `PORT` | HTTP listen port (default: `3000`; Render injects `10000`) |
 
 ---
 
-### 📩 Contact
-For spamming reasons the email has been removed. 
+## Deployment (Render)
+
+The repo root includes a multi-stage `Dockerfile` and `render.yaml` Blueprint:
+1. **Stage 1 (`builder`)** installs `clew-code/` deps with `--legacy-peer-deps` and compiles `dist/main.js` with `NODE_OPTIONS="--max-old-space-size=1536"`.
+2. **Stage 2 (`runtime`)** installs `python3`, `git`, and `ca-certificates`, installs `cli-web/` production deps, and copies `dist/main.js` (no `clew-code/src/` or builder `node_modules`).
+3. Health check endpoint: `GET /healthz` (unauthenticated, returns `200 {"ok":true}`).
+
+> **Note on Render Free tier:** The container shares `0.1 vCPU` and `512 MB RAM` between `cli-web/server.js` and the spawned `clew-code/dist/main.js` process. If you still see occasional pauses during large tool outputs or cold starts, upgrading to a paid instance with dedicated CPU/RAM removes container throttling.
+
+---
+
+## Troubleshooting
+
+- **`DNS_PROBE_FINISHED_NXDOMAIN` on `*.onrender.com`:** Some ISP resolvers fail to resolve `*.onrender.com`. Switch Android **Private DNS** (e.g. `1dot1dot1dot1.cloudflare-dns.com` or `dns.google`) or Chrome **Use secure DNS**.
+- **`colorFile.render is not a function`:** Fixed in `build.mjs` by routing `color-diff-napi` to `src/native-ts/color-diff/index.ts` and supporting `highlight.js` `11.x` `_emitter`.
+- **Adding a new stub or feature flag:** Edit `clew-code/build.mjs` and `clew-code/stubs/` rather than modifying files under `clew-code/src/`, then rebuild with `npm run build`.
+- **Keep `clew-code/src/` untouched:** If you need to override behavior inside an existing `src/` file, apply a narrow, guarded transform in `build.mjs`'s `onLoad` hook.

@@ -244,7 +244,12 @@
     return data;
   }
 
-  function updateTelemetry() {
+  let telemetryTimer = null;
+  function updateTelemetryNow() {
+    if (telemetryTimer) {
+      clearTimeout(telemetryTimer);
+      telemetryTimer = null;
+    }
     const live = ptyWs && ptyWs.readyState === WebSocket.OPEN;
     elDot.className = 'brand-dot ' + (live ? 'live' : 'dead');
     if (elStatConn) elStatConn.textContent = live ? 'LIVE' : 'CLOSED';
@@ -252,9 +257,19 @@
     if (elStatBytes) elStatBytes.textContent = `${fmtBytes(ptyTx)} / ${fmtBytes(ptyRx)}`;
   }
 
+  function updateTelemetry(immediate) {
+    if (immediate) {
+      updateTelemetryNow();
+      return;
+    }
+    if (telemetryTimer) return;
+    telemetryTimer = setTimeout(updateTelemetryNow, 250);
+  }
+
   // ---------------------------------------------------------------------------
   // 1. Live PTY Terminal (xterm.js <-> /ws/pty <-> pty_bridge.py)
   // ---------------------------------------------------------------------------
+  const isNarrowViewport = (window.visualViewport ? window.visualViewport.width : window.innerWidth) <= 640;
   const term = new window.Terminal({
     cursorBlink: Boolean(prefs.cursorBlink),
     cursorStyle: prefs.cursorStyle || 'block',
@@ -262,7 +277,8 @@
     fontFamily: '"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
     fontSize: getTargetFontSize(),
     lineHeight: 1.18,
-    scrollback: 5000,
+    scrollback: isNarrowViewport ? 2000 : 5000,
+    fastScrollSensitivity: 5,
     allowProposedApi: true,
     theme: {
       background: '#0c0c0e',
@@ -360,7 +376,55 @@
     }
   }
 
-  function fitPtyNow() {
+  let lastSentCols = 0;
+  let lastSentRows = 0;
+  let pendingTermChunks = [];
+  let pendingTermBytes = 0;
+  let pendingWriteRaf = 0;
+  let pendingWriteTimer = null;
+
+  function flushPendingTermWrites() {
+    if (pendingWriteRaf) {
+      cancelAnimationFrame(pendingWriteRaf);
+      pendingWriteRaf = 0;
+    }
+    if (pendingWriteTimer) {
+      clearTimeout(pendingWriteTimer);
+      pendingWriteTimer = null;
+    }
+    if (pendingTermChunks.length === 0) return;
+    let payload;
+    if (pendingTermChunks.length === 1) {
+      payload = pendingTermChunks[0];
+    } else {
+      payload = new Uint8Array(pendingTermBytes);
+      let off = 0;
+      for (const chunk of pendingTermChunks) {
+        payload.set(chunk, off);
+        off += chunk.byteLength;
+      }
+    }
+    pendingTermChunks = [];
+    pendingTermBytes = 0;
+    term.write(payload);
+  }
+
+  function enqueueTermWrite(view) {
+    pendingTermChunks.push(view);
+    pendingTermBytes += view.byteLength;
+    if (pendingTermBytes >= 65536) {
+      flushPendingTermWrites();
+      return;
+    }
+    if (pendingWriteRaf || pendingWriteTimer) return;
+    if (document.hidden || typeof requestAnimationFrame !== 'function') {
+      pendingWriteTimer = setTimeout(flushPendingTermWrites, 16);
+    } else {
+      pendingWriteRaf = requestAnimationFrame(flushPendingTermWrites);
+    }
+  }
+
+  function fitPtyNow(forceSend) {
     if (activeTab !== 'pty') return;
     const nextFont = getTargetFontSize();
     if (term.options.fontSize !== nextFont) {
@@ -371,8 +435,17 @@
     } catch {
       return;
     }
-    updateTelemetry();
-    if (ptyWs && ptyWs.readyState === WebSocket.OPEN && term.cols >= 20 && term.rows >= 10) {
+    const changed = term.cols !== lastSentCols || term.rows !== lastSentRows;
+    if (changed) updateTelemetry(true);
+    if (
+      ptyWs &&
+      ptyWs.readyState === WebSocket.OPEN &&
+      term.cols >= 20 &&
+      term.rows >= 10 &&
+      (forceSend || changed)
+    ) {
+      lastSentCols = term.cols;
+      lastSentRows = term.rows;
       ptyWs.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
     }
   }
@@ -386,15 +459,15 @@
   function scheduleResize() {
     syncShellBox();
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => requestAnimationFrame(fitPtyNow), 60);
+    resizeTimer = setTimeout(() => requestAnimationFrame(() => fitPtyNow(false)), 75);
   }
 
   function scheduleKeyboardSyncs() {
     syncShellBox();
-    [80, 200, 360, 520].forEach((ms) => {
+    [120, 320].forEach((ms) => {
       setTimeout(() => {
         syncShellBox();
-        fitPtyNow();
+        fitPtyNow(false);
         if (activeTab === 'pty' && typeof term.scrollToBottom === 'function') {
           term.scrollToBottom();
         }
@@ -571,7 +644,20 @@
     clearModifiers();
     ptyTx = 0;
     ptyRx = 0;
-    syncViewportAndResize();
+    pendingTermChunks = [];
+    pendingTermBytes = 0;
+    if (pendingWriteRaf) {
+      cancelAnimationFrame(pendingWriteRaf);
+      pendingWriteRaf = 0;
+    }
+    if (pendingWriteTimer) {
+      clearTimeout(pendingWriteTimer);
+      pendingWriteTimer = null;
+    }
+    syncShellBox();
+    try { fitAddon.fit(); } catch {}
+    lastSentCols = term.cols;
+    lastSentRows = term.rows;
     term.reset();
     term.writeln('\x1b[2m[connecting to /ws/pty]\x1b[0m');
 
@@ -600,8 +686,7 @@
     ptyWs = ws;
 
     ws.onopen = () => {
-      updateTelemetry();
-      scheduleResize();
+      updateTelemetry(true);
       if (activeTab === 'pty') keepTerminalFocus();
     };
 
@@ -609,8 +694,8 @@
       if (ev.data instanceof ArrayBuffer) {
         const view = new Uint8Array(ev.data);
         ptyRx += view.byteLength;
-        term.write(view);
-        updateTelemetry();
+        enqueueTermWrite(view);
+        updateTelemetry(false);
         return;
       }
       let msg = null;
@@ -620,24 +705,29 @@
         return;
       }
       if (msg.type === 'meta') {
-        updateTelemetry();
+        updateTelemetry(true);
       } else if (msg.type === 'stderr' && msg.data) {
+        flushPendingTermWrites();
         term.write(`\r\n\x1b[31m${msg.data.replace(/\r?\n/g, '\r\n')}\x1b[0m`);
       } else if (msg.type === 'error') {
+        flushPendingTermWrites();
         term.writeln(`\r\n\x1b[31m[error] ${msg.message}\x1b[0m`);
       } else if (msg.type === 'exit') {
+        flushPendingTermWrites();
         term.writeln(`\r\n\x1b[2m[exited: code=${msg.code}${msg.signal ? ' signal=' + msg.signal : ''} · tap Restart]\x1b[0m`);
-        updateTelemetry();
+        updateTelemetry(true);
       }
     };
 
     ws.onclose = () => {
-      if (ptyWs === ws) updateTelemetry();
+      flushPendingTermWrites();
+      if (ptyWs === ws) updateTelemetry(true);
     };
 
     ws.onerror = () => {
+      flushPendingTermWrites();
       term.writeln('\r\n\x1b[31m[connection error]\x1b[0m');
-      updateTelemetry();
+      updateTelemetry(true);
     };
   }
 

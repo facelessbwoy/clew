@@ -377,7 +377,8 @@ const claudeLocalPlugin = {
       if (args.path.endsWith('/src/main.tsx') && src.includes("'-d2e, --debug-to-stderr'")) {
         src = src.replace("'-d2e, --debug-to-stderr'", "'--debug-to-stderr'");
       }
-      // highlight.js 11.x exposes `_emitter` rather than `emitter`
+      // highlight.js 11.x exposes `_emitter` rather than `emitter`, and
+      // memoize highlightLine() so repeated Ink redraws don't re-tokenize.
       if (
         args.path.endsWith('/src/native-ts/color-diff/index.ts') &&
         src.includes('result.emitter')
@@ -387,7 +388,31 @@ const claudeLocalPlugin = {
           .replace(
             'Object.keys((result.emitter ?? result._emitter))',
             'Object.keys((result.emitter ?? result._emitter) ?? {})',
+          )
+          .replace(
+            'let loggedEmitterShapeError = false',
+            `let loggedEmitterShapeError = false\nconst __hlLineCache = new Map<string, Block[]>()\nconst __HL_CACHE_LIMIT = 600`,
+          )
+          .replace(
+            '  if (!state.lang) {\n    return [[defaultStyle(theme), code]]\n  }\n  let result',
+            `  if (!state.lang) {\n    return [[defaultStyle(theme), code]]\n  }\n  const __cacheKey = state.lang + '\\0' + theme.foreground.r + ',' + theme.foreground.g + ',' + theme.foreground.b + ',' + theme.foreground.a + '\\0' + theme.background.r + ',' + theme.background.g + ',' + theme.background.b + ',' + theme.background.a + '\\0' + line\n  const __cached = __hlLineCache.get(__cacheKey)\n  if (__cached) {\n    return __cached.map(([st, txt]): Block => [{ foreground: st.foreground, background: st.background }, txt])\n  }\n  let result`,
+          )
+          .replace(
+            '  flattenHljs((result.emitter ?? result._emitter).rootNode, theme, undefined, blocks)\n  return blocks',
+            `  flattenHljs((result.emitter ?? result._emitter).rootNode, theme, undefined, blocks)\n  if (__hlLineCache.size >= __HL_CACHE_LIMIT) {\n    const __first = __hlLineCache.keys().next().value\n    if (__first !== undefined) __hlLineCache.delete(__first)\n  }\n  __hlLineCache.set(__cacheKey, blocks)\n  return blocks.map(([st, txt]): Block => [{ foreground: st.foreground, background: st.background }, txt])`,
           );
+      }
+      // Skip idle 500ms Buddy re-renders on narrow mobile terminals (< 100 cols)
+      // where the collapsed one-line face is static unless speaking or petted.
+      if (
+        ENABLED_FEATURES.has('BUDDY') &&
+        args.path.endsWith('/src/buddy/CompanionSprite.tsx') &&
+        src.includes('const timer = setInterval(setT => setT((t: number) => t + 1), TICK_MS, setTick);')
+      ) {
+        src = src.replace(
+          `  useEffect(() => {\n    const timer = setInterval(setT => setT((t: number) => t + 1), TICK_MS, setTick);\n    return () => clearInterval(timer);\n  }, []);`,
+          `  useEffect(() => {\n    const narrow = columns < MIN_COLS_FOR_FULL_SPRITE;\n    const recentlyPetted = petAt !== undefined && Date.now() - petAt < PET_BURST_MS + 1000;\n    if (narrow && !reaction && !recentlyPetted) return;\n    const timer = setInterval(setT => setT((t: number) => t + 1), TICK_MS, setTick);\n    let stopTimer;\n    if (narrow && !reaction) {\n      stopTimer = setTimeout(() => clearInterval(timer), PET_BURST_MS + 1000);\n    }\n    return () => {\n      clearInterval(timer);\n      if (stopTimer) clearTimeout(stopTimer);\n    };\n  }, [columns, reaction, petAt]);`,
+        );
       }
       const ext = path.extname(args.path).slice(1);
       const loader = ext === 'tsx' ? 'tsx' : ext === 'ts' ? 'ts' : ext === 'jsx' ? 'jsx' : 'js';
