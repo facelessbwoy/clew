@@ -341,6 +341,7 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
     handleServerMessage(rawText) {
       const msg = safeParseJson(rawText);
       if (!msg || !msg.type) return;
+      if (msg.type === 'pong' || msg.type === 'heartbeat') return;
       if (msg.type === 'meta') {
         store.update((s) => ({
           ...s,
