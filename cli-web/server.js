@@ -1908,8 +1908,10 @@ function attachStdioSession(ws, url) {
       } catch {
         // ignore
       }
+      // Application-level JSON heartbeat keeps reverse proxies & mobile tabs alive
+      wsSendJson(ws, { type: 'heartbeat', ts: Date.now() });
     }
-  }, 25000);
+  }, 15000);
 
   const cleanup = () => {
     if (closed) return;
@@ -1980,6 +1982,10 @@ function attachStdioSession(ws, url) {
       } catch {
         msg = null;
       }
+    }
+    if (msg && msg.type === 'ping') {
+      wsSendJson(ws, { type: 'pong', ts: Date.now() });
+      return;
     }
     if (msg && msg.type === 'eof') {
       proc.stdin.end();

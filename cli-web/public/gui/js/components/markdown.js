@@ -1,7 +1,9 @@
 /**
  * Safe, zero-dependency markdown renderer returning sanitized HTML.
- * Wraps fenced code blocks in a clean header bar with a Copy button.
+ * Wraps fenced code blocks with language/line count, syntax highlighting, and Copy button.
  */
+import { highlightCode } from './syntax.js';
+
 function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
@@ -21,8 +23,9 @@ function renderInline(raw) {
 
 function renderCodeBlock(lang, lines) {
   const safeLang = escapeHtml(lang || 'code');
-  const code = escapeHtml(lines.join('\n'));
-  return `<div class="md-code-wrap"><div class="md-code-head"><span>${safeLang}</span><button type="button" class="md-copy-btn" data-copy-code="1">Copy</button></div><pre><code>${code}</code></pre></div>`;
+  const lineMeta = lines.length > 10 ? `<span class="md-code-meta">${lines.length} lines</span>` : '';
+  const highlighted = highlightCode(lines.join('\n'), lang);
+  return `<div class="md-code-wrap"><div class="md-code-head"><span class="md-code-lang">${safeLang}${lineMeta}</span><button type="button" class="md-copy-btn" data-copy-code="1">Copy</button></div><pre><code>${highlighted}</code></pre></div>`;
 }
 
 export function renderMarkdown(source) {

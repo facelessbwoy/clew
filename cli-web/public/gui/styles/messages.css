@@ -336,6 +336,18 @@
   color: var(--fg-dim);
 }
 
+.md-code-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.md-code-meta {
+  color: var(--fg-dim);
+  opacity: 0.78;
+  font-size: 10.5px;
+}
+
 .md-copy-btn {
   appearance: none;
   border: none;
@@ -352,19 +364,35 @@
   background: var(--surface-press);
 }
 
+/* Show first 10 lines; scroll internally for longer code blocks */
 .msg-text pre {
   margin: 0;
   padding: 11px 13px;
-  overflow-x: auto;
+  max-height: calc(10 * 1.55em + 22px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   font-size: 12.5px;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .msg-text pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
   background: transparent;
   border: none;
   padding: 0;
 }
+
+/* Theme-aware syntax highlighting tokens */
+.tok-kw { color: var(--tok-kw); font-weight: 500; }
+.tok-str { color: var(--tok-str); }
+.tok-num { color: var(--tok-num); }
+.tok-com { color: var(--tok-com); font-style: italic; }
+.tok-fn { color: var(--tok-fn); }
+.tok-key { color: var(--tok-key); }
+.tok-type { color: var(--tok-type); }
 
 .stream-cursor::after {
   content: "▍";

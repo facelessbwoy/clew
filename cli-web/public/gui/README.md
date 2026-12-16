@@ -43,7 +43,8 @@ cli-web/public/gui/
     │   ├── sidebar.js           # Brand, New chat, Search, Tools & map, grouped Chats, Settings
     │   ├── inspector.js         # Workspace & Tools modal (session info, usage, tools, map)
     │   ├── transcript.js        # Editorial flow + Worked for Xs rail + Edit/Copy actions
-    │   ├── markdown.js          # Zero-dep safe markdown + copyable code blocks
+    │   ├── markdown.js          # Zero-dep safe markdown + copyable 10-line scrollable code blocks
+    │   ├── syntax.js            # Zero-dep single-pass syntax highlighter (theme-aware tokens)
     │   ├── thinking-card.js     # Collapsible "Thought for Xs" block with lightbulb + rail
     │   ├── tool-card.js         # Mapped verbs (Reading…/Read, Writing…/Wrote, …) + JSON
     │   ├── diff-view.js         # LCS line-by-line diff viewer with +/- stats
