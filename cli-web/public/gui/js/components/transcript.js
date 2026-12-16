@@ -224,11 +224,6 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           const wrap = document.createElement('article');
           wrap.className = 'msg-assistant';
 
-          const brand = document.createElement('div');
-          brand.className = 'asst-brand';
-          brand.innerHTML = `${ICONS.brandSm}<span>Claude Code</span>`;
-          wrap.append(brand);
-
           const isActive = item.id === state.activeAssistantId && !item.footer;
           const segments = groupBlocksInOrder(item.blocks);
           const workIndices = [];
@@ -257,10 +252,7 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
               holder.className = 'worked-single';
               holder.append(renderThinkingCard(seg.blocks[0], (id) => onToggleBlock(item.id, id)));
               if (attachSpinner) {
-                const trail = document.createElement('div');
-                trail.className = 'worked-body is-tail';
-                trail.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt));
-                holder.append(trail);
+                holder.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt, false));
                 spinnerPlaced = true;
               }
               wrap.append(holder);
@@ -321,7 +313,7 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           });
 
           if (isActive && state.busy && !spinnerPlaced) {
-            wrap.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt, true));
+            wrap.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt, false));
           }
 
           if (item.footer) {
@@ -359,10 +351,7 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
       if (state.busy && !state.activeAssistantId) {
         const pending = document.createElement('article');
         pending.className = 'msg-assistant';
-        const brand = document.createElement('div');
-        brand.className = 'asst-brand';
-        brand.innerHTML = `${ICONS.brandSm}<span>Claude Code</span>`;
-        pending.append(brand, makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt, true));
+        pending.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt, false));
         inner.append(pending);
       }
 
