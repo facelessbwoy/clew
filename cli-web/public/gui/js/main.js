@@ -14,6 +14,7 @@ import { createStdioTransport } from './protocol/transport.js';
 import { applyTheme, loadPrefs, savePrefs } from './state/prefs.js';
 import { deriveTitle, saveSessions, upsertSession } from './state/sessions.js';
 import { createInitialState, createStore } from './state/store.js';
+import { createMessageQueue } from './state/messageQueue.js';
 import { mountSettingsPanel } from './views/settings-panel.js';
 import { mountWorkspaceManager } from '../modules/workspaceManager/index.js';
 
@@ -54,8 +55,23 @@ function persistCurrentChat() {
   store.update((cur) => ({ ...cur, activeTitle: title, sessions: nextList }));
 }
 
+const messageQueue = createMessageQueue();
+
+function drainQueuedMessages() {
+  const cur = store.getState();
+  if (cur.busy || cur.connection !== 'live' || !messageQueue.hasItems()) return;
+  const drained = messageQueue.drainBatch();
+  if (!drained || !drained.combinedText.trim()) return;
+  sendPrompt(drained.combinedText);
+}
+
 const mapper = createEventMapper(store, {
-  onTurnComplete: persistCurrentChat,
+  onTurnComplete: (info) => {
+    persistCurrentChat();
+    if (!info || !info.isError) {
+      queueMicrotask(drainQueuedMessages);
+    }
+  },
 });
 
 const transport = createStdioTransport({
@@ -119,6 +135,7 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
     setSidebarOpen(false);
     if (connChanged) {
       persistCurrentChat();
+      messageQueue.clear();
       store.resetConversation(prefs);
       transport.connect();
     }
@@ -127,6 +144,7 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
 
 function startNewChat() {
   persistCurrentChat();
+  messageQueue.clear();
   setSidebarOpen(false);
   store.resetConversation(prefs);
   transport.connect();
@@ -154,6 +172,7 @@ function deleteChat(id) {
     return { ...s, sessions };
   });
   if (store.getState().activeChatId === id) {
+    messageQueue.clear();
     store.resetConversation(prefs);
     transport.connect();
   }
@@ -163,6 +182,7 @@ function selectChat(id) {
   const target = store.getState().sessions.find((c) => c.id === id);
   if (!target) return;
   persistCurrentChat();
+  messageQueue.clear();
   setSidebarOpen(false);
   store.resetConversation(prefs, target);
   transport.connect();
@@ -212,13 +232,36 @@ function sendPrompt(text) {
   transport.sendUserMessage(text);
 }
 
+function popQueuedToComposer(currentInput = '') {
+  const popped = messageQueue.popAllEditable(currentInput);
+  if (popped) composer.setValue(popped.text);
+}
+
 const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
-  onSend: sendPrompt,
-  onStop: () => transport.interrupt(),
+  onSend: (text) => {
+    if (store.getState().busy) {
+      messageQueue.enqueue({ value: text, mode: 'prompt', priority: 'next' });
+      return;
+    }
+    sendPrompt(text);
+  },
+  onQueue: (text) => {
+    messageQueue.enqueue({ value: text, mode: 'prompt', priority: 'next' });
+  },
+  onStop: () => {
+    transport.interrupt();
+    // Mirrors REPL.tsx:2166 handleQueuedCommandOnCancel — restore queued drafts to composer.
+    popQueuedToComposer(composer.getValue());
+  },
+  onPopQueue: (currentInput) => popQueuedToComposer(currentInput),
+  onRemoveQueued: (id) => messageQueue.removeById(id),
+  onPromoteQueued: (id) => messageQueue.promoteToNow(id),
   onNewChat: startNewChat,
   onOpenInspector: () => inspector.setOpen(true),
   onOpenSettings: () => settingsPanel.setOpen(true),
 });
+
+messageQueue.subscribe((items) => composer.setQueue(items));
 
 const transcript = mountTranscript(document.getElementById('gui-transcript'), {
   onStarter: (prompt) => sendPrompt(prompt),
