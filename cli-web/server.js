@@ -1588,6 +1588,33 @@ function attachPtySession(ws, url) {
   let closed = false;
   let bytesIn = 0;
   let bytesOut = 0;
+  let lastCols = cols;
+  let lastRows = rows;
+  let outChunks = [];
+  let outBytes = 0;
+  let outFlushTimer = null;
+
+  if (ws._socket && typeof ws._socket.setNoDelay === 'function') {
+    try {
+      ws._socket.setNoDelay(true);
+    } catch {
+      // ignore
+    }
+  }
+
+  const flushOutput = () => {
+    if (outFlushTimer) {
+      clearTimeout(outFlushTimer);
+      outFlushTimer = null;
+    }
+    if (outChunks.length === 0) return;
+    const payload = outChunks.length === 1 ? outChunks[0] : Buffer.concat(outChunks, outBytes);
+    outChunks = [];
+    outBytes = 0;
+    if (ws.readyState === ws.OPEN) {
+      ws.send(payload, { binary: true });
+    }
+  };
 
   console.log(`[ws/pty] open pid=${proc.pid} size=${cols}x${rows} provider=${providerId} effort=${reasoningEffort} mode=${permissionMode} model=${effectiveModel || 'default'} customBase=${Boolean(baseUrl)} active=${activeLiveProcs.size}`);
 
@@ -1621,6 +1648,7 @@ function attachPtySession(ws, url) {
     if (closed) return;
     closed = true;
     clearInterval(pingTimer);
+    flushOutput();
     activeLiveProcs.delete(proc);
     try {
       proc.stdin.end();
@@ -1641,8 +1669,13 @@ function attachPtySession(ws, url) {
 
   proc.stdout.on('data', (chunk) => {
     bytesOut += chunk.length;
-    if (ws.readyState === ws.OPEN) {
-      ws.send(chunk, { binary: true });
+    if (ws.readyState !== ws.OPEN) return;
+    outChunks.push(chunk);
+    outBytes += chunk.length;
+    if (outBytes >= 16384) {
+      flushOutput();
+    } else if (!outFlushTimer) {
+      outFlushTimer = setTimeout(flushOutput, 8);
     }
   });
 
@@ -1654,6 +1687,7 @@ function attachPtySession(ws, url) {
   });
 
   proc.on('error', (err) => {
+    flushOutput();
     wsSendJson(ws, { type: 'error', message: `PTY bridge error: ${err.message}` });
     cleanup();
     try {
@@ -1664,6 +1698,7 @@ function attachPtySession(ws, url) {
   });
 
   proc.on('close', (code, signal) => {
+    flushOutput();
     console.log(`[ws/pty] close pid=${proc.pid} code=${code} signal=${signal || 'none'} tx=${bytesIn} rx=${bytesOut}`);
     wsSendJson(ws, { type: 'exit', code: code ?? null, signal: signal ?? null, bytesIn, bytesOut });
     cleanup();
@@ -1692,8 +1727,11 @@ function attachPtySession(ws, url) {
       }
     }
     if (msg && msg.type === 'resize') {
-      const nextCols = clampInt(msg.cols, 20, 300, cols);
-      const nextRows = clampInt(msg.rows, 10, 120, rows);
+      const nextCols = clampInt(msg.cols, 20, 300, lastCols);
+      const nextRows = clampInt(msg.rows, 10, 120, lastRows);
+      if (nextCols === lastCols && nextRows === lastRows) return;
+      lastCols = nextCols;
+      lastRows = nextRows;
       if (ctrlStream && !ctrlStream.destroyed) {
         ctrlStream.write(JSON.stringify({ type: 'resize', cols: nextCols, rows: nextRows }) + '\n');
       }

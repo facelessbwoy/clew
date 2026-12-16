@@ -91,6 +91,8 @@ def main() -> int:
     stdin_open = True
     stdin_fd = sys.stdin.fileno()
     stdout_fd = sys.stdout.fileno()
+    cur_cols = cols
+    cur_rows = rows
 
     os.set_blocking(master, False)
     os.set_blocking(stdin_fd, False)
@@ -113,18 +115,24 @@ def main() -> int:
                 break
 
             if master in ready:
-                try:
-                    data = os.read(master, 65536)
-                except OSError as exc:
-                    if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
-                        data = None
-                    elif exc.errno == errno.EIO:
+                chunks = []
+                total = 0
+                eof = False
+                while total < 131072:
+                    try:
+                        part = os.read(master, 65536)
+                    except OSError as exc:
+                        if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+                            break
+                        eof = True
                         break
-                    else:
+                    if part == b"":
+                        eof = True
                         break
-                if data == b"":
-                    break
-                if data:
+                    chunks.append(part)
+                    total += len(part)
+                if chunks:
+                    data = chunks[0] if len(chunks) == 1 else b"".join(chunks)
                     mv = memoryview(data)
                     written = 0
                     while written < len(mv):
@@ -136,6 +144,8 @@ def main() -> int:
                         except BrokenPipeError:
                             stopping = True
                             break
+                if eof:
+                    break
 
             if stdin_open and stdin_fd in ready:
                 try:
@@ -185,9 +195,14 @@ def main() -> int:
                         mtype = msg.get("type")
                         if mtype == "resize":
                             try:
-                                set_winsize(master, msg.get("rows", rows), msg.get("cols", cols))
-                                kill_group(signal.SIGWINCH)
-                            except OSError:
+                                next_rows = max(10, min(120, int(msg.get("rows", cur_rows))))
+                                next_cols = max(20, min(300, int(msg.get("cols", cur_cols))))
+                                if next_rows != cur_rows or next_cols != cur_cols:
+                                    cur_rows = next_rows
+                                    cur_cols = next_cols
+                                    set_winsize(master, cur_rows, cur_cols)
+                                    kill_group(signal.SIGWINCH)
+                            except (OSError, TypeError, ValueError):
                                 pass
                         elif mtype == "signal":
                             sig_name = msg.get("signal", "")
