@@ -66,6 +66,10 @@ function drainQueuedMessages() {
 }
 
 const mapper = createEventMapper(store, {
+  getPermissionMode: () => prefs.permissionMode,
+  onAutoApprove: (requestId, payload) => {
+    transport.sendPermissionResponse(requestId, payload);
+  },
   onTurnComplete: (info) => {
     persistCurrentChat();
     if (!info || !info.isError) {
@@ -73,6 +77,18 @@ const mapper = createEventMapper(store, {
     }
   },
 });
+
+function setOrchestratorMode(nextMode) {
+  if (!nextMode || prefs.permissionMode === nextMode) return;
+  prefs = { ...prefs, permissionMode: nextMode };
+  savePrefs(prefs);
+  store.update((s) => ({
+    ...s,
+    session: { ...s.session, permissionMode: nextMode },
+  }));
+  const cliMode = nextMode === 'auto' ? 'acceptEdits' : nextMode;
+  transport.setPermissionMode(cliMode);
+}
 
 const transport = createStdioTransport({
   getPrefs: () => prefs,
@@ -256,6 +272,7 @@ const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
   onPopQueue: (currentInput) => popQueuedToComposer(currentInput),
   onRemoveQueued: (id) => messageQueue.removeById(id),
   onPromoteQueued: (id) => messageQueue.promoteToNow(id),
+  onChangePermissionMode: setOrchestratorMode,
   onNewChat: startNewChat,
   onOpenInspector: () => inspector.setOpen(true),
   onOpenSettings: () => settingsPanel.setOpen(true),

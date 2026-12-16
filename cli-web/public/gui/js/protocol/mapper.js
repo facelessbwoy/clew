@@ -36,8 +36,16 @@ function safeParseJson(raw) {
   }
 }
 
-export function createEventMapper(store, { onTurnComplete } = {}) {
+export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPermissionMode } = {}) {
   let lastToolKind = 'done';
+
+  function resolveDisplayPermissionMode(reportedMode, fallbackMode) {
+    const active = typeof getPermissionMode === 'function' ? getPermissionMode() : '';
+    if (active === 'auto' && (!reportedMode || reportedMode === 'acceptEdits' || reportedMode === 'auto')) {
+      return 'auto';
+    }
+    return reportedMode || fallbackMode;
+  }
 
   function setBuddyQuip(quip) {
     store.update((s) => ({ ...s, buddy: { ...s.buddy, quip } }));
@@ -296,7 +304,7 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
           sessionId: obj.session_id || s.session.sessionId,
           model: obj.model || s.session.model,
           cwd: obj.cwd || s.session.cwd,
-          permissionMode: obj.permissionMode || s.session.permissionMode,
+          permissionMode: resolveDisplayPermissionMode(obj.permissionMode, s.session.permissionMode),
           tools: Array.isArray(obj.tools) ? obj.tools : s.session.tools,
         },
       }));
@@ -316,6 +324,18 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
     }
     if (obj.type === 'control_request' && obj.request?.subtype === 'can_use_tool') {
       const req = obj.request;
+      const activeMode = typeof getPermissionMode === 'function' ? getPermissionMode() : '';
+      if (
+        activeMode === 'auto'
+        && req.tool_name !== 'AskUserQuestion'
+        && typeof onAutoApprove === 'function'
+      ) {
+        onAutoApprove(obj.request_id, {
+          behavior: 'allow',
+          updatedInput: req.input || {},
+        });
+        return;
+      }
       store.pushItem({
         kind: 'permission',
         requestId: obj.request_id,
@@ -350,7 +370,7 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
             ...s.session,
             provider: msg.provider || s.session.provider,
             reasoningEffort: msg.reasoningEffort || s.session.reasoningEffort,
-            permissionMode: msg.permissionMode || s.session.permissionMode,
+            permissionMode: resolveDisplayPermissionMode(msg.permissionMode, s.session.permissionMode),
             model: msg.model || s.session.model,
             cwd: msg.cwd || s.session.cwd,
             hasApiKey: Boolean(msg.hasApiKey),
