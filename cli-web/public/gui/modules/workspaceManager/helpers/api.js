@@ -47,3 +47,21 @@ export function getDownloadUrl(filePath, download = false) {
   if (download) params.set('dl', '1');
   return `/api/workspace/download?${params.toString()}`;
 }
+
+export async function listRunningPorts() {
+  const res = await fetch('/api/workspace/ports');
+  return readJson(res);
+}
+
+export function getPreviewFileUrl(relPath) {
+  const clean = String(relPath || '').replace(/^\/+/, '');
+  const encoded = clean.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+  return `/api/preview/file/${encoded}`;
+}
+
+export function getPreviewPortUrl(port, subPath = '/') {
+  const p = Number(port);
+  const sub = String(subPath || '/');
+  return `/api/preview/port/${p}${sub.startsWith('/') ? sub : `/${sub}`}`;
+}
+

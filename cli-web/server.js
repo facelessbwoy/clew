@@ -1566,6 +1566,174 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(real).pipe(res);
     }
 
+    if (pathname === '/api/workspace/ports' && req.method === 'GET') {
+      const seen = new Set();
+      for (const procFile of ['/proc/net/tcp', '/proc/net/tcp6']) {
+        let raw = '';
+        try { raw = fs.readFileSync(procFile, 'utf8'); } catch { continue; }
+        const lines = raw.split('\n').slice(1);
+        for (const line of lines) {
+          const cols = line.trim().split(/\s+/);
+          if (cols.length < 4 || cols[3] !== '0A') continue; // 0A = TCP_LISTEN
+          const parts = (cols[1] || '').split(':');
+          if (parts.length < 2) continue;
+          const p = parseInt(parts[1], 16);
+          if (!Number.isInteger(p) || p < 1024 || p > 65535 || p === PORT) continue;
+          seen.add(p);
+        }
+      }
+      const ports = [...seen].sort((a, b) => a - b).map((p) => ({
+        port: p,
+        label: `localhost:${p}`,
+        url: `/api/preview/port/${p}/`,
+      }));
+      return sendJson(res, 200, { ports, selfPort: PORT });
+    }
+
+    const rawReqPath = String(req.url || '').split('?')[0];
+    if (rawReqPath.startsWith('/api/preview/file/') && /(?:^|\/)(?:\.\.|%2e%2e)(?:\/|%2f|$)/i.test(rawReqPath)) {
+      return sendJson(res, 403, { error: 'Path escapes workspace root' });
+    }
+    if (pathname.startsWith('/api/preview/file/') && (req.method === 'GET' || req.method === 'HEAD')) {
+      let decodedRel = '';
+      try {
+        decodedRel = decodeURIComponent(pathname.slice('/api/preview/file/'.length));
+      } catch {
+        return sendJson(res, 400, { error: 'Invalid path encoding' });
+      }
+      const cleanRel = decodedRel.replace(/^\/+/, '');
+      const rootReal = fs.realpathSync(WORKSPACE_ROOT);
+      const abs = cleanRel ? path.resolve(WORKSPACE_ROOT, cleanRel) : WORKSPACE_ROOT;
+      if (abs !== WORKSPACE_ROOT && !abs.startsWith(WORKSPACE_ROOT + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const relCheck = path.relative(WORKSPACE_ROOT, abs).split(path.sep).join('/');
+      if (relCheck === '.git' || relCheck.startsWith('.git/')) {
+        return sendJson(res, 403, { error: 'Access to .git is forbidden' });
+      }
+      if (!fs.existsSync(abs)) {
+        return sendJson(res, 404, { error: 'Preview file not found' });
+      }
+      let real = fs.realpathSync(abs);
+      if (real !== rootReal && !real.startsWith(rootReal + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const relReal = path.relative(rootReal, real).split(path.sep).join('/');
+      if (relReal === '.git' || relReal.startsWith('.git/')) {
+        return sendJson(res, 403, { error: 'Access to .git is forbidden' });
+      }
+      let st = fs.statSync(real);
+      if (st.isDirectory()) {
+        if (!pathname.endsWith('/')) {
+          res.writeHead(302, { Location: `${pathname}/${url.search}` });
+          return res.end();
+        }
+        const indexAbs = path.join(real, 'index.html');
+        if (!fs.existsSync(indexAbs)) {
+          return sendJson(res, 404, { error: 'No index.html in directory' });
+        }
+        const indexReal = fs.realpathSync(indexAbs);
+        if (!indexReal.startsWith(rootReal + path.sep)) {
+          return sendJson(res, 403, { error: 'Path escapes workspace root' });
+        }
+        real = indexReal;
+        st = fs.statSync(real);
+      }
+      if (!st.isFile() || st.size > 10 * 1024 * 1024) {
+        return sendJson(res, 400, { error: 'Unsupported or oversized preview file (>10MB)' });
+      }
+      const ext = path.extname(real).toLowerCase();
+      const mimeMap = {
+        '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8',
+        '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+        '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+        '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml',
+        '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff',
+        '.ttf': 'font/ttf', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+        '.wasm': 'application/wasm',
+      };
+      const headers = {
+        'Content-Type': mimeMap[ext] || 'application/octet-stream',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      };
+      if (ext === '.html' || ext === '.htm' || ext === '.svg') {
+        headers['Content-Security-Policy'] = "sandbox allow-scripts allow-forms allow-modals allow-popups; frame-ancestors 'self'";
+      }
+      res.writeHead(200, headers);
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(real).pipe(res);
+    }
+
+    const previewPortMatch = pathname.match(/^\/api\/preview\/port\/(\d{2,5})(\/.*)?$/);
+    if (previewPortMatch) {
+      const targetPort = Number(previewPortMatch[1]);
+      if (!Number.isInteger(targetPort) || targetPort < 1024 || targetPort > 65535 || targetPort === PORT) {
+        return sendJson(res, 403, { error: 'Preview port must be between 1024 and 65535 and differ from host server port' });
+      }
+      if (!previewPortMatch[2]) {
+        res.writeHead(302, { Location: `/api/preview/port/${targetPort}/${url.search}` });
+        return res.end();
+      }
+      const upstreamPath = `${previewPortMatch[2]}${url.search}`;
+      const fwdHeaders = {};
+      for (const [k, v] of Object.entries(req.headers)) {
+        const lk = k.toLowerCase();
+        if (lk === 'host' || lk === 'authorization' || lk === 'cookie' || lk === 'connection' || lk === 'keep-alive') continue;
+        fwdHeaders[k] = v;
+      }
+      fwdHeaders.host = `127.0.0.1:${targetPort}`;
+      const proxyReq = http.request({
+        hostname: '127.0.0.1',
+        port: targetPort,
+        path: upstreamPath,
+        method: req.method,
+        headers: fwdHeaders,
+        timeout: 15000,
+      }, (proxyRes) => {
+        const outHeaders = {};
+        for (const [k, v] of Object.entries(proxyRes.headers)) {
+          const lk = k.toLowerCase();
+          if (lk === 'x-frame-options' || lk === 'transfer-encoding') continue;
+          if (lk === 'content-security-policy' && typeof v === 'string') {
+            outHeaders[k] = v.replace(/frame-ancestors\s+[^;]+;?/gi, '');
+            continue;
+          }
+          if (lk === 'location' && typeof v === 'string') {
+            const locRe = new RegExp(`^https?://(?:127\\.0\\.0\\.1|localhost):${targetPort}(/.*)?$`, 'i');
+            const m = v.match(locRe);
+            if (m) {
+              outHeaders[k] = `/api/preview/port/${targetPort}${m[1] || '/'}`;
+            } else if (v.startsWith('/') && !v.startsWith(`//`)) {
+              outHeaders[k] = `/api/preview/port/${targetPort}${v}`;
+            } else {
+              outHeaders[k] = v;
+            }
+            continue;
+          }
+          outHeaders[k] = v;
+        }
+        outHeaders['X-Content-Type-Options'] = outHeaders['x-content-type-options'] || 'nosniff';
+        outHeaders['Cache-Control'] = 'no-store';
+        res.writeHead(proxyRes.statusCode || 502, outHeaders);
+        proxyRes.pipe(res);
+      });
+      proxyReq.on('timeout', () => {
+        proxyReq.destroy(new Error('Upstream timeout'));
+      });
+      proxyReq.on('error', (err) => {
+        if (res.headersSent) return res.end();
+        const msg = err && err.code === 'ECONNREFUSED'
+          ? `No server listening on 127.0.0.1:${targetPort}`
+          : `Preview proxy error: ${err.message}`;
+        res.writeHead(502, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(`<!doctype html><html><body style="font-family:system-ui,sans-serif;background:#141413;color:#faf9f5;padding:32px;line-height:1.5"><h3 style="margin:0 0 8px">Server unavailable (port ${targetPort})</h3><p style="color:#b0aea5;margin:0">${msg.replace(/[<>&]/g, '')}</p></body></html>`);
+      });
+      req.pipe(proxyReq);
+      return;
+    }
+
     if (pathname === '/api/tool/file-raw' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const rawPath = String(body.path || '').trim();
@@ -1751,6 +1919,10 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'HEAD') return res.end();
         fs.createReadStream(fullPath).pipe(res);
         return;
+      }
+      // Unknown /api/* routes must never fall through to SPA index.html
+      if (pathname.startsWith('/api/')) {
+        return sendJson(res, 404, { error: 'Not found' });
       }
       // Fallback to index.html for SPA routes
       const indexHtml = path.join(PUBLIC_DIR, 'index.html');

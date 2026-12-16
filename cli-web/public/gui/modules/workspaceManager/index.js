@@ -7,7 +7,8 @@
 import { createEditor } from './editor.js';
 import { createFileTree } from './fileTree.js';
 import { deleteFile, getDownloadUrl, listDir, readFileRaw, saveFile } from './helpers/api.js';
-import { getFileBadge, isImageFile, isPreviewable } from './helpers/fileIcons.js';
+import { getFileBadge, getFileExt, isImageFile, isPreviewable } from './helpers/fileIcons.js';
+import { mountMiniBrowser } from './helpers/miniBrowser/index.js';
 import { getTouchedFiles } from './helpers/touchedFiles.js';
 import { createPreview } from './preview.js';
 import { createToolbar } from './toolbar.js';
@@ -15,6 +16,8 @@ import { createToolbar } from './toolbar.js';
 export function mountWorkspaceManager(root, { getState, onClose }) {
   const wm = {
     open: false,
+    browserOpen: false,
+    lastBrowserFile: '',
     treeOpen: typeof window !== 'undefined' ? window.innerWidth >= 861 : true,
     loadingTree: false,
     dirCache: new Map(), // relDir -> entry[]
@@ -65,7 +68,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
   sourceTab.className = 'wm-pill-tab';
   sourceTab.textContent = 'Source';
   previewTab.addEventListener('click', () => { wm.viewMode = 'preview'; render(); });
-  sourceTab.addEventListener('click', () => { wm.viewMode = 'source'; render(); });
+  sourceTab.addEventListener('click', () => { wm.browserOpen = false; wm.viewMode = 'source'; render(); });
   modePill.append(previewTab, sourceTab);
 
   const editor = createEditor({
@@ -84,6 +87,43 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
 
   const preview = createPreview();
 
+  const isHtmlFile = (p) => {
+    const ext = getFileExt(p);
+    return ext === 'html' || ext === 'htm';
+  };
+
+  const collectHtmlFiles = () => {
+    const set = new Set();
+    for (const entries of wm.dirCache.values()) {
+      for (const e of entries) {
+        if (e.type === 'file' && isHtmlFile(e.path)) set.add(e.path);
+      }
+    }
+    for (const t of getTouchedFiles(getState())) {
+      if (isHtmlFile(t.path)) set.add(t.path);
+    }
+    return [...set];
+  };
+
+  const miniBrowser = mountMiniBrowser({
+    onNewFile: () => handleNewFile(),
+    onToggleTree: () => {
+      wm.treeOpen = !wm.treeOpen;
+      render();
+    },
+    onClose: () => {
+      if (wm.activePath && isHtmlFile(wm.activePath) && wm.viewMode === 'preview') {
+        wm.browserOpen = false;
+        wm.viewMode = 'source';
+      } else {
+        wm.browserOpen = false;
+      }
+      render();
+    },
+    getHtmlFiles: collectHtmlFiles,
+    onStatus: (msg, isErr) => flashStatus(msg, isErr),
+  });
+
   const tree = createFileTree({
     onOpenFile: (p) => openFile(p),
     onToggleDir: (dir) => toggleDir(dir),
@@ -98,6 +138,19 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
   const toolbar = createToolbar({
     onSearch: (q) => handleSearch(q),
     onNewFile: () => handleNewFile(),
+    onOpenBrowser: () => {
+      wm.browserOpen = true;
+      wm.lastBrowserFile = '';
+      if (wm.activePath && isHtmlFile(wm.activePath)) {
+        wm.viewMode = 'preview';
+        wm.lastBrowserFile = wm.activePath;
+        miniBrowser.openFile(wm.activePath);
+      } else {
+        miniBrowser.showEmpty();
+        miniBrowser.refreshPorts();
+      }
+      render();
+    },
     onToggleTree: () => {
       wm.treeOpen = !wm.treeOpen;
       render();
@@ -107,7 +160,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     onClose: () => onClose(),
   });
 
-  main.append(banner, homePane, editor.el, preview.el, modePill);
+  main.append(banner, homePane, editor.el, preview.el, miniBrowser.el, modePill);
   body.append(tree.el, main);
   panel.append(toolbar.el, body);
   root.innerHTML = '';
@@ -194,6 +247,8 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
       wm.treeOpen = false;
     }
     if (isImageFile(filePath)) {
+      wm.browserOpen = false;
+      wm.lastBrowserFile = '';
       wm.activePath = filePath;
       wm.isBinary = true;
       wm.savedContent = '';
@@ -215,6 +270,8 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
       wm.draftContent = wm.savedContent;
       if (resetView) {
         wm.viewMode = isPreviewable(wm.activePath) ? 'preview' : 'source';
+        wm.browserOpen = false;
+        wm.lastBrowserFile = '';
       }
       render(true);
       if (wm.truncated) flashStatus('File exceeds 200 KB; download to inspect full content.', true);
@@ -230,6 +287,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     try {
       await saveFile(wm.activePath, wm.draftContent);
       wm.savedContent = wm.draftContent;
+      wm.lastBrowserFile = '';
       flashStatus(`Saved ${wm.activePath}`);
       const parent = wm.activePath.includes('/') ? wm.activePath.slice(0, wm.activePath.lastIndexOf('/')) : '';
       ensureDir(parent);
@@ -331,9 +389,17 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     const touched = getTouchedFiles(getState());
     const dirty = wm.draftContent !== wm.savedContent;
 
+    const hasFile = Boolean(wm.activePath);
+    const htmlActive = hasFile && isHtmlFile(wm.activePath);
+    const canPreview = hasFile && isPreviewable(wm.activePath);
+    const showPreview = hasFile && ((!canPreview || wm.isBinary) ? wm.isBinary : wm.viewMode === 'preview');
+    const useMiniBrowser = wm.browserOpen || (htmlActive && showPreview);
+
     panel.classList.toggle('tree-open', wm.treeOpen);
+    panel.classList.toggle('browser-active', useMiniBrowser);
+    miniBrowser.setTreeOpen(wm.treeOpen);
     toolbar.update({
-      hasFile: Boolean(wm.activePath),
+      hasFile,
       isBinary: wm.isBinary,
       dirty,
       saving: wm.saving,
@@ -342,28 +408,49 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     renderBanner();
     tree.update(wm, touched);
 
-    const hasFile = Boolean(wm.activePath);
+    if (wm.browserOpen && (!htmlActive || !showPreview)) {
+      homePane.hidden = true;
+      editor.el.hidden = true;
+      preview.el.hidden = true;
+      miniBrowser.el.hidden = false;
+      modePill.hidden = true;
+      return;
+    }
+
     homePane.hidden = hasFile;
     if (!hasFile) {
       editor.el.hidden = true;
       preview.el.hidden = true;
+      miniBrowser.el.hidden = true;
       modePill.hidden = true;
       renderHome(touched);
       return;
     }
 
-    const canPreview = isPreviewable(wm.activePath);
     if (!canPreview || wm.isBinary) {
       wm.viewMode = wm.isBinary ? 'preview' : 'source';
     }
-    const showPreview = wm.viewMode === 'preview';
-    editor.el.hidden = showPreview;
-    preview.el.hidden = !showPreview;
+    const modeShowPreview = wm.viewMode === 'preview';
     modePill.hidden = !(canPreview && !wm.isBinary);
-    previewTab.classList.toggle('active', showPreview);
-    sourceTab.classList.toggle('active', !showPreview);
+    previewTab.classList.toggle('active', modeShowPreview);
+    sourceTab.classList.toggle('active', !modeShowPreview);
 
-    if (showPreview) {
+    if (modeShowPreview && htmlActive) {
+      editor.el.hidden = true;
+      preview.el.hidden = true;
+      miniBrowser.el.hidden = false;
+      if (wm.lastBrowserFile !== wm.activePath) {
+        wm.lastBrowserFile = wm.activePath;
+        miniBrowser.openFile(wm.activePath);
+      }
+      return;
+    }
+
+    miniBrowser.el.hidden = true;
+    editor.el.hidden = modeShowPreview;
+    preview.el.hidden = !modeShowPreview;
+
+    if (modeShowPreview) {
       preview.update({ path: wm.activePath, content: wm.draftContent });
     } else {
       editor.update({ path: wm.activePath, content: wm.draftContent, dirty, resetMode: resetEditorMode });
@@ -384,8 +471,21 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
       }
     },
     refresh() {
-      if (wm.open && !wm.activePath) render();
+      if (wm.open && !wm.activePath && !wm.browserOpen) render();
     },
     openFile,
+    openBrowser(target = '') {
+      wm.open = true;
+      root.hidden = false;
+      wm.browserOpen = true;
+      wm.lastBrowserFile = '';
+      if (target) miniBrowser.openTarget(target);
+      else {
+        miniBrowser.showEmpty();
+        miniBrowser.refreshPorts();
+      }
+      ensureDir('');
+      render();
+    },
   };
 }
