@@ -1,0 +1,22 @@
+/* Mobile permission, diff & AskUserQuestion card adjustments (<= 860px) */
+.perm-card,
+.ask-card {
+  padding: 12px;
+}
+
+.diff-body {
+  max-height: 220px;
+}
+
+.ask-options {
+  grid-template-columns: 1fr;
+}
+
+.ask-actions {
+  flex-wrap: wrap;
+}
+
+.ask-nav-btn,
+.perm-opt {
+  min-height: 40px;
+}

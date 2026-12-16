@@ -6,6 +6,7 @@
  * - Trailing chevron-right (>) on every collapsible action row ("Thought for 3s >")
  * - Live spinning verb anchored at the bottom of the current action along the thread rail
  */
+import { renderAskUserCard } from './ask-user-card.js';
 import { ICONS } from './icons.js';
 import { renderMarkdown } from './markdown.js';
 import { renderPermissionCard } from './permission-card.js';
@@ -260,7 +261,11 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           inner.append(el);
         } else if (item.kind === 'permission') {
           if (!item.resolution) {
-            inner.append(renderPermissionCard(item, onPermissionDecision));
+            if (item.toolName === 'AskUserQuestion' && Array.isArray(item.input?.questions)) {
+              inner.append(renderAskUserCard(item, onPermissionDecision));
+            } else {
+              inner.append(renderPermissionCard(item, onPermissionDecision));
+            }
           }
         } else if (item.kind === 'assistant') {
           const wrap = document.createElement('article');

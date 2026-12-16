@@ -1,32 +1,29 @@
-# Clew Code — Modular Chat GUI
+# Claude Code Chat GUI (`/gui/`)
 
-A zero-build, native ES-module chat interface for **Claude Code** (`clew-code/dist/main.js`), served directly by `cli-web/server.js` alongside the raw PTY terminal (`/`) on the same port and origin.
+Modular, zero-build ES-module web interface for `clew-code` over `/ws/stdio`.
+For the full project history and PR log (**PR #1–#15**), see [`docs/PROGRESS.md`](../../../docs/PROGRESS.md).
 
-> **Design System:** Exact Anthropic warm palette — **Dark** (`#141413` warm obsidian) and **Light** (`#faf9f5` milk white), plus **System** auto-switching — terracotta accent (`#d97757` / `#c6613f`), self-hosted fonts (`/vendor/fonts/{inter,newsreader,jetbrains-mono}-latin.woff2`), custom ARIA menus, and mobile-first responsive layout.
-
----
-
-## Live Routes
-
-- **GUI Chat:** `/gui/` (linked from the **Chat** tab in `/` header)
-- **Raw Terminal CLI:** `/` (full `xterm.js` PTY with 100% Ink TUI parity)
-- **WebSocket transport:** `/ws/stdio` (`--input-format stream-json --output-format stream-json --include-partial-messages --permission-prompt-tool stdio`)
-
----
-
-## Module Architecture
+## Directory Structure
 
 ```text
 cli-web/public/gui/
-├── README.md                    # Architecture, theme tokens & CLI→GUI event map
-├── index.html                   # Minimal shell + flash-free theme boot script
+├── README.md                    # Architecture & module overview
+├── index.html                   # Shell, flash-free theme boot, media-split CSS links
 ├── styles/
-│   ├── tokens.css               # Dark (#141413) & Light (#faf9f5 milk white) tokens + fonts
-│   ├── layout.css               # Minimal 3-slot header, title popover, chat pane
-│   ├── sidebar.css              # Full-height drawer: brand, actions, grouped chats, footer
-│   ├── messages.css             # User pill, Claude Code header, Worked/Thought rails, prose
-│   ├── cards.css                # Semantic tool-call rows, Allow/Deny card, inspector modal
-│   └── controls.css             # Floating rounded composer, theme segmented picker, Settings
+│   ├── tokens.css               # Dark (#141413) & Light (#faf9f5) tokens + syntax colors
+│   ├── layout.css               # Shared header, title popover, shell, transcript container
+│   ├── sidebar.css              # Shared drawer visuals (brand, nav, chats, footer)
+│   ├── messages.css             # Shared bubbles, rails, thinking verbs, 10-line code blocks
+│   ├── cards.css                # Shared tool rows, diffs, permission, AskUser, inspector
+│   ├── controls.css             # Shared floating composer, theme picker, Settings modal
+│   ├── mobile/                  # Viewport <= 860px (loaded via media="(max-width: 860px)")
+│   │   ├── base.css             # Compact paddings, safe-area inset, smaller code font
+│   │   ├── sidebar.css          # Full-height slide-over overlay drawer
+│   │   └── cards.css            # Touch-sized buttons, stacked AskUser grid, compact diffs
+│   └── desktop/                 # Viewport >= 861px (loaded via media="(min-width: 861px)")
+│       ├── base.css             # Hidden scrim, roomy transcript width & padding
+│       ├── sidebar.css          # Collapsible inline side rail
+│       └── cards.css            # 2-column AskUser grid, taller diff pane
 └── js/
     ├── main.js                  # Entry point: theme, chat persistence, UI & transport wiring
     ├── state/
@@ -34,21 +31,22 @@ cli-web/public/gui/
     │   ├── sessions.js          # localStorage chat history (Today/Yesterday/Earlier, search)
     │   └── store.js             # Pub/sub session state (timeline, turns, tools, usage, buddy)
     ├── protocol/
-    │   ├── mapper.js            # Claude Code stream-json → store (tracks Worked/Thought ms)
-    │   └── transport.js         # /ws/stdio WebSocket client (prompt, allow/deny, SIGINT)
+    │   ├── mapper.js            # Claude Code stream-json → store (LLM timer, full can_use_tool)
+    │   └── transport.js         # Resilient /ws/stdio client (15s keepalive, backoff, queue)
     ├── components/
-    │   ├── icons.js             # Crisp stroke SVG icon library
+    │   ├── icons.js             # Stroke SVG icon library
     │   ├── spinner-verbs.js     # Exact 187 Claude Code spinner verbs & glyph frames
     │   ├── header.js            # [sidebar-open] [Chat Title ▾] [folder]
-    │   ├── sidebar.js           # Brand, New chat, Search, Tools & map, grouped Chats, Settings
+    │   ├── sidebar.js           # Brand, New chat, Search, Tools & map, Chats, Settings
     │   ├── inspector.js         # Workspace & Tools modal (session info, usage, tools, map)
-    │   ├── transcript.js        # Editorial flow + Worked for Xs rail + Edit/Copy actions
-    │   ├── markdown.js          # Zero-dep safe markdown + copyable 10-line scrollable code blocks
-    │   ├── syntax.js            # Zero-dep single-pass syntax highlighter (theme-aware tokens)
-    │   ├── thinking-card.js     # Collapsible "Thought for Xs" block with lightbulb + rail
-    │   ├── tool-card.js         # Mapped verbs (Reading…/Read, Writing…/Wrote, …) + JSON
-    │   ├── diff-view.js         # LCS line-by-line diff viewer with +/- stats
+    │   ├── transcript.js        # Interleaved flow, N× file dedupe, trailing >, bottom spinner
+    │   ├── markdown.js          # Safe markdown + copyable 10-line scrollable code blocks
+    │   ├── syntax.js            # Zero-dep single-pass syntax highlighter
+    │   ├── thinking-card.js     # Collapsible "Thought for Xs >" block
+    │   ├── tool-card.js         # Tense-aware verbs (Writing… → Wrote) + N× pill + JSON
+    │   ├── diff-view.js         # LCS line-by-line unified diff viewer with +/- stats
     │   ├── permission-card.js   # Dynamic can_use_tool card (diffs, suggestions, amend, deny)
+    │   ├── ask-user-card.js     # Interactive AskUserQuestion card (tabs, multi, Other, preview)
     │   ├── composer.js          # Floating rounded composer (+, model pill ▾, ↑ send / ■ stop)
     │   ├── buddy-badge.js       # Compact Buddy micro-strip synced with /api/buddy
     │   └── custom-select.js     # Flat ARIA listbox menu (document click-outside / Escape)
@@ -56,24 +54,15 @@ cli-web/public/gui/
         └── settings-panel.js    # Theme (Light/Dark/System), Provider, Effort, Mode, API key
 ```
 
----
+## Theme Tokens
 
-## CLI → GUI Event Mapping (`js/protocol/mapper.js`)
+- **Dark (`data-theme="dark"`):** `--bg: #141413`, `--sidebar-bg: #181817`, `--surface: #1f1e1d`, `--fg: #faf9f5`, `--accent: #d97757`.
+- **Light (`data-theme="light"`, milk white):** `--bg: #faf9f5`, `--sidebar-bg: #f3f2ec`, `--surface: #ffffff`, `--user-bubble: #eeece3`, `--fg: #141413`, `--accent: #c6613f`.
+- **System:** Follows `prefers-color-scheme` live.
 
-| Claude Code Event (`stream-json`) | Rendered Component |
-| --- | --- |
-| `system` (`subtype: "init"`) | Header title menu + `inspector.js` (model, cwd, tools) |
-| `thinking_delta` / `content_block_stop` | `thinking-card.js` (`Thought for Xs ▾` inside `Worked for Xs`) |
-| `tool_use` / `tool_result` | `tool-card.js` (`Read`, `Wrote`, `Edited`, `Ran`, `Searched`, `Fetched`) |
-| `control_request` (`can_use_tool`) | `permission-card.js` (Allow / Deny → `control_response`) |
-| `text_delta` / `assistant` | `transcript.js` + `markdown.js` (copyable fenced code blocks) |
-| `result` (`success` / `error`) | Collapses `Worked for Xs`, records tokens/cost, triggers chat save & Buddy quip |
-| `GET /api/buddy` | `buddy-badge.js` + sidebar footer |
+## Server Endpoints Used
 
----
-
-## Shared Endpoints & Storage
-
-- `localStorage` prefs key: `claude-cli-web-prefs-v1` (shared with `/`, adds `theme`: `'dark' | 'light' | 'system'`)
-- `localStorage` chat history key: `claude-cli-web-sessions-v1` (up to 40 conversations, auto-titled)
-- Server APIs: `GET /api/providers`, `POST/DELETE /api/providers/key`, `POST /api/providers/test`, `GET /api/buddy`
+- `GET /api/buddy` — Buddy name, face, and status text.
+- `GET /api/providers`, `POST/DELETE /api/providers/key`, `POST /api/providers/test` — Provider config & RAM-only key testing.
+- `POST /api/tool/file-raw` — Workspace-scoped, symlink-safe raw file reader (`200 KB` cap) powering live `Write` overwrite diffs.
+- `WS /ws/stdio` — Structured `stream-json` bridge with `15s` JSON heartbeat and `ping`/`pong` keepalive.

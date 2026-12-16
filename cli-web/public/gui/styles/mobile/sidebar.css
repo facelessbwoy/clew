@@ -1,0 +1,20 @@
+/* Mobile full-height slide-over sidebar drawer (<= 860px) */
+.gui-sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(304px, 84vw);
+  border-right: 1px solid var(--rule);
+  transform: translateX(-104%);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-shell.sidebar-open .gui-sidebar {
+  width: min(304px, 84vw);
+  transform: translateX(0);
+}
+
+.sb-inner {
+  width: 100%;
+}

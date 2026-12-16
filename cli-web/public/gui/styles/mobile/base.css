@@ -1,0 +1,16 @@
+/* Mobile base layout rules (<= 860px) */
+.gui-transcript {
+  padding: 16px 14px 12px;
+}
+
+.gui-composer-wrap {
+  padding: 6px 12px max(12px, env(safe-area-inset-bottom));
+}
+
+.msg-user {
+  max-width: 86%;
+}
+
+.msg-text pre {
+  font-size: 12px;
+}

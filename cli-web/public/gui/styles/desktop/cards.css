@@ -1,0 +1,13 @@
+/* Desktop permission, diff & AskUserQuestion card layouts (>= 861px) */
+.perm-card,
+.ask-card {
+  padding: 15px 16px;
+}
+
+.diff-body {
+  max-height: 340px;
+}
+
+.ask-options.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

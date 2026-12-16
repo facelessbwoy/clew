@@ -181,13 +181,3 @@
   background: var(--scrim);
   z-index: 35;
 }
-
-@media (min-width: 861px) {
-  .gui-scrim { display: none !important; }
-}
-
-@media (max-width: 860px) {
-  .gui-transcript {
-    padding: 16px 14px 12px;
-  }
-}
