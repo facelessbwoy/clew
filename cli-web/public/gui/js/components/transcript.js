@@ -1,9 +1,10 @@
 /**
- * Editorial transcript renderer matching the screenshot layout:
+ * Editorial transcript renderer matching Claude's chronological action flow:
  * - Right-aligned user pill with Edit / Copy icons underneath
  * - Assistant turn with Anthropic spark + "Claude Code" header
- * - Collapsible "Worked for Xs" group wrapping thinking + mapped tool rows
- * - Clean markdown prose with Copy button on code blocks and turn footer
+ * - Interleaved prose and collapsible work groups rendered in exact emission order
+ * - Trailing chevron-right (>) on every collapsible action row ("Thought for 3s >")
+ * - Live spinning verb anchored at the bottom of the current action along the thread rail
  */
 import { ICONS } from './icons.js';
 import { renderMarkdown } from './markdown.js';
@@ -18,16 +19,85 @@ const STARTERS = [
   'List all scripts in cli-web/',
 ];
 
-function fmtWorked(ms, streaming) {
-  if (streaming) return 'Working…';
-  if (!ms || ms < 500) return 'Worked';
-  const s = Math.max(1, Math.round(ms / 1000));
-  return `Worked for ${s}s`;
+const TOOL_COUNTS = {
+  Read: ['Read', 'file', 'files'],
+  Write: ['Wrote', 'file', 'files'],
+  Edit: ['Edited', 'file', 'files'],
+  NotebookEdit: ['Edited', 'notebook', 'notebooks'],
+  Bash: ['Ran', 'command', 'commands'],
+  Grep: ['Searched', 'pattern', 'patterns'],
+  Glob: ['Found', 'path', 'paths'],
+  WebFetch: ['Fetched', 'page', 'pages'],
+  WebSearch: ['Searched web', 'time', 'times'],
+};
+
+function fmtSecs(ms) {
+  if (!ms || ms < 500) return '';
+  return `${Math.max(1, Math.round(ms / 1000))}s`;
 }
 
-function makeSpinnerRow(verb, startedAt) {
+function summarizeWorkGroup(blocks, { isActive, isLastWork, workedMs }) {
+  const counts = new Map();
+  let thoughtCount = 0;
+  let thoughtMs = 0;
+
+  for (const b of blocks) {
+    if (b.type === 'thinking') {
+      thoughtCount += 1;
+      thoughtMs += b.durationMs || 0;
+    } else if (b.type === 'tool_use') {
+      counts.set(b.name, (counts.get(b.name) || 0) + 1);
+    }
+  }
+
+  const parts = [];
+  if (thoughtCount > 0) {
+    const tDur = fmtSecs(thoughtMs);
+    parts.push(tDur && counts.size === 0 ? `Thought for ${tDur}` : 'Thought');
+  }
+  for (const [name, n] of counts.entries()) {
+    const spec = TOOL_COUNTS[name];
+    if (spec) {
+      parts.push(`${spec[0]} ${n} ${n === 1 ? spec[1] : spec[2]}`);
+    } else {
+      parts.push(`Used ${name}${n > 1 ? ` ×${n}` : ''}`);
+    }
+  }
+
+  let label = parts
+    .map((p, idx) => (idx === 0 ? p : p.charAt(0).toLowerCase() + p.slice(1)))
+    .join(', ');
+  if (!label) label = isActive ? 'Working' : 'Worked';
+
+  if (!isActive && isLastWork) {
+    const total = fmtSecs(workedMs);
+    if (total && !label.endsWith(total)) label += ` · ${total}`;
+  }
+  return label;
+}
+
+function groupBlocksInOrder(blocks) {
+  const segments = [];
+  let currentWork = null;
+  for (const b of blocks) {
+    if (b.type === 'text') {
+      if (!b.text && !b.streaming) continue;
+      currentWork = null;
+      segments.push({ kind: 'text', block: b });
+    } else if (b.type === 'thinking' || b.type === 'tool_use') {
+      if (!currentWork) {
+        currentWork = { kind: 'work', key: b.id, blocks: [] };
+        segments.push(currentWork);
+      }
+      currentWork.blocks.push(b);
+    }
+  }
+  return segments;
+}
+
+function makeSpinnerRow(verb, startedAt, threaded = false) {
   const row = document.createElement('div');
-  row.className = 'spinner-row';
+  row.className = `spinner-row${threaded ? ' is-threaded' : ''}`;
   const glyph = document.createElement('span');
   glyph.className = 'spinner-glyph';
   glyph.textContent = SPINNER_FRAMES[0];
@@ -81,7 +151,7 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
     h.textContent = 'How can I help?';
     const p = document.createElement('p');
     p.className = 'tx-empty-sub';
-    p.textContent = 'Claude Code over /ws/stdio. Thoughts, tool calls, permissions, and replies map cleanly inline.';
+    p.textContent = 'Claude Code over /ws/stdio. Thoughts, tool calls, permissions, and replies render in order.';
     const starters = document.createElement('div');
     starters.className = 'tx-starters';
     for (const s of STARTERS) {
@@ -148,61 +218,99 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           brand.innerHTML = `${ICONS.brandSm}<span>Claude Code</span>`;
           wrap.append(brand);
 
-          const workBlocks = item.blocks.filter((b) => b.type === 'thinking' || b.type === 'tool_use');
-          const textBlocks = item.blocks.filter((b) => b.type === 'text');
           const isActive = item.id === state.activeAssistantId && !item.footer;
-          const isStreaming = item.blocks.some((b) => b.streaming) || isActive;
+          const segments = groupBlocksInOrder(item.blocks);
+          const workIndices = [];
+          segments.forEach((seg, i) => {
+            if (seg.kind === 'work') workIndices.push(i);
+          });
+          const lastWorkIdx = workIndices.length ? workIndices[workIndices.length - 1] : -1;
+          let spinnerPlaced = false;
 
-          if (workBlocks.length > 0) {
+          segments.forEach((seg, segIdx) => {
+            const isLastSeg = segIdx === segments.length - 1;
+            const attachSpinner = isActive && state.busy && isLastSeg;
+
+            if (seg.kind === 'text') {
+              const txt = document.createElement('div');
+              txt.className = `msg-text${seg.block.streaming ? ' stream-cursor' : ''}`;
+              txt.innerHTML = renderMarkdown(seg.block.text);
+              wrap.append(txt);
+              return;
+            }
+
+            // Work segment (thinking + tool_use blocks in exact chronological order)
+            const singleThinking = seg.blocks.length === 1 && seg.blocks[0].type === 'thinking';
+            if (singleThinking) {
+              const holder = document.createElement('div');
+              holder.className = 'worked-single';
+              holder.append(renderThinkingCard(seg.blocks[0], (id) => onToggleBlock(item.id, id)));
+              if (attachSpinner) {
+                const trail = document.createElement('div');
+                trail.className = 'worked-body is-tail';
+                trail.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt));
+                holder.append(trail);
+                spinnerPlaced = true;
+              }
+              wrap.append(holder);
+              return;
+            }
+
+            const explicitOpen = item.openGroups && Object.prototype.hasOwnProperty.call(item.openGroups, seg.key)
+              ? Boolean(item.openGroups[seg.key])
+              : null;
+            const hasError = seg.blocks.some((b) => b.isError);
+            const isOpen = explicitOpen !== null
+              ? explicitOpen
+              : (attachSpinner || hasError || (workIndices.length === 1 && Boolean(item.workedOpen)));
+
             const group = document.createElement('div');
-            group.className = `worked-group${item.workedOpen ? ' open' : ''}`;
+            group.className = `worked-group${isOpen ? ' open' : ''}`;
             const toggle = document.createElement('button');
             toggle.type = 'button';
             toggle.className = 'worked-toggle';
-            toggle.setAttribute('aria-expanded', String(Boolean(item.workedOpen)));
-            if (isActive && state.busy) {
-              const g = document.createElement('span');
-              g.className = 'spinner-glyph';
-              g.textContent = SPINNER_FRAMES[0];
-              const v = document.createElement('span');
-              v.className = 'spinner-verb';
-              v.textContent = `${state.thinkingVerb || 'Working'}…`;
-              const el = document.createElement('span');
-              el.className = 'spinner-elapsed';
-              const secs = state.activeTurnStartedAt ? Math.floor((Date.now() - state.activeTurnStartedAt) / 1000) : 0;
-              el.textContent = secs >= 1 ? `${secs}s` : '';
-              const ch = document.createElement('span');
-              ch.className = 'worked-chev';
-              ch.innerHTML = ICONS.chevRight;
-              toggle.append(g, v, el, ch);
-            } else {
-              toggle.innerHTML = `<span>${fmtWorked(item.workedMs, isStreaming && !item.footer)}</span><span class="worked-chev">${ICONS.chevRight}</span>`;
-            }
-            toggle.addEventListener('click', () => onToggleWorked(item.id));
+            toggle.setAttribute('aria-expanded', String(isOpen));
+            const labelText = summarizeWorkGroup(seg.blocks, {
+              isActive: attachSpinner,
+              isLastWork: segIdx === lastWorkIdx,
+              workedMs: item.workedMs,
+            });
+            const labelSpan = document.createElement('span');
+            labelSpan.textContent = labelText;
+            const chev = document.createElement('span');
+            chev.className = 'worked-chev';
+            chev.innerHTML = ICONS.chevRight;
+            toggle.append(labelSpan, chev);
+            toggle.addEventListener('click', () => onToggleWorked(item.id, seg.key, isOpen));
             group.append(toggle);
 
-            if (item.workedOpen) {
+            if (isOpen) {
               const body = document.createElement('div');
               body.className = 'worked-body';
-              for (const b of workBlocks) {
+              for (const b of seg.blocks) {
                 if (b.type === 'thinking') {
-                  body.append(renderThinkingCard(b, (id) => onToggleBlock(item.id, id), state.thinkingVerb));
+                  body.append(renderThinkingCard(b, (id) => onToggleBlock(item.id, id)));
                 } else {
                   body.append(renderToolCard(b, (id) => onToggleBlock(item.id, id)));
                 }
               }
+              if (attachSpinner) {
+                body.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt));
+                spinnerPlaced = true;
+              }
               group.append(body);
+            } else if (attachSpinner) {
+              const trail = document.createElement('div');
+              trail.className = 'worked-body is-tail';
+              trail.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt));
+              group.append(trail);
+              spinnerPlaced = true;
             }
             wrap.append(group);
-          } else if (isActive && state.busy) {
-            wrap.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt));
-          }
+          });
 
-          for (const b of textBlocks) {
-            const txt = document.createElement('div');
-            txt.className = `msg-text${b.streaming ? ' stream-cursor' : ''}`;
-            txt.innerHTML = renderMarkdown(b.text);
-            wrap.append(txt);
+          if (isActive && state.busy && !spinnerPlaced) {
+            wrap.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt, true));
           }
 
           if (item.footer) {
@@ -214,7 +322,10 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
             copyReply.title = 'Copy reply';
             copyReply.setAttribute('aria-label', 'Copy reply');
             copyReply.innerHTML = ICONS.copy;
-            const fullText = textBlocks.map((b) => b.text).join('\n\n');
+            const fullText = item.blocks
+              .filter((b) => b.type === 'text' && b.text)
+              .map((b) => b.text)
+              .join('\n\n');
             copyReply.addEventListener('click', () => copyText(fullText, copyReply));
 
             const meta = document.createElement('span');
@@ -240,7 +351,7 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
         const brand = document.createElement('div');
         brand.className = 'asst-brand';
         brand.innerHTML = `${ICONS.brandSm}<span>Claude Code</span>`;
-        pending.append(brand, makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt));
+        pending.append(brand, makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt, true));
         inner.append(pending);
       }
 
