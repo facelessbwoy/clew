@@ -138,82 +138,108 @@ export function mountComposer(root, {
   let isBusy = false;
   let isLive = false;
   let queuedItems = [];
+  let queueViewMode = 'collapsed'; // 'collapsed' (1 line + +N) | 'preview' (3 lines + +M more) | 'all'
+
+  const makeXSvg = () => '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
   const renderQueue = () => {
     const visible = queuedItems.filter((it) => it && (it.origin?.kind === 'channel' || (it.mode !== 'task-notification' && !it.isMeta)));
     if (visible.length === 0) {
+      queueViewMode = 'collapsed';
       queueStrip.hidden = true;
       queueStrip.innerHTML = '';
       return;
     }
+    if (visible.length === 1) queueViewMode = 'collapsed';
     queueStrip.hidden = false;
     queueStrip.innerHTML = '';
 
-    const head = document.createElement('div');
-    head.className = 'queue-head';
-    const lbl = document.createElement('span');
-    lbl.className = 'queue-label';
-    lbl.textContent = `Queued · ${visible.length}`;
+    const cap = queueViewMode === 'collapsed'
+      ? 1
+      : (queueViewMode === 'preview' ? 3 : visible.length);
+    const shown = visible.slice(0, cap);
+    const remaining = visible.length - shown.length;
 
-    const headActions = document.createElement('div');
-    headActions.className = 'queue-head-actions';
-    const hint = document.createElement('span');
-    hint.className = 'queue-hint';
-    hint.textContent = '↑ to edit';
-    const editBtn = document.createElement('button');
-    editBtn.type = 'button';
-    editBtn.className = 'queue-edit-btn';
-    editBtn.textContent = 'Edit';
-    editBtn.title = 'Pull all queued messages back into composer';
-    editBtn.addEventListener('click', () => onPopQueue && onPopQueue(input.value));
-    headActions.append(hint, editBtn);
-    head.append(lbl, headActions);
-
-    const list = document.createElement('div');
-    list.className = 'queue-list';
-    visible.forEach((item, idx) => {
+    shown.forEach((item, idx) => {
       const row = document.createElement('div');
-      row.className = `queue-item${item.priority === 'now' ? ' priority-now' : ''}`;
+      row.className = `queue-ghost-row${item.priority === 'now' ? ' priority-now' : ''}`;
 
       const chev = document.createElement('span');
-      chev.className = 'queue-chev';
+      chev.className = 'queue-ghost-chev';
       chev.textContent = '›';
 
       const text = document.createElement('span');
-      text.className = 'queue-text';
+      text.className = 'queue-ghost-text';
       text.textContent = item.value;
+      text.title = item.value;
 
-      row.append(chev, text);
-      if (item.priority === 'now') {
-        const tag = document.createElement('span');
-        tag.className = 'queue-tag';
-        tag.textContent = 'next';
-        row.append(tag);
-      } else if (visible.length > 1 && idx > 0 && onPromoteQueued) {
-        const upBtn = document.createElement('button');
-        upBtn.type = 'button';
-        upBtn.className = 'queue-act';
-        upBtn.title = 'Move to front of queue';
-        upBtn.setAttribute('aria-label', 'Move queued message to front');
-        upBtn.textContent = '↑';
-        upBtn.addEventListener('click', () => onPromoteQueued(item.id));
-        row.append(upBtn);
+      const actions = document.createElement('div');
+      actions.className = 'queue-ghost-actions';
+
+      if (idx === 0) {
+        if (queueViewMode === 'collapsed' && remaining > 0) {
+          const morePill = document.createElement('button');
+          morePill.type = 'button';
+          morePill.className = 'queue-ghost-more';
+          morePill.textContent = `+${remaining}`;
+          morePill.title = `Show ${remaining} more queued message${remaining === 1 ? '' : 's'}`;
+          morePill.setAttribute('aria-label', `Expand ${remaining} more queued messages`);
+          morePill.addEventListener('click', () => {
+            queueViewMode = visible.length > 3 ? 'preview' : 'all';
+            renderQueue();
+          });
+          actions.append(morePill);
+        }
+
+        if (onPopQueue) {
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'queue-ghost-edit';
+          editBtn.textContent = '↑ edit';
+          editBtn.title = 'Pull queued messages back into composer';
+          editBtn.setAttribute('aria-label', 'Edit queued messages');
+          editBtn.addEventListener('click', () => onPopQueue(input.value));
+          actions.append(editBtn);
+        }
       }
 
       if (onRemoveQueued) {
         const rmBtn = document.createElement('button');
         rmBtn.type = 'button';
-        rmBtn.className = 'queue-act';
+        rmBtn.className = 'queue-ghost-rm';
         rmBtn.title = 'Remove from queue';
         rmBtn.setAttribute('aria-label', 'Remove queued message');
-        rmBtn.textContent = '×';
+        rmBtn.innerHTML = makeXSvg();
         rmBtn.addEventListener('click', () => onRemoveQueued(item.id));
-        row.append(rmBtn);
+        actions.append(rmBtn);
       }
-      list.append(row);
+
+      row.append(chev, text, actions);
+      queueStrip.append(row);
     });
 
-    queueStrip.append(head, list);
+    if (queueViewMode === 'preview' && remaining > 0) {
+      const footer = document.createElement('button');
+      footer.type = 'button';
+      footer.className = 'queue-ghost-overflow';
+      footer.textContent = `+${remaining} more queued`;
+      footer.title = 'Show all queued messages';
+      footer.addEventListener('click', () => {
+        queueViewMode = 'all';
+        renderQueue();
+      });
+      queueStrip.append(footer);
+    } else if (queueViewMode !== 'collapsed' && visible.length > 1) {
+      const collapse = document.createElement('button');
+      collapse.type = 'button';
+      collapse.className = 'queue-ghost-overflow';
+      collapse.textContent = 'show less';
+      collapse.addEventListener('click', () => {
+        queueViewMode = 'collapsed';
+        renderQueue();
+      });
+      queueStrip.append(collapse);
+    }
   };
 
   const syncSendVisual = () => {
