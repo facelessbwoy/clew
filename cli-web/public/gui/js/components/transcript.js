@@ -36,12 +36,54 @@ function fmtSecs(ms) {
   return `${Math.max(1, Math.round(ms / 1000))}s`;
 }
 
+const FILE_TOOLS = new Set(['Read', 'Write', 'Edit', 'NotebookEdit']);
+
+function getToolFilePath(b) {
+  if (!b || b.type !== 'tool_use' || !FILE_TOOLS.has(b.name)) return '';
+  const inp = b.input && typeof b.input === 'object' ? b.input : null;
+  const p = inp && (inp.file_path || inp.path);
+  return p ? String(p).trim() : '';
+}
+
+function dedupeWorkBlocks(blocks) {
+  const out = [];
+  const fileSlot = new Map(); // `${name}:${filePath}` -> index in out
+  for (const b of blocks) {
+    const filePath = getToolFilePath(b);
+    if (!filePath) {
+      out.push(b);
+      continue;
+    }
+    const key = `${b.name}:${filePath}`;
+    const existingIdx = fileSlot.get(key);
+    if (existingIdx === undefined) {
+      fileSlot.set(key, out.length);
+      out.push({ ...b, repeatCount: 1 });
+    } else {
+      const prev = out[existingIdx];
+      const nextStatus = (prev.status === 'running' || b.status === 'running')
+        ? 'running'
+        : (prev.status === 'err' || b.status === 'err') ? 'err' : 'ok';
+      // Keep latest block payload/id toggleable while displaying cumulative count (e.g. 3×)
+      out[existingIdx] = {
+        ...b,
+        open: Boolean(prev.open || b.open),
+        isError: Boolean(prev.isError || b.isError),
+        status: nextStatus,
+        repeatCount: (prev.repeatCount || 1) + 1,
+      };
+    }
+  }
+  return out;
+}
+
 function summarizeWorkGroup(blocks, { isActive, isLastWork, workedMs }) {
+  const deduped = dedupeWorkBlocks(blocks);
   const counts = new Map();
   let thoughtCount = 0;
   let thoughtMs = 0;
 
-  for (const b of blocks) {
+  for (const b of deduped) {
     if (b.type === 'thinking') {
       thoughtCount += 1;
       thoughtMs += b.durationMs || 0;
@@ -290,7 +332,7 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
             if (isOpen) {
               const body = document.createElement('div');
               body.className = 'worked-body';
-              for (const b of seg.blocks) {
+              for (const b of dedupeWorkBlocks(seg.blocks)) {
                 if (b.type === 'thinking') {
                   body.append(renderThinkingCard(b, (id) => onToggleBlock(item.id, id)));
                 } else {

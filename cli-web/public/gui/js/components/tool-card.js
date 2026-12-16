@@ -74,6 +74,14 @@ export function renderToolCard(block, onToggle) {
   summary.className = 'tool-summary';
   summary.textContent = summarizeInput(block.name, block.input, block.inputRaw);
 
+  const count = Number(block.repeatCount || 1);
+  let countEl = null;
+  if (count > 1) {
+    countEl = document.createElement('span');
+    countEl.className = 'tool-count';
+    countEl.textContent = `${count}×`;
+  }
+
   const status = document.createElement('span');
   status.className = `tool-status ${block.status === 'err' ? 'err' : block.status === 'ok' ? 'ok' : 'running'}`;
   status.textContent = block.status === 'err' ? 'err' : block.status === 'ok' ? '✓' : '…';
@@ -82,7 +90,8 @@ export function renderToolCard(block, onToggle) {
   chev.className = 'tool-chev';
   chev.innerHTML = ICONS.chevRight;
 
-  head.append(icon, verb, summary, status, chev);
+  if (countEl) head.append(icon, verb, summary, countEl, status, chev);
+  else head.append(icon, verb, summary, status, chev);
   head.addEventListener('click', () => onToggle(block.id));
   card.append(head);
 
