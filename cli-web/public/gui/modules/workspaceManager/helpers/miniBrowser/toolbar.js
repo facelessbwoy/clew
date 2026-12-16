@@ -1,6 +1,10 @@
 /**
- * Mini Browser top pill toolbar inspired by Screenshot_20261217-005813 / 005819:
- *   [<  >  ↻]   [ address / port pill ]   [+  📱  ☰  ···  ×]
+ * Chrome-style Mini Browser navigation bar:
+ * - Mobile (<=860px): Row 1 = [ address pill ] [+ [N] ···] (full readable URL bar!),
+ *                     Row 2 = [< > ↻]  ...  [📱 ☰ ▭]
+ * - Desktop (>=861px): Single horizontal row via `display: contents` + CSS order:
+ *                     [< > ↻] [ address pill ] [+ [N] 📱 ☰ ··· ▭]
+ * The rounded-square `[N]` button mirrors Chrome's tab counter (Screenshot_20261217-012141).
  */
 import { ICONS } from '../../../../js/components/icons.js';
 import { listEngines } from './engines/index.js';
@@ -20,6 +24,8 @@ export function createMiniBrowserToolbar({
   onBack,
   onForward,
   onReload,
+  onNewTab,
+  onToggleTabs,
   onNewFile,
   onToggleDevice,
   onToggleTree,
@@ -32,10 +38,10 @@ export function createMiniBrowserToolbar({
   const bar = document.createElement('div');
   bar.className = 'mb-toolbar';
 
-  const makeBtn = (html, title, onClick) => {
+  const makeBtn = (html, title, onClick, extraCls = '') => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'mb-icon-btn';
+    b.className = `mb-icon-btn${extraCls ? ` ${extraCls}` : ''}`;
     b.title = title;
     b.setAttribute('aria-label', title);
     b.innerHTML = html;
@@ -43,20 +49,25 @@ export function createMiniBrowserToolbar({
     return b;
   };
 
-  // Left pill: back, forward, reload
-  const navPill = document.createElement('div');
-  navPill.className = 'mb-pill mb-nav-pill';
-  const backBtn = makeBtn(MB_ICONS.back, 'Back', onBack);
-  const fwdBtn = makeBtn(MB_ICONS.forward, 'Forward', onForward);
-  const reloadBtn = makeBtn(MB_ICONS.reload, 'Reload preview', onReload);
-  navPill.append(backBtn, fwdBtn, reloadBtn);
+  // Row 1 (primary Chrome bar): address pill + [+  [N]  ···]
+  const rowPrimary = document.createElement('div');
+  rowPrimary.className = 'mb-row-primary';
 
-  // Right pill: +, mobile bezel toggle, file tree, more menu, close/back-to-viewer
-  const actPill = document.createElement('div');
-  actPill.className = 'mb-pill mb-act-pill';
-  const newBtn = makeBtn(ICONS.plus, 'New file', onNewFile);
-  const deviceBtn = makeBtn(MB_ICONS.phone, 'Toggle mobile frame', onToggleDevice);
-  const treeBtn = makeBtn(MB_ICONS.list, 'Toggle file tree', onToggleTree);
+  const tabPill = document.createElement('div');
+  tabPill.className = 'mb-pill mb-tab-pill';
+  const newTabBtn = makeBtn(ICONS.plus, 'New tab', onNewTab);
+
+  // Chrome-style rounded-square tab counter button ([1], [2], ... [11])
+  const tabsBtn = document.createElement('button');
+  tabsBtn.type = 'button';
+  tabsBtn.className = 'mb-icon-btn mb-tabs-btn';
+  tabsBtn.title = 'Manage browser tabs';
+  tabsBtn.setAttribute('aria-label', 'Manage browser tabs');
+  const tabCountBox = document.createElement('span');
+  tabCountBox.className = 'mb-tab-count';
+  tabCountBox.textContent = '1';
+  tabsBtn.append(tabCountBox);
+  tabsBtn.addEventListener('click', onToggleTabs);
 
   const moreWrap = document.createElement('div');
   moreWrap.className = 'mb-more-wrap';
@@ -96,6 +107,7 @@ export function createMiniBrowserToolbar({
 
   function renderMoreMenu(engineId) {
     moreMenu.innerHTML = '';
+    addMenuItem('New file in workspace', onNewFile);
     addMenuItem('Open in new tab', onOpenExternal, { disabled: !hasActiveUrl });
     addMenuItem('Copy preview URL', onCopyUrl, { disabled: !hasActiveUrl });
     addMenuItem('Detect running servers', onRefreshPorts);
@@ -118,19 +130,41 @@ export function createMiniBrowserToolbar({
   }
 
   moreWrap.append(moreBtn, moreMenu);
-  const closeBtn = makeBtn(MB_ICONS.splitClose, 'Close browser preview', onClose);
+  tabPill.append(newTabBtn, tabsBtn, moreWrap);
+  rowPrimary.append(addressBar.el, tabPill);
 
-  actPill.append(newBtn, deviceBtn, treeBtn, moreWrap, closeBtn);
-  bar.append(navPill, addressBar.el, actPill);
+  // Row 2 (nav & layout controls): [<  >  ↻]  ...  [📱  ☰  ▭]
+  const rowSecondary = document.createElement('div');
+  rowSecondary.className = 'mb-row-secondary';
+
+  const navPill = document.createElement('div');
+  navPill.className = 'mb-pill mb-nav-pill';
+  const backBtn = makeBtn(MB_ICONS.back, 'Back', onBack);
+  const fwdBtn = makeBtn(MB_ICONS.forward, 'Forward', onForward);
+  const reloadBtn = makeBtn(MB_ICONS.reload, 'Reload preview', onReload);
+  navPill.append(backBtn, fwdBtn, reloadBtn);
+
+  const utilPill = document.createElement('div');
+  utilPill.className = 'mb-pill mb-util-pill';
+  const deviceBtn = makeBtn(MB_ICONS.phone, 'Toggle mobile frame', onToggleDevice);
+  const treeBtn = makeBtn(MB_ICONS.list, 'Toggle file tree', onToggleTree);
+  const closeBtn = makeBtn(MB_ICONS.splitClose, 'Close browser preview', onClose);
+  utilPill.append(deviceBtn, treeBtn, closeBtn);
+
+  rowSecondary.append(navPill, utilPill);
+  bar.append(rowSecondary, rowPrimary);
 
   return {
     el: bar,
-    update({ canBack, canForward, deviceMode, treeOpen, engineId, hasUrl }) {
+    update({ canBack, canForward, deviceMode, treeOpen, engineId, hasUrl, tabCount = 1, tabsOpen = false }) {
       backBtn.disabled = !canBack;
       fwdBtn.disabled = !canForward;
       reloadBtn.disabled = !hasUrl;
       deviceBtn.classList.toggle('active', deviceMode === 'mobile');
       treeBtn.classList.toggle('active', Boolean(treeOpen));
+      tabsBtn.classList.toggle('active', Boolean(tabsOpen));
+      tabCountBox.textContent = tabCount > 99 ? '99+' : String(Math.max(1, tabCount));
+      tabsBtn.setAttribute('aria-label', `${tabCount} open tab${tabCount === 1 ? '' : 's'} — manage tabs`);
       currentEngineId = engineId || 'iframe';
       hasActiveUrl = Boolean(hasUrl);
     },

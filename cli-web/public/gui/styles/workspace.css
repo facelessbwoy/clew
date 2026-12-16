@@ -570,3 +570,99 @@
   background: var(--surface-press);
   color: var(--fg);
 }
+
+/* Open-file pill tab strip directly below the Workspace Manager toolbar */
+.wm-file-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--sidebar-bg);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.wm-file-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.wm-file-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 5px 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface-subtle);
+  color: var(--fg-muted);
+  flex-shrink: 0;
+  max-width: 210px;
+}
+
+.wm-file-tab.active {
+  background: var(--surface-elevated);
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.wm-file-tab-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 0 0;
+  min-width: 0;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.wm-file-tab-ic {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.wm-file-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wm-file-tab-dirty {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.wm-file-tab-close {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wm-file-tab-close:hover {
+  background: var(--surface-press);
+  color: var(--fg);
+}
+

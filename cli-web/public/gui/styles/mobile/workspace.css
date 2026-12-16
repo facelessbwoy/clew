@@ -25,33 +25,69 @@
   padding-right: 10px;
 }
 
-/* Mobile Mini Browser toolbar sizing (Screenshot_20261217-005813) */
+/* Mobile Workspace & Chrome-style 2-row Mini Browser bar (<= 860px) */
+.wm-toolbar {
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.wm-actions-pill {
+  padding: 0 3px;
+  gap: 0;
+}
+
+.wm-icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.wm-file-tabs {
+  padding: 6px 10px;
+}
+
 .mb-toolbar {
-  gap: 5px;
-  padding: 8px 8px;
-  flex-wrap: nowrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.mb-row-primary {
+  order: 1;
+  gap: 6px;
+}
+
+.mb-row-secondary {
+  order: 2;
+  gap: 6px;
 }
 
 .mb-pill {
   height: 34px;
-  padding: 0 2px;
+  padding: 0 3px;
 }
 
 .mb-icon-btn {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
 }
 
 .mb-addr-pill {
-  height: 34px;
-  padding: 0 9px;
+  height: 36px;
+  padding: 0 11px;
 }
 
 .mb-addr-input {
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 .mb-stage.device-mobile {
   padding: 12px 14px 72px;
 }
+
+.mb-tabs-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
 
