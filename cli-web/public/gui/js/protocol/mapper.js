@@ -315,11 +315,19 @@ export function createEventMapper(store, { onTurnComplete } = {}) {
       return;
     }
     if (obj.type === 'control_request' && obj.request?.subtype === 'can_use_tool') {
+      const req = obj.request;
       store.pushItem({
         kind: 'permission',
         requestId: obj.request_id,
-        toolName: obj.request.tool_name || 'Tool',
-        input: obj.request.input || {},
+        toolUseId: req.tool_use_id || '',
+        toolName: req.tool_name || 'Tool',
+        title: req.title || '',
+        displayName: req.display_name || '',
+        description: req.description || '',
+        decisionReason: req.decision_reason || '',
+        blockedPath: req.blocked_path || '',
+        suggestions: Array.isArray(req.permission_suggestions) ? req.permission_suggestions : [],
+        input: req.input || {},
         resolution: null,
       });
       return;

@@ -45,8 +45,9 @@ cli-web/public/gui/
     │   ├── transcript.js        # Editorial flow + Worked for Xs rail + Edit/Copy actions
     │   ├── markdown.js          # Zero-dep safe markdown + copyable code blocks
     │   ├── thinking-card.js     # Collapsible "Thought for Xs" block with lightbulb + rail
-    │   ├── tool-card.js         # Mapped verbs (Read/Wrote/Edited/Ran/Searched/Fetched) + JSON
-    │   ├── permission-card.js   # Interactive Allow / Deny prompt (`control_response`)
+    │   ├── tool-card.js         # Mapped verbs (Reading…/Read, Writing…/Wrote, …) + JSON
+    │   ├── diff-view.js         # LCS line-by-line diff viewer with +/- stats
+    │   ├── permission-card.js   # Dynamic can_use_tool card (diffs, suggestions, amend, deny)
     │   ├── composer.js          # Floating rounded composer (+, model pill ▾, ↑ send / ■ stop)
     │   ├── buddy-badge.js       # Compact Buddy micro-strip synced with /api/buddy
     │   └── custom-select.js     # Flat ARIA listbox menu (document click-outside / Escape)

@@ -67,15 +67,16 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange }) {
         session_id: '',
       });
     },
-    sendPermissionResponse(requestId, allow, updatedInput) {
+    sendPermissionResponse(requestId, result) {
+      const payload = typeof result === 'boolean'
+        ? (result ? { behavior: 'allow', updatedInput: {} } : { behavior: 'deny', message: 'Denied by user in GUI.' })
+        : result;
       return sendJson({
         type: 'control_response',
         response: {
           subtype: 'success',
           request_id: requestId,
-          response: allow
-            ? { behavior: 'allow', updatedInput: updatedInput || {} }
-            : { behavior: 'deny', message: 'Denied by user in GUI.' },
+          response: payload,
         },
       });
     },
