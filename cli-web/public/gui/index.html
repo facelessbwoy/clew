@@ -1,38 +1,47 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-  <meta name="theme-color" content="#0c0c0e" />
+  <meta name="theme-color" content="#141413" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>Claude Code — Chat</title>
+  <title>Claude Code</title>
+  <script>
+    try {
+      var p = JSON.parse(localStorage.getItem('claude-cli-web-prefs-v1') || '{}');
+      var t = p.theme === 'light' || p.theme === 'dark'
+        ? p.theme
+        : (p.theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      document.documentElement.dataset.theme = t;
+      var m = document.getElementById('meta-theme-color');
+      if (m) m.setAttribute('content', t === 'light' ? '#faf9f5' : '#141413');
+    } catch (e) {}
+  </script>
   <link rel="preload" href="/vendor/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/vendor/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/vendor/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/gui/styles/tokens.css?v=1" />
-  <link rel="stylesheet" href="/gui/styles/layout.css?v=2" />
-  <link rel="stylesheet" href="/gui/styles/messages.css?v=1" />
-  <link rel="stylesheet" href="/gui/styles/cards.css?v=1" />
-  <link rel="stylesheet" href="/gui/styles/controls.css?v=2" />
+  <link rel="stylesheet" href="/gui/styles/tokens.css?v=3" />
+  <link rel="stylesheet" href="/gui/styles/layout.css?v=3" />
+  <link rel="stylesheet" href="/gui/styles/sidebar.css?v=3" />
+  <link rel="stylesheet" href="/gui/styles/messages.css?v=3" />
+  <link rel="stylesheet" href="/gui/styles/cards.css?v=3" />
+  <link rel="stylesheet" href="/gui/styles/controls.css?v=3" />
 </head>
 <body>
   <div class="gui-shell" id="gui-shell">
-    <header class="gui-header" id="gui-header"></header>
+    <div class="gui-scrim" id="gui-scrim" hidden></div>
+    <aside class="gui-sidebar" id="gui-sidebar" aria-label="Chats & navigation" aria-hidden="true"></aside>
 
-    <div class="gui-body">
-      <div class="gui-scrim" id="gui-scrim" hidden></div>
-      <aside class="gui-sidebar" id="gui-sidebar" aria-label="Session inspector" aria-hidden="true"></aside>
-
-      <main class="gui-main">
-        <section class="gui-transcript" id="gui-transcript" aria-live="polite" aria-label="Conversation"></section>
-        <footer class="gui-composer-wrap" id="gui-composer-wrap"></footer>
-      </main>
+    <div class="gui-main">
+      <header class="gui-header" id="gui-header"></header>
+      <section class="gui-transcript" id="gui-transcript" aria-live="polite" aria-label="Conversation"></section>
+      <footer class="gui-composer-wrap" id="gui-composer-wrap"></footer>
     </div>
 
     <div class="gui-modal-root" id="gui-settings-root" hidden></div>
-    <div class="gui-menu-backdrop" id="gui-menu-backdrop" hidden></div>
+    <div class="gui-modal-root" id="gui-inspector-root" hidden></div>
   </div>
 
-  <script type="module" src="/gui/js/main.js?v=3"></script>
+  <script type="module" src="/gui/js/main.js?v=4"></script>
 </body>
 </html>

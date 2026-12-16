@@ -1,6 +1,7 @@
 /**
  * Maps raw Claude Code `--output-format stream-json --include-partial-messages`
- * events (plus server wrapper messages from /ws/stdio) into store mutations.
+ * events (plus /ws/stdio server messages) into structured GUI store mutations.
+ * Tracks turn duration (`Worked for Xs`) and thinking duration (`Thought for Xs`).
  */
 const BUDDY_QUIPS = {
   write: 'Fresh file! Shiny.',
@@ -33,7 +34,7 @@ function safeParseJson(raw) {
   }
 }
 
-export function createEventMapper(store) {
+export function createEventMapper(store, { onTurnComplete } = {}) {
   let lastToolKind = 'done';
 
   function setBuddyQuip(quip) {
@@ -60,7 +61,15 @@ export function createEventMapper(store) {
       const blockId = store.makeId(cb.type || 'blk');
       let block;
       if (cb.type === 'thinking') {
-        block = { id: blockId, type: 'thinking', text: cb.thinking || '', streaming: true, open: true };
+        block = {
+          id: blockId,
+          type: 'thinking',
+          text: cb.thinking || '',
+          startedAt: Date.now(),
+          durationMs: 0,
+          streaming: true,
+          open: true,
+        };
         setBuddyQuip(BUDDY_QUIPS.thinking);
       } else if (cb.type === 'tool_use') {
         block = {
@@ -123,7 +132,10 @@ export function createEventMapper(store) {
       const blockId = s.activeStreamBlocks[ev.index];
       if (!itemId || !blockId) return;
       updateBlock(itemId, blockId, (b) => {
-        if (b.type === 'thinking') return { ...b, streaming: false, open: false };
+        if (b.type === 'thinking') {
+          const durationMs = b.startedAt ? Math.max(0, Date.now() - b.startedAt) : 0;
+          return { ...b, streaming: false, open: false, durationMs };
+        }
         if (b.type === 'tool_use') {
           const parsed = b.input || safeParseJson(b.inputRaw);
           return { ...b, input: parsed };
@@ -215,20 +227,27 @@ export function createEventMapper(store) {
     const outTok = obj.usage?.output_tokens || 0;
     const costUsd = Number(obj.total_cost_usd || 0);
     const durationMs = Number(obj.duration_ms || 0);
+    const wallMs = s.activeTurnStartedAt ? Math.max(0, Date.now() - s.activeTurnStartedAt) : 0;
+    const workedMs = durationMs || wallMs;
 
     if (asstId) {
-      store.mutateItem(asstId, (it) => ({
-        ...it,
-        blocks: it.blocks.map((b) => ({ ...b, streaming: false })),
-        footer: {
-          durationMs,
-          costUsd,
-          inTok,
-          outTok,
-          isError,
-          summary: isError ? String(obj.result || obj.subtype || 'Turn failed') : '',
-        },
-      }));
+      store.mutateItem(asstId, (it) => {
+        const hasToolError = it.blocks.some((b) => b.type === 'tool_use' && b.isError);
+        return {
+          ...it,
+          workedMs,
+          workedOpen: hasToolError,
+          blocks: it.blocks.map((b) => ({ ...b, streaming: false })),
+          footer: {
+            durationMs: workedMs,
+            costUsd,
+            inTok,
+            outTok,
+            isError,
+            summary: isError ? String(obj.result || obj.subtype || 'Turn failed') : '',
+          },
+        };
+      });
     } else if (isError && obj.result) {
       store.pushItem({ kind: 'notice', level: 'error', text: String(obj.result) });
     }
@@ -237,13 +256,14 @@ export function createEventMapper(store) {
       ...cur,
       busy: false,
       activeAssistantId: null,
+      activeTurnStartedAt: 0,
       activeStreamBlocks: {},
       usage: {
         turns: cur.usage.turns + 1,
         inputTokens: cur.usage.inputTokens + inTok,
         outputTokens: cur.usage.outputTokens + outTok,
         totalCostUsd: cur.usage.totalCostUsd + costUsd,
-        lastDurationMs: durationMs,
+        lastDurationMs: workedMs,
       },
       buddy: {
         ...cur.buddy,
@@ -251,6 +271,7 @@ export function createEventMapper(store) {
       },
     }));
     lastToolKind = 'done';
+    if (onTurnComplete) onTurnComplete();
   }
 
   function handleCliEvent(obj) {
@@ -329,6 +350,7 @@ export function createEventMapper(store) {
           ...s,
           busy: false,
           activeAssistantId: null,
+          activeTurnStartedAt: 0,
           activeStreamBlocks: {},
           connection: 'closed',
         }));

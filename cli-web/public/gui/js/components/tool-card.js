@@ -1,11 +1,31 @@
 /**
- * Structured Tool Use + Tool Result card.
- * Keeps summaries readable (file path / command / query) with expandable JSON & output.
+ * Semantic tool-call mapper: maps Claude Code tool names to crisp icons,
+ * human action verbs (Read/Wrote/Edited/Ran/Searched/Fetched), and expandable JSON/output.
  */
+import { ICONS } from './icons.js';
+
+const TOOL_MAP = {
+  Read: { icon: ICONS.file, verb: 'Read' },
+  Write: { icon: ICONS.file, verb: 'Wrote' },
+  Edit: { icon: ICONS.edit, verb: 'Edited' },
+  NotebookEdit: { icon: ICONS.edit, verb: 'Edited notebook' },
+  Bash: { icon: ICONS.terminal, verb: 'Ran' },
+  Grep: { icon: ICONS.search, verb: 'Searched' },
+  Glob: { icon: ICONS.search, verb: 'Found' },
+  WebFetch: { icon: ICONS.globe, verb: 'Fetched' },
+  WebSearch: { icon: ICONS.globe, verb: 'Searched web' },
+};
+
+function shortPath(p) {
+  const s = String(p || '');
+  const parts = s.split('/').filter(Boolean);
+  return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : s;
+}
+
 function summarizeInput(name, input, inputRaw) {
   if (input && typeof input === 'object') {
-    if (input.file_path) return String(input.file_path);
-    if (input.path) return String(input.path);
+    if (input.file_path) return shortPath(input.file_path);
+    if (input.path) return shortPath(input.path);
     if (input.command) return String(input.command);
     if (input.pattern) return String(input.pattern);
     if (input.query) return String(input.query);
@@ -14,22 +34,30 @@ function summarizeInput(name, input, inputRaw) {
     if (keys.length) return keys.slice(0, 3).join(', ');
   }
   if (inputRaw) return inputRaw.slice(0, 80);
-  return name === 'Tool' ? '…' : 'working…';
+  return name === 'Tool' ? '…' : '';
 }
 
 export function renderToolCard(block, onToggle) {
-  const statusCls = block.status === 'err' ? 'error' : block.status === 'ok' ? 'done' : '';
+  const mapping = TOOL_MAP[block.name] || { icon: ICONS.wrench, verb: block.name };
+  const classes = ['tool-card'];
+  if (block.open) classes.push('open');
+  if (block.status === 'err') classes.push('error');
+
   const card = document.createElement('div');
-  card.className = `tool-card ${statusCls}`.trim();
+  card.className = classes.join(' ');
 
   const head = document.createElement('button');
   head.type = 'button';
   head.className = 'tool-head';
   head.setAttribute('aria-expanded', String(Boolean(block.open)));
 
-  const badge = document.createElement('span');
-  badge.className = 'tool-badge';
-  badge.textContent = block.name;
+  const icon = document.createElement('span');
+  icon.className = 'tool-icon';
+  icon.innerHTML = mapping.icon;
+
+  const verb = document.createElement('span');
+  verb.className = 'tool-verb';
+  verb.textContent = mapping.verb;
 
   const summary = document.createElement('span');
   summary.className = 'tool-summary';
@@ -37,9 +65,9 @@ export function renderToolCard(block, onToggle) {
 
   const status = document.createElement('span');
   status.className = `tool-status ${block.status === 'err' ? 'err' : block.status === 'ok' ? 'ok' : 'running'}`;
-  status.textContent = block.status === 'err' ? 'error' : block.status === 'ok' ? 'done' : 'running';
+  status.textContent = block.status === 'err' ? 'err' : block.status === 'ok' ? '✓' : '…';
 
-  head.append(badge, summary, status);
+  head.append(icon, verb, summary, status);
   head.addEventListener('click', () => onToggle(block.id));
   card.append(head);
 

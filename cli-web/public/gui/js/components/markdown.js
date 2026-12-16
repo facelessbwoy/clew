@@ -1,7 +1,6 @@
 /**
  * Safe, zero-dependency markdown renderer returning sanitized HTML.
- * Escapes all raw HTML first, then renders fenced code blocks, headings,
- * blockquotes, lists, bold/italic, inline code, and https/http links.
+ * Wraps fenced code blocks in a clean header bar with a Copy button.
  */
 function escapeHtml(str) {
   return String(str || '')
@@ -20,10 +19,17 @@ function renderInline(raw) {
   return out;
 }
 
+function renderCodeBlock(lang, lines) {
+  const safeLang = escapeHtml(lang || 'code');
+  const code = escapeHtml(lines.join('\n'));
+  return `<div class="md-code-wrap"><div class="md-code-head"><span>${safeLang}</span><button type="button" class="md-copy-btn" data-copy-code="1">Copy</button></div><pre><code>${code}</code></pre></div>`;
+}
+
 export function renderMarkdown(source) {
   const lines = String(source || '').replace(/\r\n/g, '\n').split('\n');
   const html = [];
   let inCode = false;
+  let codeLang = '';
   let codeLines = [];
   let inList = false;
 
@@ -35,14 +41,16 @@ export function renderMarkdown(source) {
   };
 
   for (const line of lines) {
-    if (line.trimStart().startsWith('```')) {
+    const trimmedStart = line.trimStart();
+    if (trimmedStart.startsWith('```')) {
       closeList();
       if (!inCode) {
         inCode = true;
+        codeLang = trimmedStart.slice(3).trim();
         codeLines = [];
       } else {
         inCode = false;
-        html.push(`<pre><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+        html.push(renderCodeBlock(codeLang, codeLines));
       }
       continue;
     }
@@ -87,7 +95,7 @@ export function renderMarkdown(source) {
 
   closeList();
   if (inCode) {
-    html.push(`<pre><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+    html.push(renderCodeBlock(codeLang, codeLines));
   }
   return html.join('');
 }

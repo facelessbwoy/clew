@@ -1,116 +1,211 @@
 /**
- * Session inspector & CLI-to-GUI event mapping sidebar (collapsible drawer on mobile).
+ * Screenshot-matched slide-over sidebar:
+ * Anthropic spark + "Claude Code", close toggle, New chat / Search / Tools,
+ * grouped chat history (Today / Yesterday / Earlier) with ··· Rename/Delete,
+ * and pinned Settings + Buddy / CLI footer.
  */
-const EVENT_MAP = [
-  ['system:init', 'Header & Tools'],
-  ['thinking_delta', 'Thinking Card'],
-  ['text_delta', 'Markdown Reply'],
-  ['tool_use', 'Tool Card (input)'],
-  ['tool_result', 'Tool Card (output)'],
-  ['control_request', 'Allow / Deny Card'],
-  ['result', 'Usage & Cost'],
-  ['buddy', 'Buddy Pill'],
-];
+import { groupSessions } from '../state/sessions.js';
+import { ICONS } from './icons.js';
 
-function makeRow(label, value) {
-  const row = document.createElement('div');
-  row.className = 'sb-row';
-  const l = document.createElement('span');
-  l.className = 'sb-label';
-  l.textContent = label;
-  const v = document.createElement('span');
-  v.className = 'sb-val';
-  v.textContent = value;
-  v.title = value;
-  row.append(l, v);
-  return row;
-}
+export function mountSidebar(root, {
+  onClose,
+  onNewChat,
+  onToggleSearch,
+  onSearchChange,
+  onOpenInspector,
+  onOpenSettings,
+  onSelectChat,
+  onRenameChat,
+  onDeleteChat,
+}) {
+  let openMenuChatId = null;
 
-export function mountSidebar(root) {
+  document.addEventListener('click', (e) => {
+    if (openMenuChatId && (!e.target.closest || !e.target.closest('.sb-chat-row'))) {
+      openMenuChatId = null;
+      root.querySelectorAll('.sb-chat-menu').forEach((m) => { m.hidden = true; });
+    }
+  });
+
+  const inner = document.createElement('div');
+  inner.className = 'sb-inner';
+
+  // Top row: brand + close icon
+  const top = document.createElement('div');
+  top.className = 'sb-top';
+  const brand = document.createElement('div');
+  brand.className = 'sb-brand';
+  brand.innerHTML = `${ICONS.brand}<span>Claude Code</span>`;
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'sb-close-btn';
+  closeBtn.setAttribute('aria-label', 'Close sidebar');
+  closeBtn.innerHTML = ICONS.sidebarClose;
+  closeBtn.addEventListener('click', onClose);
+  top.append(brand, closeBtn);
+
+  // Action rows
+  const actions = document.createElement('div');
+  actions.className = 'sb-actions';
+  const mkAction = (icon, label, handler) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sb-action-btn';
+    b.innerHTML = `${icon}<span>${label}</span>`;
+    b.addEventListener('click', handler);
+    return b;
+  };
+  actions.append(
+    mkAction(ICONS.newChat, 'New chat', onNewChat),
+    mkAction(ICONS.search, 'Search', onToggleSearch),
+    mkAction(ICONS.skills, 'Tools & map', onOpenInspector),
+  );
+
+  // Inline search box
+  const searchBox = document.createElement('div');
+  searchBox.className = 'sb-search-box';
+  searchBox.hidden = true;
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.className = 'sb-search-input';
+  searchInput.placeholder = 'Search chats…';
+  searchInput.setAttribute('aria-label', 'Search chats');
+  searchInput.addEventListener('input', () => onSearchChange(searchInput.value));
+  searchBox.append(searchInput);
+
+  // Scrollable grouped chat history
+  const chatsWrap = document.createElement('div');
+  chatsWrap.className = 'sb-chats';
+
+  // Pinned footer: Settings + Buddy / CLI link
+  const foot = document.createElement('div');
+  foot.className = 'sb-foot';
+  const settingsBtn = mkAction(ICONS.sliders, 'Settings', onOpenSettings);
+  const metaRow = document.createElement('div');
+  metaRow.className = 'sb-meta-row';
+  const buddyMini = document.createElement('div');
+  buddyMini.className = 'sb-buddy-mini';
+  const buddyFace = document.createElement('span');
+  buddyFace.className = 'sb-buddy-face';
+  const buddyName = document.createElement('span');
+  buddyMini.append(buddyFace, buddyName);
+  const cliLink = document.createElement('a');
+  cliLink.className = 'sb-cli-link';
+  cliLink.href = '/';
+  cliLink.textContent = 'CLI';
+  cliLink.title = 'Switch to raw PTY terminal';
+  metaRow.append(buddyMini, cliLink);
+  foot.append(settingsBtn, metaRow);
+
+  inner.append(top, actions, searchBox, chatsWrap, foot);
+  root.innerHTML = '';
+  root.append(inner);
+
+  let prevSearchOpen = false;
+  let lastChatsKey = '';
+
   return {
     update(state) {
-      root.innerHTML = '';
+      buddyFace.textContent = state.buddy.muted ? '' : (state.buddy.face || '(◉◉)');
+      buddyName.textContent = state.buddy.muted ? 'Claude Code' : (state.buddy.name || 'Pip');
 
-      // 1. Session metadata
-      const secSession = document.createElement('div');
-      secSession.className = 'sb-section';
-      const h1 = document.createElement('div');
-      h1.className = 'sb-heading';
-      h1.textContent = 'Session';
-      const card1 = document.createElement('div');
-      card1.className = 'sb-card';
-      card1.append(
-        makeRow('Status', state.busy ? 'streaming' : state.connection),
-        makeRow('Provider', state.session.provider || 'anthropic'),
-        makeRow('Model', state.session.model || 'default'),
-        makeRow('Mode', state.session.permissionMode || 'default'),
-        makeRow('Key', state.session.hasApiKey ? 'configured' : 'missing'),
-        makeRow('Workspace', state.session.cwd || 'connecting…'),
-      );
-      secSession.append(h1, card1);
+      searchBox.hidden = !state.searchOpen;
+      if (state.searchOpen && !prevSearchOpen) {
+        setTimeout(() => searchInput.focus(), 40);
+      }
+      prevSearchOpen = Boolean(state.searchOpen);
+      if (searchInput.value !== state.searchQuery) {
+        searchInput.value = state.searchQuery;
+      }
 
-      // 2. Usage / cost
-      const secUsage = document.createElement('div');
-      secUsage.className = 'sb-section';
-      const h2 = document.createElement('div');
-      h2.className = 'sb-heading';
-      h2.textContent = 'Usage';
-      const card2 = document.createElement('div');
-      card2.className = 'sb-card';
-      card2.append(
-        makeRow('Turns', String(state.usage.turns)),
-        makeRow('Tokens in/out', `${state.usage.inputTokens} / ${state.usage.outputTokens}`),
-        makeRow('Est. cost', `$${state.usage.totalCostUsd.toFixed(4)}`),
-        makeRow('Last turn', state.usage.lastDurationMs ? `${state.usage.lastDurationMs} ms` : '—'),
-      );
-      secUsage.append(h2, card2);
+      // Skip rebuilding chat rows when list/active/query haven't changed (prevents menu flicker)
+      const chatsKey = `${state.activeChatId}|${state.searchQuery}|${state.sessions.map((s) => `${s.id}:${s.title}:${s.updatedAt}`).join(',')}`;
+      if (chatsKey === lastChatsKey) return;
+      lastChatsKey = chatsKey;
 
-      // 3. Available tools from system:init
-      const secTools = document.createElement('div');
-      secTools.className = 'sb-section';
-      const h3 = document.createElement('div');
-      h3.className = 'sb-heading';
-      h3.textContent = `Tools (${state.session.tools.length})`;
-      const toolsBox = document.createElement('div');
-      toolsBox.className = 'sb-tools';
-      if (state.session.tools.length === 0) {
-        const empty = document.createElement('span');
-        empty.className = 'sb-chip';
-        empty.textContent = 'loads on first turn';
-        toolsBox.append(empty);
-      } else {
-        for (const t of state.session.tools) {
-          const chip = document.createElement('span');
-          chip.className = 'sb-chip';
-          chip.textContent = t;
-          toolsBox.append(chip);
+      chatsWrap.innerHTML = '';
+      const kicker = document.createElement('div');
+      kicker.className = 'sb-kicker';
+      kicker.textContent = 'Chats';
+      chatsWrap.append(kicker);
+
+      const groups = groupSessions(state.sessions, state.searchQuery);
+      if (!groups.length) {
+        const empty = document.createElement('div');
+        empty.className = 'sb-empty';
+        empty.textContent = state.searchQuery ? 'No matching chats.' : 'Your chats appear here.';
+        chatsWrap.append(empty);
+        return;
+      }
+
+      for (const [label, list] of groups) {
+        const grp = document.createElement('div');
+        grp.className = 'sb-group';
+        const gl = document.createElement('div');
+        gl.className = 'sb-group-label';
+        gl.textContent = label;
+        grp.append(gl);
+
+        for (const chat of list) {
+          const row = document.createElement('div');
+          row.className = `sb-chat-row${chat.id === state.activeChatId ? ' active' : ''}`;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'sb-chat-btn';
+          btn.innerHTML = ICONS.chatBubble;
+          const tSpan = document.createElement('span');
+          tSpan.className = 'sb-chat-title';
+          tSpan.textContent = chat.title || 'Untitled chat';
+          btn.append(tSpan);
+          btn.addEventListener('click', () => onSelectChat(chat.id));
+
+          const more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'sb-chat-more';
+          more.setAttribute('aria-label', 'Chat options');
+          more.innerHTML = ICONS.dots;
+
+          const menu = document.createElement('div');
+          menu.className = 'sb-chat-menu';
+          menu.hidden = openMenuChatId !== chat.id;
+
+          const ren = document.createElement('button');
+          ren.type = 'button';
+          ren.className = 'sb-chat-menu-item';
+          ren.innerHTML = `${ICONS.edit}<span>Rename</span>`;
+          ren.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openMenuChatId = null;
+            menu.hidden = true;
+            onRenameChat(chat.id, chat.title);
+          });
+
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'sb-chat-menu-item danger';
+          del.innerHTML = `${ICONS.trash}<span>Delete</span>`;
+          del.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openMenuChatId = null;
+            menu.hidden = true;
+            onDeleteChat(chat.id);
+          });
+
+          menu.append(ren, del);
+          more.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const willOpen = menu.hidden;
+            root.querySelectorAll('.sb-chat-menu').forEach((m) => { m.hidden = true; });
+            openMenuChatId = willOpen ? chat.id : null;
+            menu.hidden = !willOpen;
+          });
+
+          row.append(btn, more, menu);
+          grp.append(row);
         }
+        chatsWrap.append(grp);
       }
-      secTools.append(h3, toolsBox);
-
-      // 4. Event mapping legend (scaffolding map)
-      const secMap = document.createElement('div');
-      secMap.className = 'sb-section';
-      const h4 = document.createElement('div');
-      h4.className = 'sb-heading';
-      h4.textContent = 'CLI → GUI Map';
-      const mapList = document.createElement('div');
-      mapList.className = 'sb-map-list';
-      for (const [src, dst] of EVENT_MAP) {
-        const item = document.createElement('div');
-        item.className = 'sb-map-item';
-        const s = document.createElement('span');
-        s.className = 'sb-map-src';
-        s.textContent = src;
-        const d = document.createElement('span');
-        d.className = 'sb-map-dst';
-        d.textContent = dst;
-        item.append(s, d);
-        mapList.append(item);
-      }
-      secMap.append(h4, mapList);
-
-      root.append(secSession, secUsage, secTools, secMap);
     },
   };
 }

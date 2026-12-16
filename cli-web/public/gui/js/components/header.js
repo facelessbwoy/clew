@@ -1,68 +1,111 @@
 /**
- * Top bar: connection dot, active model/mode pill, drawer toggle, CLI link,
- * Settings button, and New Session action.
+ * Minimal 3-slot header: [sidebar-open]  [Chat Title ▾]  [folder].
+ * Clicking the center title opens a quick session popover (Rename, New, Tools, CLI).
  */
-export function mountHeader(root, { onToggleSidebar, onOpenSettings, onNewSession }) {
+import { ICONS } from './icons.js';
+
+let globalBound = false;
+
+function closeHeaderMenus() {
+  document.querySelectorAll('.hdr-menu').forEach((m) => { m.hidden = true; });
+  document.querySelectorAll('.hdr-title-btn').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+}
+
+export function mountHeader(root, { onToggleSidebar, onOpenInspector, onOpenSettings, onNewSession, onRenameActive }) {
+  if (!globalBound) {
+    globalBound = true;
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest || !e.target.closest('.hdr-center')) {
+        closeHeaderMenus();
+      }
+    });
+  }
+
   root.innerHTML = '';
 
   const sidebarBtn = document.createElement('button');
   sidebarBtn.type = 'button';
-  sidebarBtn.className = 'hdr-btn hdr-btn-icon hdr-sidebar-btn';
+  sidebarBtn.className = 'hdr-icon-btn hdr-sidebar-btn';
   sidebarBtn.setAttribute('aria-label', 'Open sidebar');
   sidebarBtn.setAttribute('aria-controls', 'gui-sidebar');
   sidebarBtn.setAttribute('aria-expanded', 'false');
   sidebarBtn.title = 'Toggle sidebar';
-  sidebarBtn.innerHTML = `
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" rx="4" />
-      <line x1="7.5" y1="8.5" x2="7.5" y2="15.5" />
-    </svg>
-  `;
+  sidebarBtn.innerHTML = ICONS.sidebarOpen;
   sidebarBtn.addEventListener('click', onToggleSidebar);
 
-  const brand = document.createElement('div');
-  brand.className = 'hdr-brand';
+  const center = document.createElement('div');
+  center.className = 'hdr-center';
+
+  const titleBtn = document.createElement('button');
+  titleBtn.type = 'button';
+  titleBtn.className = 'hdr-title-btn';
+  titleBtn.setAttribute('aria-haspopup', 'menu');
+  titleBtn.setAttribute('aria-expanded', 'false');
+
   const dot = document.createElement('span');
   dot.className = 'hdr-dot';
-  const title = document.createElement('span');
-  title.className = 'hdr-title';
-  title.textContent = 'Claude Code';
-  const modelPill = document.createElement('span');
-  modelPill.className = 'hdr-pill';
-  modelPill.textContent = 'default';
-  brand.append(dot, title, modelPill);
+  const titleText = document.createElement('span');
+  titleText.className = 'hdr-title-text';
+  titleText.textContent = 'New chat';
+  const chev = document.createElement('span');
+  chev.className = 'hdr-title-chev';
+  chev.innerHTML = ICONS.chevDown;
+  titleBtn.append(dot, titleText, chev);
 
-  const nav = document.createElement('nav');
-  nav.className = 'hdr-nav';
+  const menu = document.createElement('div');
+  menu.className = 'hdr-menu';
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
 
-  const cliLink = document.createElement('a');
-  cliLink.className = 'hdr-btn';
-  cliLink.href = '/';
-  cliLink.title = 'Switch to raw PTY CLI';
-  cliLink.textContent = 'CLI';
+  const meta = document.createElement('div');
+  meta.className = 'hdr-menu-meta';
 
-  const newBtn = document.createElement('button');
-  newBtn.type = 'button';
-  newBtn.className = 'hdr-btn';
-  newBtn.title = 'Start a fresh session';
-  newBtn.textContent = 'New';
-  newBtn.addEventListener('click', onNewSession);
+  const mkItem = (icon, label, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'hdr-menu-item';
+    b.setAttribute('role', 'menuitem');
+    b.innerHTML = `${icon}<span>${label}</span>`;
+    b.addEventListener('click', () => {
+      closeHeaderMenus();
+      onClick();
+    });
+    return b;
+  };
 
-  const settingsBtn = document.createElement('button');
-  settingsBtn.type = 'button';
-  settingsBtn.className = 'hdr-btn';
-  settingsBtn.setAttribute('aria-label', 'Settings');
-  settingsBtn.innerHTML = `
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
-    <span class="desktop-only">Settings</span>
-  `;
-  settingsBtn.addEventListener('click', onOpenSettings);
+  const cliItem = document.createElement('a');
+  cliItem.className = 'hdr-menu-item';
+  cliItem.href = '/';
+  cliItem.setAttribute('role', 'menuitem');
+  cliItem.innerHTML = `${ICONS.terminal}<span>Open raw CLI</span>`;
 
-  nav.append(cliLink, newBtn, settingsBtn);
-  root.append(sidebarBtn, brand, nav);
+  menu.append(
+    meta,
+    mkItem(ICONS.newChat, 'New chat', onNewSession),
+    mkItem(ICONS.edit, 'Rename chat', onRenameActive),
+    mkItem(ICONS.sliders, 'Settings', onOpenSettings),
+    cliItem,
+  );
+
+  titleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = menu.hidden;
+    closeHeaderMenus();
+    menu.hidden = !open;
+    titleBtn.setAttribute('aria-expanded', String(open));
+  });
+
+  center.append(titleBtn, menu);
+
+  const folderBtn = document.createElement('button');
+  folderBtn.type = 'button';
+  folderBtn.className = 'hdr-icon-btn';
+  folderBtn.setAttribute('aria-label', 'Workspace & tools');
+  folderBtn.title = 'Workspace & tools';
+  folderBtn.innerHTML = ICONS.folder;
+  folderBtn.addEventListener('click', onOpenInspector);
+
+  root.append(sidebarBtn, center, folderBtn);
 
   return {
     update(state) {
@@ -70,12 +113,14 @@ export function mountHeader(root, { onToggleSidebar, onOpenSettings, onNewSessio
       sidebarBtn.setAttribute('aria-expanded', String(open));
       sidebarBtn.setAttribute('aria-label', open ? 'Close sidebar' : 'Open sidebar');
       sidebarBtn.classList.toggle('active', open);
+
       const cls = state.busy ? 'busy' : state.connection === 'live' ? 'live' : 'dead';
       dot.className = `hdr-dot ${cls}`;
-      dot.title = state.busy ? 'Generating…' : state.connection;
+      dot.title = state.busy ? 'Working…' : state.connection;
+
+      titleText.textContent = state.activeTitle || 'New chat';
       const shortModel = String(state.session.model || 'default').split('/').pop();
-      modelPill.textContent = shortModel;
-      modelPill.title = `${state.session.provider} · ${state.session.model} · ${state.session.permissionMode}`;
+      meta.textContent = `${state.session.provider} · ${shortModel} · ${state.session.permissionMode}`;
     },
   };
 }

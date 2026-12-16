@@ -1,16 +1,24 @@
 /**
- * Lightweight pub/sub store for a single structured Claude Code chat session.
- * All UI modules subscribe to state snapshots rather than reaching into each other.
+ * Lightweight pub/sub store for the Chat GUI.
+ * Tracks the active chat, persisted chat list, inspector/sidebar state,
+ * live streaming blocks, usage totals, and Buddy metadata.
  */
+import { loadSessions, makeSessionId } from './sessions.js';
+
 let nextItemId = 1;
 const makeId = (prefix) => `${prefix}_${nextItemId++}`;
 
-export function createInitialState(prefs) {
+export function createInitialState(prefs, existingSessions) {
   return {
     connection: 'connecting', // 'connecting' | 'live' | 'closed' | 'error'
     busy: false,
     sidebarOpen: false,
-    settingsOpen: false,
+    inspectorOpen: false,
+    searchOpen: false,
+    searchQuery: '',
+    activeChatId: makeSessionId(),
+    activeTitle: 'New chat',
+    sessions: Array.isArray(existingSessions) ? existingSessions : loadSessions(),
     session: {
       sessionId: '',
       model: prefs.model || 'default',
@@ -36,9 +44,9 @@ export function createInitialState(prefs) {
     },
     items: [], // ordered timeline: user | assistant | notice | permission
     activeAssistantId: null,
-    activeStreamBlocks: {}, // blockIndex -> blockId inside active assistant item
+    activeTurnStartedAt: 0,
+    activeStreamBlocks: {}, // blockIndex -> blockId
     toolIndex: {}, // tool_use_id -> { itemId, blockId }
-    providers: [],
   };
 }
 
@@ -71,16 +79,20 @@ export function createStore(initialState) {
         const found = state.items.find((it) => it.id === state.activeAssistantId);
         if (found) return found;
       }
+      const now = Date.now();
       const assistantItem = {
         id: makeId('asst'),
         kind: 'assistant',
         blocks: [],
+        workedMs: 0,
+        workedOpen: true,
         footer: null,
       };
       state = {
         ...state,
         items: [...state.items, assistantItem],
         activeAssistantId: assistantItem.id,
+        activeTurnStartedAt: state.activeTurnStartedAt || now,
         activeStreamBlocks: {},
         busy: true,
       };
@@ -96,13 +108,18 @@ export function createStore(initialState) {
       notify();
     },
     makeId,
-    resetConversation(prefs) {
-      state = {
-        ...createInitialState(prefs),
-        providers: state.providers,
-        buddy: state.buddy,
-        connection: 'connecting',
-      };
+    resetConversation(prefs, nextRecord = null) {
+      const next = createInitialState(prefs, state.sessions);
+      next.buddy = state.buddy;
+      next.session.cwd = state.session.cwd;
+      next.session.tools = state.session.tools;
+      if (nextRecord) {
+        next.activeChatId = nextRecord.id;
+        next.activeTitle = nextRecord.title || 'New chat';
+        next.items = Array.isArray(nextRecord.items) ? nextRecord.items : [];
+        next.usage = nextRecord.usage || next.usage;
+      }
+      state = next;
       notify();
     },
   };
