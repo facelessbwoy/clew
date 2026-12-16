@@ -724,6 +724,7 @@ const MODEL_CLI_MAP = {
 
 const MODE_CLI_MAP = {
   default: 'dontAsk',
+  auto: 'acceptEdits',
   acceptEdits: 'acceptEdits',
   plan: 'plan',
   bypassPermissions: 'bypassPermissions',
@@ -1948,8 +1949,9 @@ function attachPtySession(ws, url) {
   const cols = clampInt(url.searchParams.get('cols'), 20, 300, 100);
   const rows = clampInt(url.searchParams.get('rows'), 10, 120, 32);
   const rawPerm = url.searchParams.get('permissionMode') || 'default';
-  const allowedPerms = new Set(['default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk']);
+  const allowedPerms = new Set(['default', 'auto', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk']);
   const permissionMode = allowedPerms.has(rawPerm) ? rawPerm : 'default';
+  const cliPermissionMode = permissionMode === 'auto' ? 'acceptEdits' : permissionMode;
   const model = validateModelArg(url.searchParams.get('model'));
   const baseUrl = validateBaseUrl(url.searchParams.get('baseUrl'));
   const rawProvider = String(url.searchParams.get('provider') || 'anthropic').trim().toLowerCase();
@@ -1980,8 +1982,8 @@ function attachPtySession(ws, url) {
 
   const effectiveModel = model || (proxyProv && !baseUrl ? proxyProv.defaultModel : null);
   const cliArgs = [PTY_BRIDGE, String(cols), String(rows), WORKSPACE_ROOT, process.execPath, DIST_ENTRY];
-  if (permissionMode !== 'default') {
-    cliArgs.push('--permission-mode', permissionMode);
+  if (cliPermissionMode !== 'default') {
+    cliArgs.push('--permission-mode', cliPermissionMode);
   }
   if (effectiveModel) {
     cliArgs.push('--model', effectiveModel);
@@ -2174,8 +2176,9 @@ function attachPtySession(ws, url) {
 
 function attachStdioSession(ws, url) {
   const rawMode = url.searchParams.get('permissionMode') || 'default';
-  const allowedModes = new Set(['dontAsk', 'acceptEdits', 'plan', 'bypassPermissions', 'default']);
+  const allowedModes = new Set(['dontAsk', 'acceptEdits', 'plan', 'bypassPermissions', 'default', 'auto']);
   const permMode = allowedModes.has(rawMode) ? rawMode : 'default';
+  const cliPermMode = permMode === 'auto' ? 'acceptEdits' : permMode;
   const model = validateModelArg(url.searchParams.get('model'));
   const baseUrl = validateBaseUrl(url.searchParams.get('baseUrl'));
   const rawProvider = String(url.searchParams.get('provider') || 'anthropic').trim().toLowerCase();
@@ -2214,7 +2217,7 @@ function attachStdioSession(ws, url) {
     '--output-format', 'stream-json',
     '--include-partial-messages',
     '--permission-prompt-tool', 'stdio',
-    '--permission-mode', permMode,
+    '--permission-mode', cliPermMode,
   ];
   if (effectiveModel) args.push('--model', effectiveModel);
 

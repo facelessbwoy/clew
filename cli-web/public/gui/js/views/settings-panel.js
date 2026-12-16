@@ -134,7 +134,8 @@ export function mountSettingsPanel(root, { getPrefs, onThemePreview, onApply, on
       label: 'Permission mode',
       value: prefs.permissionMode,
       options: [
-        { value: 'default', label: 'Default', hint: 'Ask before edits and tools' },
+        { value: 'auto', label: 'Auto mode', hint: 'Auto-approve actions (still asks questions)' },
+        { value: 'default', label: 'Manual', hint: 'Ask before edits and tools' },
         { value: 'acceptEdits', label: 'Accept edits', hint: 'Auto-approve file edits' },
         { value: 'plan', label: 'Plan', hint: 'Read-only planning mode' },
         { value: 'bypassPermissions', label: 'Bypass all', hint: 'Skip all permission prompts' },

@@ -6,16 +6,20 @@
 import { createBuddyBadge } from './buddy-badge.js';
 import { ICONS } from './icons.js';
 
-function shortModelLabel(session) {
-  if (session.provider === 'nim') {
-    const raw = String(session.model || 'Nemotron').split('/').pop();
-    if (raw.includes('nemotron')) return 'Nemotron';
-    return raw.length > 14 ? raw.slice(0, 13) + '…' : raw;
+const ORCHESTRATOR_MODES = [
+  { value: 'auto', label: 'Auto mode', desc: 'Run actions automatically' },
+  { value: 'default', label: 'Manual', desc: 'Ask before edits and tools' },
+];
+
+function permissionModePillLabel(mode) {
+  switch (mode) {
+    case 'auto': return 'Auto mode';
+    case 'acceptEdits': return 'Accept edits';
+    case 'plan': return 'Plan';
+    case 'bypassPermissions': return 'Bypass';
+    case 'dontAsk': return 'Don’t ask';
+    default: return 'Manual';
   }
-  const m = String(session.model || '').toLowerCase();
-  if (m.includes('opus')) return 'Opus';
-  if (m.includes('haiku')) return 'Haiku';
-  return 'Sonnet';
 }
 
 export function mountComposer(root, {
@@ -25,6 +29,7 @@ export function mountComposer(root, {
   onPopQueue,
   onRemoveQueued,
   onPromoteQueued,
+  onChangePermissionMode,
   onNewChat,
   onOpenInspector,
   onOpenSettings,
@@ -86,13 +91,21 @@ export function mountComposer(root, {
   plusBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const open = pop.hidden;
+    modePop.hidden = true;
+    modelPill.setAttribute('aria-expanded', 'false');
     pop.hidden = !open;
     plusBtn.setAttribute('aria-expanded', String(open));
   });
   document.addEventListener('click', (e) => {
-    if (!pop.hidden && (!e.target.closest || !e.target.closest('.composer-box'))) {
-      pop.hidden = true;
-      plusBtn.setAttribute('aria-expanded', 'false');
+    if (!e.target.closest || !e.target.closest('.composer-box')) {
+      if (!pop.hidden) {
+        pop.hidden = true;
+        plusBtn.setAttribute('aria-expanded', 'false');
+      }
+      if (!modePop.hidden) {
+        modePop.hidden = true;
+        modelPill.setAttribute('aria-expanded', 'false');
+      }
     }
   });
 
@@ -100,17 +113,90 @@ export function mountComposer(root, {
 
   const right = document.createElement('div');
   right.className = 'composer-bar-right';
+
+  const modeWrap = document.createElement('div');
+  modeWrap.className = 'composer-mode-wrap';
+
   const modelPill = document.createElement('button');
   modelPill.type = 'button';
   modelPill.className = 'composer-model-pill';
-  modelPill.title = 'Change provider, model, or theme';
+  modelPill.title = 'Switch orchestrator mode (Auto mode / Manual)';
+  modelPill.setAttribute('aria-haspopup', 'menu');
+  modelPill.setAttribute('aria-expanded', 'false');
+  const modeDot = document.createElement('span');
+  modeDot.className = 'composer-mode-dot';
   const modelLbl = document.createElement('span');
-  modelLbl.textContent = 'Sonnet';
+  modelLbl.textContent = 'Manual';
   const modelChev = document.createElement('span');
   modelChev.innerHTML = ICONS.chevDown;
   modelChev.style.display = 'inline-flex';
-  modelPill.append(modelLbl, modelChev);
-  modelPill.addEventListener('click', onOpenSettings);
+  modelPill.append(modeDot, modelLbl, modelChev);
+
+  const modePop = document.createElement('div');
+  modePop.className = 'composer-mode-pop';
+  modePop.setAttribute('role', 'menu');
+  modePop.hidden = true;
+
+  let currentPermMode = 'default';
+
+  const renderModeMenu = () => {
+    modePop.innerHTML = '';
+    for (const opt of ORCHESTRATOR_MODES) {
+      const active = opt.value === 'auto'
+        ? currentPermMode === 'auto'
+        : currentPermMode !== 'auto';
+      const itemBtn = document.createElement('button');
+      itemBtn.type = 'button';
+      itemBtn.className = `composer-mode-item${active ? ' active' : ''}`;
+      itemBtn.setAttribute('role', 'menuitemradio');
+      itemBtn.setAttribute('aria-checked', String(active));
+
+      const meta = document.createElement('span');
+      meta.className = 'composer-mode-meta';
+      const title = document.createElement('span');
+      title.className = 'composer-mode-title';
+      title.textContent = opt.label;
+      const desc = document.createElement('span');
+      desc.className = 'composer-mode-desc';
+      desc.textContent = opt.desc;
+      meta.append(title, desc);
+
+      const check = document.createElement('span');
+      check.className = 'composer-mode-check';
+      check.textContent = active ? '✓' : '';
+
+      itemBtn.append(meta, check);
+      itemBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        modePop.hidden = true;
+        modelPill.setAttribute('aria-expanded', 'false');
+        currentPermMode = opt.value;
+        syncModePill();
+        if (onChangePermissionMode) onChangePermissionMode(opt.value);
+      });
+      modePop.append(itemBtn);
+    }
+  };
+
+  const syncModePill = () => {
+    const isAuto = currentPermMode === 'auto';
+    modelPill.classList.toggle('is-auto', isAuto);
+    modelLbl.textContent = permissionModePillLabel(currentPermMode);
+    renderModeMenu();
+  };
+
+  modelPill.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = modePop.hidden;
+    pop.hidden = true;
+    plusBtn.setAttribute('aria-expanded', 'false');
+    modePop.hidden = !open;
+    modelPill.setAttribute('aria-expanded', String(open));
+    if (open) renderModeMenu();
+  });
+
+  modeWrap.append(modelPill, modePop);
+  syncModePill();
 
   const stopInlineBtn = document.createElement('button');
   stopInlineBtn.type = 'button';
@@ -127,7 +213,7 @@ export function mountComposer(root, {
   sendBtn.setAttribute('aria-label', 'Send message');
   sendBtn.innerHTML = ICONS.arrowUp;
 
-  right.append(modelPill, stopInlineBtn, sendBtn);
+  right.append(modeWrap, stopInlineBtn, sendBtn);
   bar.append(left, right);
   box.append(input, bar, pop);
 
@@ -328,7 +414,11 @@ export function mountComposer(root, {
       isBusy = Boolean(state.busy);
       isLive = state.connection === 'live';
       buddy.update(state.buddy);
-      modelLbl.textContent = shortModelLabel(state.session);
+      const nextMode = state.session?.permissionMode || 'default';
+      if (nextMode !== currentPermMode) {
+        currentPermMode = nextMode;
+        syncModePill();
+      }
       syncSendVisual();
     },
   };

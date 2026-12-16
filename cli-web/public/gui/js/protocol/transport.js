@@ -212,6 +212,17 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange }) {
         },
       });
     },
+    setPermissionMode(mode) {
+      const reqId = `perm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      return sendJson({
+        type: 'control_request',
+        request_id: reqId,
+        request: {
+          subtype: 'set_permission_mode',
+          mode: String(mode || 'default'),
+        },
+      });
+    },
     interrupt() {
       return sendJson({ type: 'signal', signal: 'SIGINT' });
     },
