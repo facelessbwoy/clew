@@ -297,16 +297,10 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
                   body.append(renderToolCard(b, (id) => onToggleBlock(item.id, id)));
                 }
               }
-              if (attachSpinner) {
-                body.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt));
-                spinnerPlaced = true;
-              }
               group.append(body);
-            } else if (attachSpinner) {
-              const trail = document.createElement('div');
-              trail.className = 'worked-body is-tail';
-              trail.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt));
-              group.append(trail);
+            }
+            if (attachSpinner) {
+              group.append(makeSpinnerRow(state.thinkingVerb, state.activeTurnStartedAt, false));
               spinnerPlaced = true;
             }
             wrap.append(group);
