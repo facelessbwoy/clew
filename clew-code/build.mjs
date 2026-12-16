@@ -57,6 +57,9 @@ const STUB_SRC_PATTERNS = [
 
 const genericStubFile = path.join(STUBS_DIR, 'noop.js');
 const bunBundleStubFile = path.join(STUBS_DIR, 'bun-bundle.js');
+const buddyCommandStubFile = path.join(STUBS_DIR, 'buddy-command.js');
+const buddyObserverStubFile = path.join(STUBS_DIR, 'buddy-observer.js');
+const ENABLED_FEATURES = new Set(['BUDDY']);
 
 function resolveTsCandidate(base) {
   const noExt = base.replace(/\.(js|jsx|mjs|cjs)$/, '');
@@ -305,6 +308,10 @@ const claudeLocalPlugin = {
         );
         if (tsColorDiff) return { path: tsColorDiff };
       }
+      // Route buddy observer + missing /buddy command to harness implementations
+      if (spec === 'clew-buddy-observer') {
+        return { path: buddyObserverStubFile };
+      }
       if (isStubPackage(spec)) {
         return { path: spec, namespace: 'noop-stub' };
       }
@@ -321,6 +328,13 @@ const claudeLocalPlugin = {
       // 3. Intercept missing or stubbed relative imports inside src/
       if (spec.startsWith('.') && args.resolveDir.startsWith(SRC_DIR)) {
         const target = path.resolve(args.resolveDir, spec);
+        if (
+          target === path.join(SRC_DIR, 'commands', 'buddy', 'index.js') ||
+          target === path.join(SRC_DIR, 'commands', 'buddy', 'index.ts') ||
+          target === path.join(SRC_DIR, 'commands', 'buddy')
+        ) {
+          return { path: buddyCommandStubFile };
+        }
         if (STUB_SRC_PATTERNS.some((re) => re.test(target))) {
           return { path: target, namespace: 'noop-stub' };
         }
@@ -341,12 +355,23 @@ const claudeLocalPlugin = {
       return { contents, loader: 'js', resolveDir: STUBS_DIR };
     });
 
-    // 4. Inline feature('FLAG') -> false before esbuild parses, enabling real DCE
+    // 4. Inline feature('FLAG') -> true/false before esbuild parses, enabling real DCE
     //    just like Bun's bundler without editing any file in src/.
     build.onLoad({ filter: /\/src\/.*\.(ts|tsx|js|jsx)$/ }, (args) => {
       let src = fs.readFileSync(args.path, 'utf8');
       if (src.includes('feature(')) {
-        src = src.replace(/\bfeature\(\s*['"][^'"]+['"]\s*\)/g, 'false');
+        src = src.replace(/\bfeature\(\s*['"]([^'"]+)['"]\s*\)/g, (_m, flag) =>
+          ENABLED_FEATURES.has(flag) ? 'true' : 'false',
+        );
+      }
+      // Inject lightweight companion observer into REPL.tsx when BUDDY is enabled
+      if (
+        ENABLED_FEATURES.has('BUDDY') &&
+        args.path.endsWith('/src/screens/REPL.tsx') &&
+        src.includes('fireCompanionObserver(') &&
+        !src.includes('import { fireCompanionObserver }')
+      ) {
+        src = `import { fireCompanionObserver } from 'clew-buddy-observer';\n` + src;
       }
       // commander >= 13 rejects multi-char short flags like '-d2e'
       if (args.path.endsWith('/src/main.tsx') && src.includes("'-d2e, --debug-to-stderr'")) {

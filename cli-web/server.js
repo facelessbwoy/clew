@@ -1086,6 +1086,13 @@ function ensureIsolatedClaudeConfig(apiKeyOverride) {
   }
   cfg.hasCompletedOnboarding = true;
   if (!cfg.theme) cfg.theme = 'dark';
+  if (!cfg.companion) {
+    cfg.companion = {
+      name: 'Pip',
+      personality: 'Curious, loyal, quietly judging your semicolons.',
+      hatchedAt: Date.now(),
+    };
+  }
   cfg.projects = cfg.projects && typeof cfg.projects === 'object' ? cfg.projects : {};
   cfg.projects[WORKSPACE_ROOT] = {
     ...(cfg.projects[WORKSPACE_ROOT] || {}),
