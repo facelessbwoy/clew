@@ -229,7 +229,11 @@ const transcript = mountTranscript(document.getElementById('gui-transcript'), {
   },
   onPermissionDecision: (item, allow) => {
     transport.sendPermissionResponse(item.requestId, allow, item.input);
-    store.mutateItem(item.id, (cur) => ({ ...cur, resolution: allow ? 'allow' : 'deny' }));
+    store.update((s) => ({
+      ...s,
+      items: s.items.filter((it) => it.id !== item.id),
+    }));
+    persistCurrentChat();
   },
 });
 
