@@ -8,7 +8,7 @@ import { createEditor } from './editor.js';
 import { createFileTabs } from './fileTabs.js';
 import { createFileTree } from './fileTree.js';
 import { deleteFile, getDownloadUrl, listDir, readFileRaw, saveFile } from './helpers/api.js';
-import { getFileBadge, getFileExt, isImageFile, isPdfFile, isPreviewable } from './helpers/fileIcons.js';
+import { getFileBadge, getFileExt, isDocumentOrArchiveFile, isImageFile, isPdfFile, isPreviewable } from './helpers/fileIcons.js';
 import { mountMiniBrowser } from './helpers/miniBrowser/index.js';
 import { getTouchedFiles } from './helpers/touchedFiles.js';
 import { createUploadsFolder, isUploadVirtualPath } from './helpers/uploadsFolder.js';
@@ -387,7 +387,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
         isUpload: true,
         uploadId: entry.uploadId,
       };
-      if (entry.uploadKind === 'image' || entry.uploadKind === 'pdf') {
+      if (entry.uploadKind === 'image' || entry.uploadKind === 'pdf' || entry.uploadKind === 'document' || entry.uploadKind === 'archive') {
         wm.isBinary = true;
         wm.truncated = false;
         wm.savedContent = '';
@@ -412,14 +412,19 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
       return;
     }
 
-    if (isImageFile(filePath) || isPdfFile(filePath)) {
+    if (isImageFile(filePath) || isPdfFile(filePath) || isDocumentOrArchiveFile(filePath)) {
       wm.browserOpen = false;
       wm.lastBrowserFile = '';
       wm.activePath = filePath;
+      const uKind = isPdfFile(filePath)
+        ? 'pdf'
+        : (isImageFile(filePath)
+          ? 'image'
+          : (getFileExt(filePath) === 'zip' ? 'archive' : 'document'));
       wm.activeMeta = {
         displayName: filePath.split('/').pop() || filePath,
         previewUrl: getDownloadUrl(filePath, false),
-        uploadKind: isPdfFile(filePath) ? 'pdf' : 'image',
+        uploadKind: uKind,
         size: 0,
         isUpload: false,
       };
@@ -578,7 +583,13 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     const hasFile = Boolean(wm.activePath);
     const effectiveName = wm.activeMeta?.displayName || wm.activePath;
     const htmlActive = hasFile && !wm.activeMeta?.isUpload && isHtmlFile(wm.activePath);
-    const canPreview = hasFile && (Boolean(wm.activeMeta?.uploadKind === 'image' || wm.activeMeta?.uploadKind === 'pdf') || isPreviewable(effectiveName));
+    const isMediaBinary = Boolean(
+      wm.activeMeta?.uploadKind === 'image'
+      || wm.activeMeta?.uploadKind === 'pdf'
+      || wm.activeMeta?.uploadKind === 'document'
+      || wm.activeMeta?.uploadKind === 'archive',
+    );
+    const canPreview = hasFile && (isMediaBinary || isPreviewable(effectiveName));
     const showPreview = hasFile && ((!canPreview || wm.isBinary) ? wm.isBinary : wm.viewMode === 'preview');
     const useMiniBrowser = wm.browserOpen || (htmlActive && showPreview);
 

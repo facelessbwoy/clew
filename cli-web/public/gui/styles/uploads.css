@@ -124,6 +124,36 @@ html[data-theme="light"] .upl-kind-badge.pdf {
   color: #a3261f;
 }
 
+.upl-kind-badge.nb {
+  background: rgba(243, 118, 38, 0.18);
+  color: #f59b5c;
+}
+
+.upl-kind-badge.doc {
+  background: rgba(91, 155, 213, 0.2);
+  color: #82b8ea;
+}
+
+.upl-kind-badge.xls {
+  background: rgba(92, 201, 125, 0.18);
+  color: #7ee09b;
+}
+
+.upl-kind-badge.ppt {
+  background: rgba(232, 122, 74, 0.2);
+  color: #f5a07a;
+}
+
+.upl-kind-badge.epub {
+  background: rgba(199, 146, 234, 0.18);
+  color: #d4a8f2;
+}
+
+.upl-kind-badge.zip {
+  background: rgba(212, 167, 89, 0.2);
+  color: #e6c27a;
+}
+
 .upl-chip-meta {
   display: flex;
   flex-direction: column;

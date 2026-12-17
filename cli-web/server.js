@@ -127,12 +127,15 @@ const VENDOR_FILES = {
   '/vendor/fonts/inter-latin.woff2': path.join(__dirname, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2'),
   '/vendor/fonts/newsreader-latin.woff2': path.join(__dirname, 'node_modules', '@fontsource-variable', 'newsreader', 'files', 'newsreader-latin-wght-normal.woff2'),
   '/vendor/fonts/jetbrains-mono-latin.woff2': path.join(__dirname, 'node_modules', '@fontsource-variable', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-wght-normal.woff2'),
+  '/vendor/pdfjs/pdf.min.mjs': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build', 'pdf.min.mjs'),
+  '/vendor/pdfjs/pdf.worker.min.mjs': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build', 'pdf.worker.min.mjs'),
 };
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',

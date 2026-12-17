@@ -1,7 +1,7 @@
 /**
  * Pending attachment chip strip & inline validation notice rendered inside the composer.
  */
-import { formatBytes } from './validator.js';
+import { formatBytes, shortKindBadge } from './validator.js';
 
 const X_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 const FILE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
@@ -58,13 +58,16 @@ export function createChipsView({ onRemove, onDismissError }) {
         img.alt = item.name;
         img.loading = 'lazy';
         thumb.append(img);
-      } else if (item.kind === 'pdf') {
-        const badge = document.createElement('span');
-        badge.className = 'upl-kind-badge pdf';
-        badge.textContent = 'PDF';
-        thumb.append(badge);
       } else {
-        thumb.innerHTML = FILE_ICON;
+        const kb = shortKindBadge(item.name, item.kind);
+        if (kb) {
+          const badge = document.createElement('span');
+          badge.className = `upl-kind-badge ${kb.cls}`;
+          badge.textContent = kb.label;
+          thumb.append(badge);
+        } else {
+          thumb.innerHTML = FILE_ICON;
+        }
       }
 
       const meta = document.createElement('div');

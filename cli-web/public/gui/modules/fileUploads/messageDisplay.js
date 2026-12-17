@@ -3,7 +3,7 @@
  * Displays original filename, size, and safe preview link (/api/uploads/:id) —
  * never exposes internal server paths.
  */
-import { formatBytes } from './validator.js';
+import { formatBytes, shortKindBadge } from './validator.js';
 
 const FILE_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
 
@@ -32,16 +32,19 @@ export function renderMessageAttachments(attachments) {
       img.alt = att.name;
       img.loading = 'lazy';
       el.append(img);
-    } else if (att.kind === 'pdf') {
-      const badge = document.createElement('span');
-      badge.className = 'upl-kind-badge pdf';
-      badge.textContent = 'PDF';
-      el.append(badge);
     } else {
-      const icon = document.createElement('span');
-      icon.className = 'msg-att-icon';
-      icon.innerHTML = FILE_ICON;
-      el.append(icon);
+      const kb = shortKindBadge(att.name, att.kind);
+      if (kb) {
+        const badge = document.createElement('span');
+        badge.className = `upl-kind-badge ${kb.cls}`;
+        badge.textContent = kb.label;
+        el.append(badge);
+      } else {
+        const icon = document.createElement('span');
+        icon.className = 'msg-att-icon';
+        icon.innerHTML = FILE_ICON;
+        el.append(icon);
+      }
     }
 
     const name = document.createElement('span');

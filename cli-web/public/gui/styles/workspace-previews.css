@@ -1,4 +1,4 @@
-/* Shared styles for Workspace image preview, PDF viewer, and virtual Uploads/ folder */
+/* Shared styles for Workspace image preview, in-app PDF canvas viewer, Jupyter Notebook viewer, doc cards, and Uploads/ badge */
 
 .wm-upload-count {
   margin-left: auto;
@@ -11,7 +11,8 @@
 }
 
 .wm-img-viewer,
-.wm-pdf-viewer {
+.wm-pdf-viewer,
+.wm-nb-viewer {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -82,6 +83,11 @@
   border-color: var(--rule-strong, rgba(255, 255, 255, 0.24));
 }
 
+.wm-media-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .wm-img-stage {
   flex: 1;
   min-height: 0;
@@ -111,15 +117,20 @@
   object-fit: contain;
 }
 
-.wm-pdf-pill {
+/* In-app pdfjs-dist canvas PDF viewer */
+.wm-pdf-pill,
+.wm-nb-pill {
   padding: 2px 6px;
   border-radius: 5px;
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.wm-pdf-pill {
   background: rgba(220, 76, 62, 0.18);
   color: #f08a7e;
-  flex-shrink: 0;
 }
 
 html[data-theme="light"] .wm-pdf-pill {
@@ -127,28 +138,232 @@ html[data-theme="light"] .wm-pdf-pill {
   color: #a3261f;
 }
 
-.wm-pdf-stage {
+.wm-nb-pill {
+  background: rgba(243, 118, 38, 0.2);
+  color: #f59b5c;
+}
+
+.wm-pdf-page-ind {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--fg-dim, #9a9891);
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.wm-pdf-stage.wm-pdf-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--bg-app, #1a1a18);
+  padding: 12px;
+}
+
+.wm-pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  min-width: max-content;
+  margin: 0 auto;
+}
+
+.wm-pdf-page-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.wm-pdf-page-canvas {
+  display: block;
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.32);
+}
+
+.wm-pdf-page-label {
+  font-size: 11px;
+  color: var(--fg-dim, #9a9891);
+}
+
+.wm-pdf-status,
+.wm-pdf-error {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--fg-dim, #9a9891);
+}
+
+.wm-pdf-error {
+  color: #f08a7e;
+}
+
+/* Jupyter Notebook (.ipynb) viewer */
+.wm-nb-kernel {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--fg-dim, #9a9891);
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--rule, rgba(255, 255, 255, 0.12));
+  white-space: nowrap;
+}
+
+.wm-nb-cells {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+.wm-nb-cell {
+  border-radius: 10px;
+  border: 1px solid var(--rule, rgba(255, 255, 255, 0.08));
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.02));
+  overflow: hidden;
+}
+
+.wm-nb-cell.is-markdown {
+  border-color: transparent;
+  background: transparent;
+  padding: 2px 6px;
+}
+
+.wm-nb-code-row {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.wm-nb-gutter {
+  flex: 0 0 46px;
+  padding: 10px 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--fg-dim, #9a9891);
+  text-align: right;
+  user-select: none;
+  border-right: 1px solid var(--rule, rgba(255, 255, 255, 0.07));
+}
+
+.wm-nb-code-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.wm-nb-copy-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  appearance: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--rule, rgba(255, 255, 255, 0.14));
+  background: var(--surface-elevated, rgba(30, 30, 28, 0.85));
+  color: var(--fg-dim, #b0aea5);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.wm-nb-copy-btn:hover {
+  color: var(--fg, #f0efe9);
+}
+
+.wm-nb-code-pre,
+.wm-nb-raw-pre {
+  margin: 0;
+  padding: 10px 54px 10px 12px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--fg, #f0efe9);
+}
+
+.wm-nb-outputs {
+  border-top: 1px solid var(--rule, rgba(255, 255, 255, 0.08));
+  padding: 8px 12px 10px 58px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-app, rgba(0, 0, 0, 0.14));
+}
+
+.wm-nb-out-stream,
+.wm-nb-out-text,
+.wm-nb-out-error {
+  margin: 0;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wm-nb-out-stream.is-stderr,
+.wm-nb-out-error {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(220, 76, 62, 0.1);
+  border: 1px solid rgba(220, 76, 62, 0.25);
+  color: #f4a49c;
+}
+
+.wm-nb-out-data {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wm-nb-out-count {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--fg-dim, #9a9891);
+}
+
+.wm-nb-out-body {
+  min-width: 0;
+}
+
+.wm-nb-out-img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.wm-nb-out-html {
+  width: 100%;
+  min-height: 120px;
+  max-height: 360px;
+  border: 1px solid var(--rule, rgba(255, 255, 255, 0.12));
+  border-radius: 6px;
+  background: #fff;
+}
+
+/* Untouched binary office docs / ebook / archive card */
+.wm-doc-stage {
   flex: 1;
   min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-app, #141413);
+  padding: 20px;
 }
 
-.wm-pdf-frame {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: #fff;
-}
-
-.wm-pdf-mobile-card {
+.wm-doc-card {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  max-width: 340px;
+  max-width: 360px;
   padding: 28px 22px;
   border-radius: 16px;
   border: 1px solid var(--rule, rgba(255, 255, 255, 0.12));
@@ -156,58 +371,69 @@ html[data-theme="light"] .wm-pdf-pill {
   text-align: center;
 }
 
-.wm-pdf-big-badge {
-  width: 56px;
-  height: 56px;
+.wm-doc-big-badge {
+  min-width: 60px;
+  height: 54px;
+  padding: 0 12px;
   border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
-  background: rgba(220, 76, 62, 0.18);
-  color: #f08a7e;
+  letter-spacing: 0.04em;
+  background: rgba(91, 155, 213, 0.2);
+  color: #82b8ea;
 }
 
-.wm-pdf-card-title {
+.wm-doc-big-badge.is-xlsx,
+.wm-doc-big-badge.is-ods {
+  background: rgba(92, 201, 125, 0.18);
+  color: #7ee09b;
+}
+
+.wm-doc-big-badge.is-pptx,
+.wm-doc-big-badge.is-odp {
+  background: rgba(232, 122, 74, 0.2);
+  color: #f5a07a;
+}
+
+.wm-doc-big-badge.is-epub {
+  background: rgba(199, 146, 234, 0.18);
+  color: #d4a8f2;
+}
+
+.wm-doc-big-badge.is-zip {
+  background: rgba(212, 167, 89, 0.2);
+  color: #e6c27a;
+}
+
+.wm-doc-title {
   font-size: 14px;
   font-weight: 600;
   color: var(--fg, #f0efe9);
   word-break: break-word;
 }
 
-.wm-pdf-card-meta {
+.wm-doc-meta {
   font-size: 12px;
   color: var(--fg-dim, #9a9891);
   line-height: 1.45;
 }
 
-.wm-pdf-card-actions {
-  display: flex;
-  gap: 8px;
+.wm-doc-actions {
   margin-top: 6px;
-  flex-wrap: wrap;
-  justify-content: center;
 }
 
-.wm-pdf-primary-btn,
-.wm-pdf-secondary-btn {
+.wm-pdf-primary-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 16px;
+  padding: 8px 18px;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;
-}
-
-.wm-pdf-primary-btn {
   background: var(--accent, #d97757);
   color: #fff;
-}
-
-.wm-pdf-secondary-btn {
-  border: 1px solid var(--rule-strong, rgba(255, 255, 255, 0.2));
-  color: var(--fg, #f0efe9);
 }
