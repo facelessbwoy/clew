@@ -956,13 +956,35 @@ export async function performMCPOAuthFlow(
   let authorizationCodeObtained = false
 
   try {
-    // Use configured callback port for pre-configured OAuth, otherwise find an available port
+    // Use configured callback port for pre-configured OAuth, otherwise find an available port.
+    // Hybrid automatic callback: when a public HTTPS callback URL is configured AND the server
+    // does not pin a pre-registered clientId or callbackPort (DCR / custom CIMD servers),
+    // advertise that public URL so the provider redirects straight back without copy-pasting.
+    // Pre-registered clientId servers (e.g. clientId: "claude") keep loopback localhost per RFC 8252.
     const configuredCallbackPort = serverConfig.oauth?.callbackPort
     const port = configuredCallbackPort ?? (await findAvailablePort())
-    const redirectUri = buildRedirectUri(port)
+    const rawPublicCallback = (process.env.MCP_OAUTH_PUBLIC_CALLBACK_URL || '').trim()
+    let validPublicCallback = ''
+    if (rawPublicCallback && !serverConfig.oauth?.clientId && !configuredCallbackPort) {
+      try {
+        const parsedCb = new URL(rawPublicCallback)
+        if (
+          parsedCb.protocol === 'https:' ||
+          (parsedCb.protocol === 'http:' &&
+            (parsedCb.hostname === '127.0.0.1' || parsedCb.hostname === 'localhost'))
+        ) {
+          validPublicCallback = parsedCb.toString()
+        }
+      } catch {
+        validPublicCallback = ''
+      }
+    }
+    const redirectUri = validPublicCallback || buildRedirectUri(port)
     logMCPDebug(
       serverName,
-      `Using redirect port: ${port}${configuredCallbackPort ? ' (from config)' : ''}`,
+      validPublicCallback
+        ? `Using public OAuth callback URL: ${validPublicCallback}`
+        : `Using redirect port: ${port}${configuredCallbackPort ? ' (from config)' : ''}`,
     )
 
     const provider = new ClaudeAuthProvider(

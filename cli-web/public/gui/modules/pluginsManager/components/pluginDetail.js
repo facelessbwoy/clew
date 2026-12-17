@@ -439,18 +439,59 @@ export function renderPluginDetail({
               openLink.textContent = 'Open sign-in page ↗';
               panel.append(openLink);
             }
+            const isAuto = flow.redirectMode === 'automatic';
             const note = document.createElement('div');
             note.className = 'pl-oauth-note';
-            note.textContent = 'After authorizing in your browser, if it redirects to a localhost URL that cannot load here, paste that full redirect URL below:';
+            if (isAuto) {
+              note.textContent = 'Waiting for automatic redirect back to Clew after you approve access — no need to copy or paste anything.';
+            } else {
+              note.textContent = 'This provider uses a pre-registered OAuth client that only allows localhost callbacks. After authorizing, paste that redirect URL below and it will finish automatically:';
+            }
             panel.append(note);
 
-            const cbInput = document.createElement('input');
-            cbInput.type = 'url';
-            cbInput.className = 'pl-input pl-oauth-input mono';
-            cbInput.placeholder = 'http://localhost:.../callback?code=...&state=...';
-            cbInput.autocomplete = 'off';
-            cbInput.spellcheck = false;
-            panel.append(cbInput);
+            if (isAuto) {
+              const waitRow = document.createElement('div');
+              waitRow.className = 'pl-oauth-waiting';
+              waitRow.innerHTML = '<span class="pl-spin" aria-hidden="true"></span><span>Waiting for authorization callback…</span>';
+              panel.append(waitRow);
+            }
+
+            const renderPasteBox = () => {
+              const cbInput = document.createElement('input');
+              cbInput.type = 'url';
+              cbInput.className = 'pl-input pl-oauth-input mono';
+              cbInput.placeholder = 'http://localhost:.../callback?code=...&state=...';
+              cbInput.autocomplete = 'off';
+              cbInput.spellcheck = false;
+              // Auto-submit immediately on paste when a full redirect URL with code= is detected
+              cbInput.addEventListener('paste', () => {
+                setTimeout(() => {
+                  const val = cbInput.value.trim();
+                  if (flow.stage !== 'submitting' && /^https?:\/\//i.test(val) && /[?&]code=/i.test(val)) {
+                    if (onOAuthSubmit) onOAuthSubmit(srv.scopedName, val);
+                  }
+                }, 0);
+              });
+              panel.append(cbInput);
+              return cbInput;
+            };
+
+            let cbInput = null;
+            if (!isAuto || flow.showManualFallback) {
+              cbInput = renderPasteBox();
+            } else {
+              const manualToggle = document.createElement('button');
+              manualToggle.type = 'button';
+              manualToggle.className = 'pl-link-btn pl-oauth-manual-tog';
+              manualToggle.textContent = 'Or paste redirect URL manually';
+              manualToggle.addEventListener('click', () => {
+                flow.showManualFallback = true;
+                manualToggle.remove();
+                cbInput = renderPasteBox();
+                cbInput.focus();
+              });
+              panel.append(manualToggle);
+            }
 
             if (flow.error) {
               const errEl = document.createElement('div');
@@ -461,20 +502,23 @@ export function renderPluginDetail({
 
             const btnRow = document.createElement('div');
             btnRow.className = 'pl-auth-actions';
-            const doneBtn = document.createElement('button');
-            doneBtn.type = 'button';
-            doneBtn.className = 'pl-btn-primary';
-            doneBtn.disabled = flow.stage === 'submitting';
-            doneBtn.textContent = flow.stage === 'submitting' ? 'Completing…' : 'Complete sign-in';
-            doneBtn.addEventListener('click', () => {
-              if (onOAuthSubmit) onOAuthSubmit(srv.scopedName, cbInput.value.trim());
-            });
+            if (!isAuto || flow.showManualFallback) {
+              const doneBtn = document.createElement('button');
+              doneBtn.type = 'button';
+              doneBtn.className = 'pl-btn-primary';
+              doneBtn.disabled = flow.stage === 'submitting';
+              doneBtn.textContent = flow.stage === 'submitting' ? 'Completing…' : 'Complete sign-in';
+              doneBtn.addEventListener('click', () => {
+                if (onOAuthSubmit && cbInput) onOAuthSubmit(srv.scopedName, cbInput.value.trim());
+              });
+              btnRow.append(doneBtn);
+            }
             const cancelBtn = document.createElement('button');
             cancelBtn.type = 'button';
             cancelBtn.className = 'pl-btn-secondary';
             cancelBtn.textContent = 'Cancel';
             cancelBtn.addEventListener('click', () => onOAuthCancel && onOAuthCancel(srv.scopedName));
-            btnRow.append(doneBtn, cancelBtn);
+            btnRow.append(cancelBtn);
             panel.append(btnRow);
           }
           card.append(panel);

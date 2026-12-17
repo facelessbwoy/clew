@@ -270,7 +270,13 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       } else if (res && res.authUrl) {
         st.oauthFlows = {
           ...st.oauthFlows,
-          [scopedName]: { stage: 'waiting', authUrl: String(res.authUrl), error: '' },
+          [scopedName]: {
+            stage: 'waiting',
+            authUrl: String(res.authUrl),
+            redirectMode: res.redirectMode === 'automatic' ? 'automatic' : 'manual',
+            showManualFallback: false,
+            error: '',
+          },
         };
       } else {
         throw new Error('Server did not return an OAuth URL');
@@ -1005,8 +1011,38 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     }
   }
 
+  async function handleOAuthComplete(ev) {
+    if (!ev || !ev.serverName) return;
+    const srv = String(ev.serverName);
+    if (ev.ok) {
+      const next = { ...st.oauthFlows };
+      delete next[srv];
+      st.oauthFlows = next;
+      try {
+        const cat = await fetchCatalog();
+        applyCatalog(cat);
+        await refreshCurrentDetail();
+      } catch {}
+      if (onPluginsChanged) onPluginsChanged();
+      showToast('Signed in & connected');
+      render();
+    } else {
+      st.oauthFlows = {
+        ...st.oauthFlows,
+        [srv]: {
+          ...(st.oauthFlows[srv] || { authUrl: '', redirectMode: 'automatic' }),
+          stage: 'waiting',
+          error: ev.error || 'OAuth sign-in failed',
+        },
+      };
+      showToast(ev.error || 'OAuth sign-in failed', true);
+      render();
+    }
+  }
+
   return {
     setOpen,
+    handleOAuthComplete,
     refresh: () => loadCatalog(true),
     isOpen: () => st.open,
     hasSubView: () => Boolean(st.subView || st.detailPluginId),

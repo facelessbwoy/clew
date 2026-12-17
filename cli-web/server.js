@@ -18,6 +18,83 @@ const ACCESS_PASSWORD = String(process.env.CLEW_ACCESS_PASSWORD || '').trim();
 const PROXY_TOKEN = crypto.randomBytes(32).toString('hex');
 const handleProxyRequest = createProxyHandler({ proxyToken: PROXY_TOKEN });
 
+// Hybrid automatic MCP OAuth callback origin (uses Render's injected RENDER_EXTERNAL_URL
+// or explicit MCP_OAUTH_PUBLIC_URL; strictly https:// in production, loopback http:// for tests).
+const PUBLIC_OAUTH_ORIGIN = (() => {
+  const raw = String(process.env.MCP_OAUTH_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    if (
+      u.protocol === 'https:'
+      || (u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost'))
+    ) {
+      return u.origin;
+    }
+  } catch {}
+  return '';
+})();
+
+// Active automatic OAuth callbacks: state -> { proc, ws, serverName, createdAt }
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const activeOAuthStates = new Map();
+// Server-initiated control requests routed to waiting clew-code child processes
+const pendingServerOAuthReqs = new Map(); // reqId -> { proc, resolve, reject, timer }
+
+function pruneExpiredOAuthStates() {
+  const now = Date.now();
+  for (const [st, entry] of activeOAuthStates.entries()) {
+    if (!entry || now - entry.createdAt > OAUTH_STATE_TTL_MS) {
+      activeOAuthStates.delete(st);
+    }
+  }
+}
+
+function escapeHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderOAuthCallbackPage({ ok, title, message }) {
+  const accent = ok ? '#4ade80' : '#f87171';
+  const icon = ok ? '✓' : '!';
+  const autoClose = ok
+    ? '<script>setTimeout(function(){try{window.close();}catch(e){}},1200);</script>'
+    : '';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} — Clew</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#141413;color:#f5f4ef;font-family:Inter,system-ui,-apple-system,sans-serif;padding:24px;box-sizing:border-box}.card{max-width:400px;width:100%;background:#1e1e1c;border:1px solid #30302c;border-radius:16px;padding:28px 24px;text-align:center}.badge{width:44px;height:44px;border-radius:999px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:${accent};border:2px solid ${accent}}h1{margin:0 0 8px;font-size:18px;font-weight:600}p{margin:0;color:#b8b5ab;font-size:13.5px;line-height:1.5}</style></head><body><div class="card"><div class="badge">${icon}</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p></div>${autoClose}</body></html>`;
+}
+
+function sendProcControlRequest(proc, request, timeoutMs = 45000) {
+  return new Promise((resolve, reject) => {
+    if (!proc || proc.exitCode !== null || !proc.stdin || proc.stdin.destroyed) {
+      return reject(new Error('Claude session is no longer running'));
+    }
+    const reqId = `oauthsrv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const timer = setTimeout(() => {
+      if (pendingServerOAuthReqs.has(reqId)) {
+        pendingServerOAuthReqs.delete(reqId);
+        reject(new Error('OAuth completion timed out'));
+      }
+    }, timeoutMs);
+    pendingServerOAuthReqs.set(reqId, { proc, resolve, reject, timer });
+    try {
+      proc.stdin.write(JSON.stringify({
+        type: 'control_request',
+        request_id: reqId,
+        request,
+      }) + '\n');
+    } catch (err) {
+      clearTimeout(timer);
+      pendingServerOAuthReqs.delete(reqId);
+      reject(err);
+    }
+  });
+}
+
 function checkAccessAuth(req) {
   if (!ACCESS_PASSWORD) return true;
   const auth = req.headers.authorization;
@@ -1155,6 +1232,13 @@ function buildCliEnv(opts = {}) {
     DISABLE_TELEMETRY: '1',
     DISABLE_AUTOUPDATER: '1',
   };
+  if (PUBLIC_OAUTH_ORIGIN) {
+    env.MCP_OAUTH_PUBLIC_CALLBACK_URL = `${PUBLIC_OAUTH_ORIGIN}/oauth/callback`;
+    // SEP-991 CIMD strictly requires an HTTPS URL with a non-root pathname
+    if (PUBLIC_OAUTH_ORIGIN.startsWith('https://')) {
+      env.MCP_OAUTH_CLIENT_METADATA_URL = `${PUBLIC_OAUTH_ORIGIN}/oauth/client-metadata.json`;
+    }
+  }
   const safeBaseUrl = validateBaseUrl(opts.baseUrl);
   const proxyProv = !safeBaseUrl ? getProxyProvider(opts.providerId) : null;
   const runtimeAnthropicKey = !proxyProv ? getRuntimeKey('anthropic') : '';
@@ -1250,6 +1334,98 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       if (req.method === 'HEAD') return res.end();
       return res.end(JSON.stringify({ ok: true }));
+    }
+
+    // Public OAuth Client ID Metadata Document (SEP-991) for CIMD-supporting MCP servers
+    if (pathname === '/oauth/client-metadata.json' && req.method === 'GET') {
+      const origin = PUBLIC_OAUTH_ORIGIN || `${(req.headers['x-forwarded-proto'] || 'https').toString().split(',')[0].trim()}://${req.headers.host || 'localhost'}`;
+      let safeOrigin = '';
+      try {
+        const u = new URL(origin);
+        if (u.protocol === 'https:' || u.hostname === '127.0.0.1' || u.hostname === 'localhost') {
+          safeOrigin = u.origin;
+        }
+      } catch {}
+      if (!safeOrigin) return sendJson(res, 404, { error: 'Public OAuth origin not configured' });
+      return sendJson(res, 200, {
+        client_id: `${safeOrigin}/oauth/client-metadata.json`,
+        client_name: 'Clew Code',
+        client_uri: safeOrigin,
+        redirect_uris: [`${safeOrigin}/oauth/callback`],
+        grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none',
+      });
+    }
+
+    // Public OAuth callback endpoint (CSRF-protected strictly by 256-bit single-use `state`).
+    // Never logs authorization codes or state values.
+    if (pathname === '/oauth/callback' && req.method === 'GET') {
+      pruneExpiredOAuthStates();
+      const state = String(url.searchParams.get('state') || '');
+      const code = String(url.searchParams.get('code') || '');
+      const oauthErr = String(url.searchParams.get('error') || '');
+      const oauthErrDesc = String(url.searchParams.get('error_description') || '');
+      const sendHtml = (status, opts) => {
+        res.writeHead(status, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(renderOAuthCallbackPage(opts));
+      };
+      const entry = state ? activeOAuthStates.get(state) : null;
+      if (!entry) {
+        return sendHtml(400, {
+          ok: false,
+          title: 'Sign-in link expired',
+          message: 'This OAuth callback is unknown, already used, or expired. Start sign-in again from Plugins in Clew.',
+        });
+      }
+      // Single-use: consume immediately before async token exchange
+      activeOAuthStates.delete(state);
+      const { proc: targetProc, ws: targetWs, serverName } = entry;
+      const displaySrv = serverName.includes(':') ? serverName.split(':').slice(2).join(':') || serverName : serverName;
+      if (oauthErr) {
+        const msg = oauthErrDesc ? `${oauthErr}: ${oauthErrDesc}` : oauthErr;
+        wsSendJson(targetWs, { type: 'oauth_complete', serverName, ok: false, error: msg });
+        return sendHtml(400, { ok: false, title: 'Sign-in canceled', message: msg });
+      }
+      if (!code) {
+        return sendHtml(400, {
+          ok: false,
+          title: 'Missing authorization code',
+          message: 'The provider did not include an authorization code. Please try signing in again.',
+        });
+      }
+      try {
+        const origin = PUBLIC_OAUTH_ORIGIN || `${(req.headers['x-forwarded-proto'] || 'https').toString().split(',')[0].trim()}://${req.headers.host || 'localhost'}`;
+        const fullCbUrl = `${origin}/oauth/callback${url.search}`;
+        await sendProcControlRequest(targetProc, {
+          subtype: 'mcp_oauth_callback_url',
+          serverName,
+          callbackUrl: fullCbUrl,
+        }, 60000);
+        await sendProcControlRequest(targetProc, {
+          subtype: 'mcp_reconnect',
+          serverName,
+        }, 30000).catch(() => {});
+        wsSendJson(targetWs, { type: 'oauth_complete', serverName, ok: true });
+        return sendHtml(200, {
+          ok: true,
+          title: `Signed in to ${displaySrv}`,
+          message: 'You can close this tab and return to Clew.',
+        });
+      } catch (err) {
+        const msg = err && err.message ? err.message : 'Token exchange failed';
+        wsSendJson(targetWs, { type: 'oauth_complete', serverName, ok: false, error: msg });
+        return sendHtml(500, {
+          ok: false,
+          title: 'Sign-in failed',
+          message: msg,
+        });
+      }
     }
 
     if (pathname.startsWith('/proxy/')) {
@@ -2259,6 +2435,7 @@ function attachStdioSession(ws, url) {
   let bytesIn = 0;
   let bytesOut = 0;
   let stdoutLineBuf = '';
+  const pendingAuthNames = new Map(); // reqId -> serverName for mcp_authenticate
 
   console.log(`[ws/stdio] open pid=${proc.pid} provider=${providerId} effort=${reasoningEffort} mode=${permMode} model=${effectiveModel || 'default'} customBase=${Boolean(baseUrl)} active=${activeLiveProcs.size}`);
 
@@ -2293,6 +2470,17 @@ function attachStdioSession(ws, url) {
     closed = true;
     clearInterval(pingTimer);
     activeLiveProcs.delete(proc);
+    for (const [st, entry] of activeOAuthStates.entries()) {
+      if (entry && entry.proc === proc) activeOAuthStates.delete(st);
+    }
+    for (const [id, entry] of pendingServerOAuthReqs.entries()) {
+      if (entry && entry.proc === proc) {
+        clearTimeout(entry.timer);
+        pendingServerOAuthReqs.delete(id);
+        entry.reject(new Error('Claude session closed'));
+      }
+    }
+    pendingAuthNames.clear();
     try {
       proc.stdin.end();
     } catch {
@@ -2313,7 +2501,45 @@ function attachStdioSession(ws, url) {
     stdoutLineBuf = lines.pop() || '';
     for (const line of lines) {
       if (!line.trim()) continue;
-      wsSendJson(ws, { type: 'stdout', data: line });
+      let outLine = line;
+      if (line.includes('"control_response"')) {
+        try {
+          const parsed = JSON.parse(line);
+          const resp = parsed && parsed.type === 'control_response' ? parsed.response : null;
+          if (resp && resp.request_id) {
+            const srvReq = pendingServerOAuthReqs.get(resp.request_id);
+            if (srvReq) {
+              clearTimeout(srvReq.timer);
+              pendingServerOAuthReqs.delete(resp.request_id);
+              if (resp.subtype === 'error') {
+                srvReq.reject(new Error(resp.error || 'OAuth request failed'));
+              } else {
+                srvReq.resolve(resp.response || {});
+              }
+              continue; // swallow server-internal response
+            }
+            if (resp.subtype === 'success' && resp.response && resp.response.oauthState) {
+              const srvName = pendingAuthNames.get(resp.request_id) || '';
+              pendingAuthNames.delete(resp.request_id);
+              if (srvName && resp.response.redirectMode === 'automatic') {
+                pruneExpiredOAuthStates();
+                activeOAuthStates.set(String(resp.response.oauthState), {
+                  proc,
+                  ws,
+                  serverName: srvName,
+                  createdAt: Date.now(),
+                });
+              }
+              // Never send raw server-tracked oauthState to browser
+              delete resp.response.oauthState;
+              outLine = JSON.stringify(parsed);
+            } else if (pendingAuthNames.has(resp.request_id)) {
+              pendingAuthNames.delete(resp.request_id);
+            }
+          }
+        } catch {}
+      }
+      wsSendJson(ws, { type: 'stdout', data: outLine });
     }
   });
 
@@ -2373,6 +2599,14 @@ function attachStdioSession(ws, url) {
         // ignore
       }
       return;
+    }
+    if (
+      msg && msg.type === 'control_request'
+      && msg.request_id && msg.request
+      && msg.request.subtype === 'mcp_authenticate'
+      && msg.request.serverName
+    ) {
+      pendingAuthNames.set(String(msg.request_id), String(msg.request.serverName));
     }
     const rawLine = msg && msg.type === 'stdin' ? String(msg.data ?? '') : text;
     if (!rawLine) return;
