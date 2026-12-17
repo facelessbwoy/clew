@@ -377,8 +377,8 @@ export function mountComposer(root, {
       sendBtn.innerHTML = ICONS.stop;
       sendBtn.disabled = false;
     } else if (isBusy && hasContent) {
-      // Typing while running: show Stop + Manus split pill [ ↑ | ▾ ] (Queue / Interrupt & send)
-      stopInlineBtn.hidden = false;
+      // Typing while running: hide separate Stop button — split pill [ ↑ | ▾ ] handles both Queue & Interrupt & send
+      stopInlineBtn.hidden = true;
       sendBtn.hidden = true;
       splitSend.setState({ visible: true, disabled: isUploading });
     } else {
