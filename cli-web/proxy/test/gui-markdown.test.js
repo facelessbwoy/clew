@@ -174,3 +174,40 @@ test('renderToolCard: WebSearch/WebFetch show labeled inputs and rich results (n
     else globalThis.document = prevDoc;
   }
 });
+
+test('renderMarkdown wraps tables in scrollable .md-table-wrap (rounded, hidden scrollbar)', async () => {
+  const { renderMarkdown } = await import('../../public/gui/js/components/markdown.js');
+  const html = renderMarkdown('| a | b |\n|---|---|\n| 1 | 2 |');
+  assert.match(html, /<div class="md-table-wrap"><table>/);
+  assert.match(html, /<\/table><\/div>/);
+  assert.match(html, /<td>1<\/td>/);
+});
+
+test('parseWebSearchResult normalizes malformed extracted markdown in prose', async () => {
+  const { parseWebSearchResult } = await import('../../public/gui/js/components/search-results.js');
+  const B = String.fromCharCode(92); // backslash, escape-proof test construction
+  const NL = String.fromCharCode(10);
+
+  const raw = [
+    'Web search results for query: "gemini api"',
+    '',
+    'Links: [{"title":"Release notes","url":"https://a.example/1"}]',
+    '',
+    '- **Introducing mid-conversation instructions:** # Introducing mid-conversation instructions ## How it works ```py from google import genai client = genai.Client() ``` trailing text.',
+    '- **Deprecations:** link | Model | Release date ||-|-|-|-|| gemini-4-live | December 2, 2026',
+    '- **Escapes:** tools = ' + B + '[' + B + '{' + B + '"type' + B + '": ' + B + '"function' + B + '"}' + B + ']' + ' done' + B + 'n' + 'next',
+    '',
+    'REMINDER: x',
+  ].join(NL);
+
+  const r = parseWebSearchResult(raw);
+  assert.equal(r.links.length, 1);
+  assert.ok(!r.prose.includes('```'), 'fences dropped');
+  assert.ok(!r.prose.includes(B + 'n') && !r.prose.includes(B + '"'), 'literal escapes unescaped');
+  assert.ok(!r.prose.includes('-|-|-'), 'table separator run removed');
+  assert.ok(!/#\s|\s#/.test(r.prose), 'heading markers stripped');
+  assert.ok(r.prose.includes('trailing text.'), 'content after fence kept');
+  assert.ok(r.prose.includes('December 2, 2026'), 'table text kept as plain pipes');
+  assert.ok(r.prose.includes('[{"type": "function"}]'), 'escapes readable');
+  assert.ok(r.prose.includes('done' + NL + 'next'), 'escaped newline became a real line break');
+});

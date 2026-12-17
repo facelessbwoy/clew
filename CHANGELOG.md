@@ -1,9 +1,18 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to its merged pull request on `main` (PR `#1`–`#53`). Dates are in UTC.
+Every entry maps to its merged pull request on `main` (PR `#1`–`#54`). Dates are in UTC.
 
 ## [Unreleased] — 2026-12-17
+
+### Changed (Search-Result Display Polish, Snippet Sanitization & Mobile Tables — PR #54)
+- **One-line search results:** `.search-result-title` and `.search-result-url` are now single-line with ellipsis truncation (`white-space:nowrap; overflow:hidden; text-overflow:ellipsis`) — no more 2-line wrapped titles or breadcrumb URLs in the WebSearch card. Row/body got `min-width:0` + `flex:1 1 auto` so the ellipsis engages correctly inside the flex layout.
+- **Malformed extracted-markdown sanitization (WebSearch output prose):**
+  - **`cli-web/proxy/web-search.js` `formatSnippet()`** (source of every Tavily/Firecrawl snippet, now exported for tests): unescapes literal `\n`/`\t`/`\"`/`\[`/`\{`-style escapes from scraped content, drops fenced code blocks entirely, strips line-leading and mid-line `#` heading markers, removes markdown table separator rows and squashed separator runs (`||-|-|-|-||`), collapses `**bold**` to plain text, then truncates to 320 chars as before. `formatSummaryText()` also strips `*`/`` ` ``/`#` from bullet titles so a stray marker can't break the `**title**` emphasis.
+  - **GUI `search-results.js` `normalizeProse()`** (defense-in-depth for existing transcripts): same unescape → fence-drop → heading/separator cleanup pass on card prose before markdown rendering.
+- **Tables: soft rounded corners + mobile horizontal scrolling, scrollbar hidden:** `markdown.js` wraps every rendered table in `<div class="md-table-wrap">`; the wrapper carries `border-radius:10px` (clips the table's square edge), `overflow-x:auto` with `scrollbar-width:none` + `-webkit-scrollbar{display:none}`, and touch scrolling. Tables size `width:max-content; min-width:100%` inside the wrapper so columns keep natural width and the wrapper scrolls instead of crushing cells on narrow viewports (fixes the syllable-wrapped column screenshots).
+- **Cache-busts:** `main.js?v=53`, `cards.css?v=15`, `messages.css?v=11`.
+- **Tests:** `gui-markdown.test.js` grew to 7 (table wrapper contract, prose normalization incl. fences/escapes/separator runs/heading markers); `web-search.test.js` grew to 19 (`formatSnippet` sanitization suite). **26/26** green + `proxy.test.js` pass.
 
 ### Changed (GUI Tool-Card Makeover + App-Wide Markdown Rendering — PR #53)
 - **Vendored markdown renderer (no CDN):** added `cli-web/public/gui/vendor/markdown-it.min.mjs` (markdown-it 15.1.0, MIT, ESM browser build) + `markdown-it.LICENSE.txt`, served locally by the existing `PUBLIC_DIR` static handler (`.mjs` MIME already registered). Rewrote `js/components/markdown.js` on top of it: CommonMark-correct rendering with `html:false` (raw HTML escaped → XSS-safe), `linkify:true` (bare URLs become links), chat-style `breaks:true`, external links forced `target="_blank" rel="noopener noreferrer"`, and Clew's code-block chrome preserved (language badge, line count, `highlightCode` tokens, `.md-copy-btn` copy delegation contract).

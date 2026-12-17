@@ -377,13 +377,27 @@
   margin: 12px 0;
 }
 .msg-text img { max-width: 100%; border-radius: var(--radius-sm); }
+
+/* Scroll wrapper around every rendered table (shared with tool cards):
+   soft rounded corners that clip the table's square edge, horizontal
+   scrolling on narrow viewports, scrollbar hidden. */
+.md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 8px 0;
+  border-radius: 10px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.md-table-wrap::-webkit-scrollbar { display: none; }
+
 .msg-text table {
   border-collapse: collapse;
-  margin: 8px 0;
+  margin: 0;
   font-size: 12.5px;
-  display: block;
-  overflow-x: auto;
-  max-width: 100%;
+  width: max-content;
+  min-width: 100%;
 }
 .msg-text th, .msg-text td {
   border: 1px solid var(--rule);

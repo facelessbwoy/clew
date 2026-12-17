@@ -594,3 +594,41 @@ test('proxy router round-robins web_search across Tavily and Firecrawl loopback 
     if (prevFirecrawlKey !== undefined) process.env.FIRECRAWL_API_KEY = prevFirecrawlKey;
   }
 });
+
+// ---------------------------------------------------------------------------
+// formatSnippet sanitization (malformed extracted markdown in search snippets)
+// ---------------------------------------------------------------------------
+test('formatSnippet strips fences, heading markers and literal escapes', () => {
+  const { formatSnippet } = require('../web-search');
+  const B = String.fromCharCode(92);
+  const NL = String.fromCharCode(10);
+  const raw = '# Heading one' + NL + '## Heading two' + NL +
+    '```py' + NL + 'from google import genai' + NL + '```' + NL +
+    'tools = ' + B + '[' + B + '{' + B + '"type' + B + '": ' + B + '"function' + B + '"}' + B + ']' + ' done' + B + 'n' + 'next';
+  const out = formatSnippet(raw);
+  assert.ok(!out.includes('```'), 'fences dropped');
+  assert.ok(!out.includes('# '), 'heading markers dropped');
+  assert.ok(!out.includes(B), 'all literal escapes resolved');
+  assert.ok(!out.includes('from google'), 'code blob dropped');
+  assert.ok(out.includes('done') && out.includes('next'), 'escaped newline became real break then collapsed');
+  assert.ok(out.includes('[{"type": "function"}]'), 'escapes readable');
+});
+
+test('formatSnippet removes squashed table separator runs but keeps pipe text', () => {
+  const { formatSnippet } = require('../web-search');
+  const junk = formatSnippet('link | Model | Release date ||-|-|-|-|| gemini-4-live | December 2, 2026');
+  assert.ok(!junk.includes('-|-'), 'separator run removed');
+  assert.ok(junk.includes('December 2, 2026'), 'cell text kept');
+  const keep = formatSnippet('a | - x | - y | b');
+  assert.equal(keep, 'a | - x | - y | b');
+});
+
+test('formatSnippet keeps plain text, truncates to 320 and tolerates junk', () => {
+  const { formatSnippet } = require('../web-search');
+  assert.equal(formatSnippet('Latest headlines snippet'), 'Latest headlines snippet');
+  assert.equal(formatSnippet(''), '');
+  assert.equal(formatSnippet(null), '');
+  assert.equal(formatSnippet('x'.repeat(500)).length, 320);
+  assert.ok(formatSnippet('x'.repeat(500)).endsWith('…'));
+  assert.equal(formatSnippet('**bold** and more'), 'bold and more');
+});
