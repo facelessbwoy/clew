@@ -1406,16 +1406,41 @@ const server = http.createServer(async (req, res) => {
           subtype: 'mcp_oauth_callback_url',
           serverName,
           callbackUrl: fullCbUrl,
-        }, 60000);
-        await sendProcControlRequest(targetProc, {
-          subtype: 'mcp_reconnect',
+        }, 45000);
+        let reconnectError = '';
+        let toolCount = 0;
+        try {
+          const recResp = await sendProcControlRequest(targetProc, {
+            subtype: 'mcp_reconnect',
+            serverName,
+          }, 25000);
+          if (recResp && Number.isFinite(Number(recResp.toolCount))) {
+            toolCount = Number(recResp.toolCount);
+          }
+        } catch (recErr) {
+          reconnectError = recErr && recErr.message ? recErr.message : 'Reconnect failed';
+        }
+        wsSendJson(targetWs, {
+          type: 'oauth_complete',
           serverName,
-        }, 30000).catch(() => {});
-        wsSendJson(targetWs, { type: 'oauth_complete', serverName, ok: true });
+          ok: true,
+          connected: !reconnectError,
+          toolCount,
+          ...(reconnectError ? { reconnectError } : {}),
+        });
+        if (reconnectError) {
+          return sendHtml(200, {
+            ok: true,
+            title: `Signed in to ${displaySrv}`,
+            message: `Token saved, but live reconnect failed (${reconnectError}). Return to Clew and tap Reconnect.`,
+          });
+        }
         return sendHtml(200, {
           ok: true,
           title: `Signed in to ${displaySrv}`,
-          message: 'You can close this tab and return to Clew.',
+          message: toolCount > 0
+            ? `Connected with ${toolCount} tool${toolCount === 1 ? '' : 's'}. You can close this tab and return to Clew.`
+            : 'You can close this tab and return to Clew.',
         });
       } catch (err) {
         const msg = err && err.message ? err.message : 'Token exchange failed';

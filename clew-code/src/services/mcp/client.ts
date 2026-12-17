@@ -129,6 +129,7 @@ import { sleep } from '../../utils/sleep.js'
 import {
   ClaudeAuthProvider,
   hasMcpDiscoveryButNoToken,
+  hasStoredMcpToken,
   wrapFetchWithStepUpDetection,
 } from './auth.js'
 import { markClaudeAiMcpConnected } from './claudeai.js'
@@ -313,6 +314,29 @@ export function clearMcpAuthCache(): void {
   void unlink(getMcpAuthCachePath()).catch(() => {
     // Cache file may not exist
   })
+}
+
+export function clearMcpAuthCacheEntry(serverId: string): Promise<void> {
+  writeChain = writeChain
+    .then(async () => {
+      const cache = await getMcpAuthCache()
+      if (!(serverId in cache)) {
+        return
+      }
+      delete cache[serverId]
+      const cachePath = getMcpAuthCachePath()
+      if (Object.keys(cache).length === 0) {
+        await unlink(cachePath).catch(() => {})
+      } else {
+        await mkdir(dirname(cachePath), { recursive: true })
+        await writeFile(cachePath, jsonStringify(cache))
+      }
+      authCachePromise = null
+    })
+    .catch(() => {
+      // Best-effort cache cleanup
+    })
+  return writeChain
 }
 
 /**
@@ -2162,6 +2186,8 @@ export async function reconnectMcpServerImpl(
       }
     }
 
+    await clearMcpAuthCacheEntry(name)
+
     if (config.type === 'claudeai-proxy') {
       markClaudeAiMcpConnected(name)
     }
@@ -2304,13 +2330,12 @@ export async function getMcpToolsCommandsAndResources(
       // we re-probe servers that cannot succeed until the user runs /mcp.
       // Each probe is a network round-trip for connect-401 plus OAuth
       // discovery, and print mode awaits the whole batch (main.tsx:3503).
+      const isHttpOrSse = config.type === 'http' || config.type === 'sse'
+      const hasToken = isHttpOrSse ? hasStoredMcpToken(name, config) : false
       if (
-        (config.type === 'claudeai-proxy' ||
-          config.type === 'http' ||
-          config.type === 'sse') &&
-        ((await isMcpAuthCached(name)) ||
-          ((config.type === 'http' || config.type === 'sse') &&
-            hasMcpDiscoveryButNoToken(name, config)))
+        (config.type === 'claudeai-proxy' || isHttpOrSse) &&
+        (((await isMcpAuthCached(name)) && !hasToken) ||
+          (isHttpOrSse && hasMcpDiscoveryButNoToken(name, config)))
       ) {
         logMCPDebug(name, `Skipping connection (cached needs-auth)`)
         onConnectionAttempt({
@@ -2319,6 +2344,9 @@ export async function getMcpToolsCommandsAndResources(
           commands: [],
         })
         return
+      }
+      if (hasToken) {
+        await clearMcpAuthCacheEntry(name)
       }
 
       const client = await connectToServer(name, config, serverStats)

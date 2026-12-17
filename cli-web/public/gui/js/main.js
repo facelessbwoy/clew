@@ -146,6 +146,7 @@ const pluginsManager = mountPluginsManager(pluginsRoot, {
   },
   mcpAuth: {
     isConnected: () => transport.isOpen(),
+    getStatus: () => transport.getMcpStatus(),
     authenticate: (serverName) => transport.mcpAuthenticate(serverName),
     submitCallback: (serverName, callbackUrl) => transport.mcpSubmitOAuthCallback(serverName, callbackUrl),
     reconnect: (serverName) => transport.mcpReconnect(serverName),

@@ -286,8 +286,8 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
     isOpen: () => Boolean(ws && ws.readyState === WebSocket.OPEN),
     getMcpStatus: () => sendControlRequest({ subtype: 'mcp_status' }, 15000),
     mcpAuthenticate: (serverName) => sendControlRequest({ subtype: 'mcp_authenticate', serverName }, 45000),
-    mcpSubmitOAuthCallback: (serverName, callbackUrl) => sendControlRequest({ subtype: 'mcp_oauth_callback_url', serverName, callbackUrl }, 60000),
-    mcpReconnect: (serverName) => sendControlRequest({ subtype: 'mcp_reconnect', serverName }, 30000),
+    mcpSubmitOAuthCallback: (serverName, callbackUrl) => sendControlRequest({ subtype: 'mcp_oauth_callback_url', serverName, callbackUrl }, 45000),
+    mcpReconnect: (serverName) => sendControlRequest({ subtype: 'mcp_reconnect', serverName }, 25000),
     mcpClearAuth: (serverName) => sendControlRequest({ subtype: 'mcp_clear_auth', serverName }, 25000),
     sendUserMessage(text) {
       return sendJson({
