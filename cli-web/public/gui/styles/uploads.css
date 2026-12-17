@@ -14,25 +14,6 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #d97757) 28%, transparent);
 }
 
-.composer-attach-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 999px;
-  border: 0;
-  background: transparent;
-  color: var(--text-muted, #9a9891);
-  cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
-
-.composer-attach-btn:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.07));
-  color: var(--text-primary, #f0efe9);
-}
-
 .upl-error-bar {
   display: flex;
   align-items: flex-start;

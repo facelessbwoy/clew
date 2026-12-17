@@ -313,7 +313,7 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
         status: isErr ? 'err' : 'ok',
         isError: isErr,
         resultText: text,
-        open: isErr ? true : nextSub[idx].open,
+        open: nextSub[idx].open,
       };
       return { ...parent, subLastEventAt: Date.now(), subBlocks: nextSub };
     });
@@ -522,7 +522,7 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
           status: isErr ? 'err' : 'ok',
           isError: isErr,
           resultText: text,
-          open: isErr ? true : b.open,
+          open: b.open,
           ...(isAgentName(b.name) ? { subEndedAt: Date.now() } : {}),
         }));
       }
@@ -543,11 +543,10 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
 
     if (asstId) {
       store.mutateItem(asstId, (it) => {
-        const hasToolError = it.blocks.some((b) => b.type === 'tool_use' && b.isError);
         return {
           ...it,
           workedMs,
-          workedOpen: hasToolError,
+          workedOpen: false,
           blocks: it.blocks.map((b) => ({ ...b, streaming: false })),
           footer: {
             durationMs: workedMs,
