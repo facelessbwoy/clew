@@ -59,6 +59,33 @@ function persistCurrentChat() {
 }
 
 const messageQueue = createMessageQueue();
+let pendingInterruptSend = null;
+let pendingInterruptTimer = null;
+
+function flushPendingInterruptSend() {
+  if (!pendingInterruptSend) return false;
+  if (pendingInterruptTimer) {
+    clearTimeout(pendingInterruptTimer);
+    pendingInterruptTimer = null;
+  }
+  const next = pendingInterruptSend;
+  pendingInterruptSend = null;
+  sendPrompt(next.text, next.attachments || [], next.skills || []);
+  return true;
+}
+
+function interruptAndSend(text, attachments = [], skills = []) {
+  if (!store.getState().busy) {
+    sendPrompt(text, attachments, skills);
+    return;
+  }
+  pendingInterruptSend = { text, attachments, skills };
+  transport.interrupt();
+  if (pendingInterruptTimer) clearTimeout(pendingInterruptTimer);
+  pendingInterruptTimer = setTimeout(() => {
+    flushPendingInterruptSend();
+  }, 650);
+}
 
 function drainQueuedMessages() {
   const cur = store.getState();
@@ -78,6 +105,10 @@ const mapper = createEventMapper(store, {
   },
   onTurnComplete: (info) => {
     persistCurrentChat();
+    if (pendingInterruptSend) {
+      queueMicrotask(flushPendingInterruptSend);
+      return;
+    }
     if (!info || !info.isError) {
       queueMicrotask(drainQueuedMessages);
     }
@@ -324,6 +355,20 @@ const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
   onPopQueue: (currentInput) => popQueuedToComposer(currentInput),
   onRemoveQueued: (id) => messageQueue.removeById(id),
   onPromoteQueued: (id) => messageQueue.promoteToNow(id),
+  onSendQueuedNow: (id) => {
+    const item = messageQueue.removeById(id);
+    if (!item) return;
+    interruptAndSend(item.value, item.attachments || [], item.skills || []);
+  },
+  onEditQueued: (id, currentInput = '') => {
+    const item = messageQueue.removeById(id);
+    if (!item) return;
+    const joined = [item.value, currentInput].filter((part) => Boolean(part && part.trim())).join('\n');
+    composer.setValue(joined);
+    if (item.attachments?.length) composer.restoreAttachments(item.attachments);
+    if (item.skills?.length) composer.restoreSkills(item.skills);
+  },
+  onInterruptAndSend: (text, attachments = [], skills = []) => interruptAndSend(text, attachments, skills),
   onChangePermissionMode: setOrchestratorMode,
   onOpenPlugins: () => pluginsManager.setOpen(true),
   onOpenAttachment: (att) => workspaceManager.openUpload(att),

@@ -1,0 +1,205 @@
+.queue-ghost-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Shared Queue UI & Manus-style Busy Split Send button styles (split overrides in mobile/queue.css & desktop/queue.css) */
+
+.q-row-content {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.q-row-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.q-row-badge.skill {
+  background: var(--accent-soft, rgba(217, 119, 87, 0.14));
+  color: var(--accent, #d97757);
+}
+
+.q-row-badge.file {
+  background: var(--surface-press, rgba(255, 255, 255, 0.08));
+  color: var(--fg-muted, #c4c2ba);
+}
+
+.q-send-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong, rgba(255, 255, 255, 0.12));
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
+  color: var(--fg-muted, #d4d2c9);
+  font-family: var(--sans, inherit);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.q-send-btn:hover {
+  color: var(--fg, #faf9f5);
+  border-color: var(--rule-hover, rgba(255, 255, 255, 0.25));
+  background: var(--surface-press, rgba(255, 255, 255, 0.1));
+}
+
+.q-more-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.q-more-btn {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--rule-strong, rgba(255, 255, 255, 0.12));
+  border-radius: 999px;
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
+  color: var(--fg-muted, #c4c2ba);
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.q-more-btn:hover {
+  color: var(--fg, #faf9f5);
+  background: var(--surface-press, rgba(255, 255, 255, 0.12));
+}
+
+/* Floating action menu popover (used by both queue row ⋯ and split send ▾) */
+.q-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  min-width: 150px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--surface-elevated, #252422);
+  border: 1px solid var(--rule-strong, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 45;
+}
+
+.q-popover[hidden] {
+  display: none;
+}
+
+.q-popover-item {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--fg, #f0efe9);
+  font-family: var(--sans, inherit);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.q-popover-item:hover {
+  background: var(--surface-press, rgba(255, 255, 255, 0.08));
+}
+
+.q-popover-item.is-danger {
+  color: #e5534b;
+}
+
+.q-popover-item.is-danger:hover {
+  background: rgba(229, 83, 75, 0.12);
+}
+
+/* Manus-style busy split send button: [ ↑ | ▾ ] */
+.q-split-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.q-split-wrap[hidden] {
+  display: none;
+}
+
+.q-split-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--accent-fill, #d97757);
+  color: var(--accent-fg, #fff);
+  overflow: hidden;
+  transition: opacity 0.14s ease;
+}
+
+.q-split-pill.is-disabled {
+  opacity: 0.45;
+}
+
+.q-split-main,
+.q-split-caret {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.q-split-main {
+  width: 28px;
+}
+
+.q-split-caret {
+  width: 22px;
+}
+
+.q-split-main:hover:not(:disabled),
+.q-split-caret:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.q-split-divider {
+  width: 1px;
+  height: 14px;
+  background: currentColor;
+  opacity: 0.28;
+}
+
+.q-split-menu {
+  min-width: 186px;
+}

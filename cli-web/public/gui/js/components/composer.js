@@ -8,6 +8,7 @@ import { isBuddyTriggerText, parseBuddyCommand } from '../../modules/buddy/comma
 import { ICONS } from './icons.js';
 import { createFileUploads } from '../../modules/fileUploads/index.js';
 import { countTextLength, createTextFileFromContent, createTextLimitBar, shouldAutoConvertPaste } from '../../modules/fileUploads/textToFile.js';
+import { createBusySplitSend, createQueueView } from '../../modules/queueUi/index.js';
 import { createSkillsMenu } from '../../modules/skillsMenu/index.js';
 
 const ORCHESTRATOR_MODES = [
@@ -33,6 +34,9 @@ export function mountComposer(root, {
   onPopQueue,
   onRemoveQueued,
   onPromoteQueued,
+  onSendQueuedNow,
+  onEditQueued,
+  onInterruptAndSend,
   onChangePermissionMode,
   onOpenPlugins,
   onOpenAttachment,
@@ -45,10 +49,20 @@ export function mountComposer(root, {
   const buddy = createBuddyBadge();
   strip.append(buddy.el);
 
-  const queueStrip = document.createElement('div');
-  queueStrip.className = 'queue-strip';
-  queueStrip.setAttribute('aria-label', 'Queued messages');
-  queueStrip.hidden = true;
+  const queueView = createQueueView({
+    onSendNow: (id) => {
+      if (onSendQueuedNow) onSendQueuedNow(id);
+      else if (onPromoteQueued) onPromoteQueued(id);
+    },
+    onEditItem: (id) => {
+      if (onEditQueued) onEditQueued(id, input.value);
+      else if (onPopQueue) onPopQueue(input.value);
+    },
+    onRemoveItem: (id) => {
+      if (onRemoveQueued) onRemoveQueued(id);
+    },
+  });
+  const queueStrip = queueView.el;
 
   const box = document.createElement('div');
   box.className = 'composer-box';
@@ -282,7 +296,35 @@ export function mountComposer(root, {
   chipRowWrap.className = 'composer-chips-stack';
   chipRowWrap.append(skillsMenu.chipStripEl, uploads.chipStripEl);
 
-  right.append(modeWrap, stopInlineBtn, sendBtn);
+  const interruptAndSendFromComposer = () => {
+    const text = input.value.trim();
+    if (countTextLength(text).exceeded) {
+      convertTextToFile(text, {
+        clearInput: true,
+        reason: `Long text (${text.length.toLocaleString()} chars) converted to file — review or tap Send.`,
+      });
+      return;
+    }
+    if (uploads.hasUploading()) return;
+    const attachments = uploads.hasReady() ? uploads.takeReadyAttachments() : [];
+    const chosenSkills = skillsMenu.hasSkills() ? skillsMenu.takeSkills() : [];
+    if (!text && attachments.length === 0 && chosenSkills.length === 0) return;
+    input.value = '';
+    autoResize();
+    if (text) buddy.handleUserMessage(text);
+    if (onInterruptAndSend) onInterruptAndSend(text, attachments, chosenSkills);
+    else {
+      if (onStop) onStop();
+      onSend(text, attachments, chosenSkills);
+    }
+  };
+
+  const splitSend = createBusySplitSend({
+    onQueue: () => submit(),
+    onInterruptAndSend: interruptAndSendFromComposer,
+  });
+
+  right.append(modeWrap, stopInlineBtn, sendBtn, splitSend.el);
   bar.append(left, right);
   const convertTextToFile = (textToConvert, { clearInput = true, reason = '' } = {}) => {
     const content = String(textToConvert || '');
@@ -317,115 +359,7 @@ export function mountComposer(root, {
   let isBusy = false;
   let isLive = false;
   let queuedItems = [];
-  let queueViewMode = 'collapsed'; // 'collapsed' (1 line + +N) | 'preview' (3 lines + +M more) | 'all'
-
-  const makeXSvg = () => '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
-
-  const renderQueue = () => {
-    const visible = queuedItems.filter((it) => it && (it.origin?.kind === 'channel' || (it.mode !== 'task-notification' && !it.isMeta)));
-    if (visible.length === 0) {
-      queueViewMode = 'collapsed';
-      queueStrip.hidden = true;
-      queueStrip.innerHTML = '';
-      return;
-    }
-    if (visible.length === 1) queueViewMode = 'collapsed';
-    queueStrip.hidden = false;
-    queueStrip.innerHTML = '';
-
-    const cap = queueViewMode === 'collapsed'
-      ? 1
-      : (queueViewMode === 'preview' ? 3 : visible.length);
-    const shown = visible.slice(0, cap);
-    const remaining = visible.length - shown.length;
-
-    shown.forEach((item, idx) => {
-      const row = document.createElement('div');
-      row.className = `queue-ghost-row${item.priority === 'now' ? ' priority-now' : ''}`;
-
-      const chev = document.createElement('span');
-      chev.className = 'queue-ghost-chev';
-      chev.textContent = '›';
-
-      const text = document.createElement('span');
-      text.className = 'queue-ghost-text';
-      const attCount = Array.isArray(item.attachments) ? item.attachments.length : 0;
-      const attPrefix = attCount > 0 ? `[${attCount} file${attCount === 1 ? '' : 's'}] ` : '';
-      const skPrefix = Array.isArray(item.skills) && item.skills.length > 0
-        ? `${item.skills.map((s) => `/${s.name}`).join(' ')} `
-        : '';
-      const displayVal = `${skPrefix}${attPrefix}${item.value || ''}`.trim();
-      text.textContent = displayVal;
-      text.title = displayVal;
-
-      const actions = document.createElement('div');
-      actions.className = 'queue-ghost-actions';
-
-      if (idx === 0) {
-        if (queueViewMode === 'collapsed' && remaining > 0) {
-          const morePill = document.createElement('button');
-          morePill.type = 'button';
-          morePill.className = 'queue-ghost-more';
-          morePill.textContent = `+${remaining}`;
-          morePill.title = `Show ${remaining} more queued message${remaining === 1 ? '' : 's'}`;
-          morePill.setAttribute('aria-label', `Expand ${remaining} more queued messages`);
-          morePill.addEventListener('click', () => {
-            queueViewMode = visible.length > 3 ? 'preview' : 'all';
-            renderQueue();
-          });
-          actions.append(morePill);
-        }
-
-        if (onPopQueue) {
-          const editBtn = document.createElement('button');
-          editBtn.type = 'button';
-          editBtn.className = 'queue-ghost-edit';
-          editBtn.textContent = '↑ edit';
-          editBtn.title = 'Pull queued messages back into composer';
-          editBtn.setAttribute('aria-label', 'Edit queued messages');
-          editBtn.addEventListener('click', () => onPopQueue(input.value));
-          actions.append(editBtn);
-        }
-      }
-
-      if (onRemoveQueued) {
-        const rmBtn = document.createElement('button');
-        rmBtn.type = 'button';
-        rmBtn.className = 'queue-ghost-rm';
-        rmBtn.title = 'Remove from queue';
-        rmBtn.setAttribute('aria-label', 'Remove queued message');
-        rmBtn.innerHTML = makeXSvg();
-        rmBtn.addEventListener('click', () => onRemoveQueued(item.id));
-        actions.append(rmBtn);
-      }
-
-      row.append(chev, text, actions);
-      queueStrip.append(row);
-    });
-
-    if (queueViewMode === 'preview' && remaining > 0) {
-      const footer = document.createElement('button');
-      footer.type = 'button';
-      footer.className = 'queue-ghost-overflow';
-      footer.textContent = `+${remaining} more queued`;
-      footer.title = 'Show all queued messages';
-      footer.addEventListener('click', () => {
-        queueViewMode = 'all';
-        renderQueue();
-      });
-      queueStrip.append(footer);
-    } else if (queueViewMode !== 'collapsed' && visible.length > 1) {
-      const collapse = document.createElement('button');
-      collapse.type = 'button';
-      collapse.className = 'queue-ghost-overflow';
-      collapse.textContent = 'show less';
-      collapse.addEventListener('click', () => {
-        queueViewMode = 'collapsed';
-        renderQueue();
-      });
-      queueStrip.append(collapse);
-    }
-  };
+  const renderQueue = () => queueView.render(queuedItems);
 
   const syncSendVisual = () => {
     const hasText = Boolean(input.value.trim());
@@ -434,24 +368,23 @@ export function mountComposer(root, {
     const isUploading = uploads.hasUploading();
     const hasContent = hasText || hasReadyAtt || hasSkillChips;
     if (isBusy && !hasContent) {
-      // Nothing typed while running: keep single Stop button.
       stopInlineBtn.hidden = true;
+      sendBtn.hidden = false;
+      splitSend.setState({ visible: false, disabled: false });
       sendBtn.className = 'composer-send stop';
       sendBtn.setAttribute('aria-label', 'Stop generation');
       sendBtn.title = 'Stop current task';
       sendBtn.innerHTML = ICONS.stop;
       sendBtn.disabled = false;
     } else if (isBusy && hasContent) {
-      // Typing while running: primary action becomes Queue (does NOT stop current task),
-      // while keeping a separate Stop button right beside it.
+      // Typing while running: show Stop + Manus split pill [ ↑ | ▾ ] (Queue / Interrupt & send)
       stopInlineBtn.hidden = false;
-      sendBtn.className = `composer-send${isLive && !isUploading ? ' ready' : ''}`;
-      sendBtn.setAttribute('aria-label', isUploading ? 'Uploading files…' : 'Queue message');
-      sendBtn.title = isUploading ? 'Wait for uploads to finish' : 'Add message to queue (runs after current turn)';
-      sendBtn.innerHTML = ICONS.arrowUp;
-      sendBtn.disabled = isUploading;
+      sendBtn.hidden = true;
+      splitSend.setState({ visible: true, disabled: isUploading });
     } else {
       stopInlineBtn.hidden = true;
+      sendBtn.hidden = false;
+      splitSend.setState({ visible: false, disabled: false });
       sendBtn.className = `composer-send${hasContent && isLive && !isUploading ? ' ready' : ''}`;
       sendBtn.setAttribute('aria-label', isUploading ? 'Uploading files…' : 'Send message');
       sendBtn.title = isUploading ? 'Wait for uploads to finish' : 'Send message';

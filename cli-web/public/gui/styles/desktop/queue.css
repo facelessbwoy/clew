@@ -1,0 +1,13 @@
+/* Desktop queue UI overrides (>= 861px) */
+
+.queue-ghost-actions {
+  gap: 8px;
+}
+
+.q-popover {
+  min-width: 158px;
+}
+
+.q-split-menu {
+  min-width: 192px;
+}
