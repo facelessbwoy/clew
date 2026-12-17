@@ -1,9 +1,17 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the current release commit (`#40`). Dates are in UTC.
+Every entry maps to its merged pull request on `main` (PR `#1`–`#53`). Dates are in UTC.
 
 ## [Unreleased] — 2026-12-17
+
+### Changed (GUI Tool-Card Makeover + App-Wide Markdown Rendering — PR #53)
+- **Vendored markdown renderer (no CDN):** added `cli-web/public/gui/vendor/markdown-it.min.mjs` (markdown-it 15.1.0, MIT, ESM browser build) + `markdown-it.LICENSE.txt`, served locally by the existing `PUBLIC_DIR` static handler (`.mjs` MIME already registered). Rewrote `js/components/markdown.js` on top of it: CommonMark-correct rendering with `html:false` (raw HTML escaped → XSS-safe), `linkify:true` (bare URLs become links), chat-style `breaks:true`, external links forced `target="_blank" rel="noopener noreferrer"`, and Clew's code-block chrome preserved (language badge, line count, `highlightCode` tokens, `.md-copy-btn` copy delegation contract).
+- **App-wide markdown makeup:** `messages.css` (`.msg-text`) now styles all markdown constructs markdown-it emits — `a`, `ol`, `h4–h6`, `em`, `del`, `table`, `img`, `hr`, nested lists (previously only `p/h1–h3/ul/strong/blockquote/code` existed). `.msg-text` also gained link hover/underline rules and table scroll (`display:block; overflow-x:auto`).
+- **WebSearch card:** input shows a labeled **`Query:`** row (`.tool-kv`, mid-stream tolerant via lazy `inputRaw` parse) instead of raw JSON; output parses the CLI's `Links: [{title,url},…]` payload (bracket-matching scanner — safe for `]` inside titles) and renders a **search-engine-style results list**: per-URL favicon (Google s2 favicon service with letter-badge `onerror` fallback), title, breadcrumb URL, caption "Results for “…”, `target="_blank"` rows — plus any prose summaries as markdown, with the model-facing `REMINDER:` line and header stripped. Errors keep the red `.tool-pre.error`.
+- **WebFetch card:** input shows labeled **`Url:`** and **`Prompt:`** rows instead of raw JSON; the markdown result (from `turndown`) is rendered via the new markdown-it pipeline in a `.tool-md` body (headings, lists, tables, code, links) instead of a raw `<pre>`.
+- **Tests:** new `cli-web/proxy/test/gui-markdown.test.js` (5 tests): renderer behavior (headings/linkify/tables/lists/XSS escape/fence chrome/breaks), `parseWebSearchResult` (multi-`Links` payloads, `]`-in-title safety, malformed JSON tolerance, http(s)-only URLs), and `renderToolCard` DOM assertions for both cards (no raw JSON anywhere; Bash display unchanged). **21/21** green + `proxy.test.js` passes.
+- **Cache-busts:** `index.html` → `main.js?v=52`, `cards.css?v=14`, `messages.css?v=10`.
 
 ### Changed (Firecrawl 5-Result Credit Cap — PR #52)
 - **`cli-web/proxy/web-search.js` (`buildFirecrawlPayload`):** Firecrawl search `limit` is now **hard-capped at 5 results per query** (`FIRECRAWL_MAX_LIMIT = 5`), applied after `FIRECRAWL_MAX_RESULTS` / `max_uses` so neither can raise it above 5 (they can only lower it, clamped `1..5`).

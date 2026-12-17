@@ -1,7 +1,7 @@
 # Claude Code Chat GUI (`/gui/`)
 
 Modular, zero-build ES-module web interface for `clew-code` over `/ws/stdio`.
-For full project history (**PR #1–#40**), see [`CHANGELOG.md`](../../../CHANGELOG.md) and [`docs/PROGRESS.md`](../../../docs/PROGRESS.md).
+For full project history (**PR #1–#53**), see [`CHANGELOG.md`](../../../CHANGELOG.md) and [`docs/PROGRESS.md`](../../../docs/PROGRESS.md).
 
 ## Directory Structure
 
@@ -11,6 +11,9 @@ cli-web/public/gui/
 ├── index.html                   # Shell, flash-free theme boot, media-split CSS links
 ├── assets/
 │   └── clue-corey.svg           # Mascot SVG used in sub-agent cards
+├── vendor/
+│   ├── markdown-it.min.mjs      # Vendored markdown-it 15.1.0 ESM build (MIT, no CDN)
+│   └── markdown-it.LICENSE.txt  # markdown-it license text
 ├── styles/
 │   ├── tokens.css               # Dark (#141413) & Light (#faf9f5) tokens + syntax colors
 │   ├── layout.css               # Shared header, title popover, shell, transcript container
@@ -32,7 +35,8 @@ cli-web/public/gui/
 │   ├── state/                   # prefs.js, sessions.js, store.js, messageQueue.js
 │   ├── protocol/                # mapper.js (stream-json), transport.js (keepalive/reconnect)
 │   ├── components/              # header, sidebar, composer, transcript, tool/agent/permission/
-│   │                            # ask-user/thinking cards, markdown, syntax, diff-view, icons,
+│   │                            # ask-user/thinking cards, markdown (vendored markdown-it),
+│   │                            # search-results (favicon link list), syntax, diff-view, icons,
 │   │                            # spinner-verbs, buddy-badge, custom-select, inspector
 │   └── views/
 │       └── settings-panel.js    # Theme, Provider, Effort, Mode, RAM-only API key
