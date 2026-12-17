@@ -330,8 +330,10 @@ import {
   isEnvDefinedFalsy,
 } from '../utils/envUtils.js'
 import { installPluginsForHeadless } from '../utils/plugins/headlessPluginInstall.js'
+import { clearInstalledPluginsCache } from '../utils/plugins/installedPluginsManager.js'
 import { refreshActivePlugins } from '../utils/plugins/refresh.js'
 import { loadAllPluginsCacheOnly } from '../utils/plugins/pluginLoader.js'
+import { resetSettingsCache } from '../utils/settings/settingsCache.js'
 import {
   isTeamLead,
   hasActiveInProcessTeammates,
@@ -1788,6 +1790,37 @@ function runHeadlessStreaming(
   // Re-diff MCP configs after plugin state changes. Filters to
   // process-transport-supported types and carries SDK-mode servers through
   // so applyMcpServerChanges' diff doesn't close their transports.
+  async function resolveMcpServerConfig(
+    serverName: string,
+  ): Promise<ScopedMcpServerConfig | null> {
+    const currentAppState = getAppState()
+    const inMemory =
+      getMcpConfigByName(serverName) ??
+      mcpClients.find(c => c.name === serverName)?.config ??
+      sdkClients.find(c => c.name === serverName)?.config ??
+      dynamicMcpState.clients.find(c => c.name === serverName)?.config ??
+      dynamicMcpState.configs[serverName] ??
+      currentAppState.mcp.clients.find(c => c.name === serverName)?.config ??
+      null
+    if (inMemory) return inMemory
+    // Fallback for plugins installed/enabled after this session started
+    try {
+      const first = (await getAllMcpConfigs()).servers[serverName]
+      if (first && first.type !== 'sdk') return first
+      // Separate plugin-install subprocess updates settings.json + installed_plugins.json on disk
+      resetSettingsCache()
+      clearInstalledPluginsCache()
+      await refreshActivePlugins(setAppState)
+      const second = (await getAllMcpConfigs()).servers[serverName]
+      if (second && second.type !== 'sdk') return second
+    } catch (e) {
+      logForDebugging(`resolveMcpServerConfig(${serverName}) failed: ${e}`, {
+        level: 'warn',
+      })
+    }
+    return null
+  }
+
   // Nested: needs closure access to sdkMcpConfigs, applyMcpServerChanges,
   // updateSdkMcp.
   async function applyPluginMcpDiff(): Promise<void> {
@@ -3077,6 +3110,9 @@ function runHeadlessStreaming(
               }
             }
 
+            // Disk may have been updated by an external plugin install/toggle subprocess.
+            resetSettingsCache()
+            clearInstalledPluginsCache()
             const r = await refreshActivePlugins(setAppState)
 
             const sdkAgents = currentAgents.filter(
@@ -3132,22 +3168,9 @@ function runHeadlessStreaming(
             sendControlResponseError(message, errorMessage(error))
           }
         } else if (message.request.subtype === 'mcp_reconnect') {
-          const currentAppState = getAppState()
           const { serverName } = message.request
           elicitationRegistered.delete(serverName)
-          // Config-existence gate must cover the SAME sources as the
-          // operations below. SDK-injected servers (query({mcpServers:{...}}))
-          // and dynamically-added servers were missing here, so
-          // toggleMcpServer/reconnect returned "Server not found" even though
-          // the disconnect/reconnect would have worked (gh-31339 / CC-314).
-          const config =
-            getMcpConfigByName(serverName) ??
-            mcpClients.find(c => c.name === serverName)?.config ??
-            sdkClients.find(c => c.name === serverName)?.config ??
-            dynamicMcpState.clients.find(c => c.name === serverName)?.config ??
-            currentAppState.mcp.clients.find(c => c.name === serverName)
-              ?.config ??
-            null
+          const config = await resolveMcpServerConfig(serverName)
           if (!config) {
             sendControlResponseError(message, `Server not found: ${serverName}`)
           } else {
@@ -3214,17 +3237,7 @@ function runHeadlessStreaming(
           const currentAppState = getAppState()
           const { serverName, enabled } = message.request
           elicitationRegistered.delete(serverName)
-          // Gate must match the client-lookup spread below (which
-          // includes sdkClients and dynamicMcpState.clients). Same fix as
-          // mcp_reconnect above (gh-31339 / CC-314).
-          const config =
-            getMcpConfigByName(serverName) ??
-            mcpClients.find(c => c.name === serverName)?.config ??
-            sdkClients.find(c => c.name === serverName)?.config ??
-            dynamicMcpState.clients.find(c => c.name === serverName)?.config ??
-            currentAppState.mcp.clients.find(c => c.name === serverName)
-              ?.config ??
-            null
+          const config = await resolveMcpServerConfig(serverName)
 
           if (!config) {
             sendControlResponseError(message, `Server not found: ${serverName}`)
@@ -3316,13 +3329,7 @@ function runHeadlessStreaming(
           )
         } else if (message.request.subtype === 'mcp_authenticate') {
           const { serverName } = message.request
-          const currentAppState = getAppState()
-          const config =
-            getMcpConfigByName(serverName) ??
-            mcpClients.find(c => c.name === serverName)?.config ??
-            currentAppState.mcp.clients.find(c => c.name === serverName)
-              ?.config ??
-            null
+          const config = await resolveMcpServerConfig(serverName)
           if (!config) {
             sendControlResponseError(message, `Server not found: ${serverName}`)
           } else if (config.type !== 'sse' && config.type !== 'http') {
@@ -3678,13 +3685,7 @@ function runHeadlessStreaming(
           }
         } else if (message.request.subtype === 'mcp_clear_auth') {
           const { serverName } = message.request
-          const currentAppState = getAppState()
-          const config =
-            getMcpConfigByName(serverName) ??
-            mcpClients.find(c => c.name === serverName)?.config ??
-            currentAppState.mcp.clients.find(c => c.name === serverName)
-              ?.config ??
-            null
+          const config = await resolveMcpServerConfig(serverName)
           if (!config) {
             sendControlResponseError(message, `Server not found: ${serverName}`)
           } else if (config.type !== 'sse' && config.type !== 'http') {
@@ -3700,9 +3701,11 @@ function runHeadlessStreaming(
               ...prev,
               mcp: {
                 ...prev.mcp,
-                clients: prev.mcp.clients.map(c =>
-                  c.name === serverName ? result.client : c,
-                ),
+                clients: prev.mcp.clients.some(c => c.name === serverName)
+                  ? prev.mcp.clients.map(c =>
+                      c.name === serverName ? result.client : c,
+                    )
+                  : [...prev.mcp.clients, result.client],
                 tools: [
                   ...reject(prev.mcp.tools, t => t.name?.startsWith(prefix)),
                   ...result.tools,
@@ -3722,6 +3725,19 @@ function runHeadlessStreaming(
                     : omit(prev.mcp.resources, serverName),
               },
             }))
+            dynamicMcpState = {
+              ...dynamicMcpState,
+              clients: [
+                ...dynamicMcpState.clients.filter(c => c.name !== serverName),
+                result.client,
+              ],
+              tools: [
+                ...dynamicMcpState.tools.filter(
+                  t => !t.name?.startsWith(prefix),
+                ),
+                ...result.tools,
+              ],
+            }
             sendControlResponseSuccess(message, {})
           }
         } else if (message.request.subtype === 'apply_flag_settings') {
