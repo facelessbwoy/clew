@@ -132,17 +132,23 @@
 
 .composer-send {
   appearance: none;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9px;
+  border-radius: 8px;
   border: none;
   background: var(--send-bg);
   color: var(--send-fg);
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.composer-send svg {
+  width: 13px;
+  height: 13px;
 }
 
 .composer-send.ready {
@@ -163,6 +169,11 @@
   background: var(--surface-elevated);
   border: 1px solid var(--rule-hover);
   color: var(--fg);
+}
+
+.composer-send.stop svg {
+  width: 10px;
+  height: 10px;
 }
 
 /* Boxless monospace ghost queue lines (aligned with Pip above composer) */
@@ -279,17 +290,23 @@
 
 .composer-stop-inline {
   appearance: none;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--surface-elevated);
   border: 1px solid var(--rule-hover);
   color: var(--fg);
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.composer-stop-inline svg {
+  width: 10px;
+  height: 10px;
 }
 
 .composer-stop-inline:hover {
