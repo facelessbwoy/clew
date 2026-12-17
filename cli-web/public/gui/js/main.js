@@ -258,10 +258,6 @@ const sidebar = mountSidebar(sidebarEl, {
     setSidebarOpen(false);
     pluginsManager.setOpen(true);
   },
-  onOpenInspector: () => {
-    if (window.innerWidth <= 860) setSidebarOpen(false);
-    inspector.setOpen(true);
-  },
   onOpenSettings: () => {
     if (window.innerWidth <= 860) setSidebarOpen(false);
     settingsPanel.setOpen(true);
