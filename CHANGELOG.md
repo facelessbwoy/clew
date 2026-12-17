@@ -1,0 +1,162 @@
+# Changelog
+
+All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
+Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the current release commit (`#40`). Dates are in UTC.
+
+## [Unreleased] — 2026-12-17
+
+### Fixed (Upload Reliability & Proxy Hardening — PR #40)
+- **Mobile & Render upload resilience (`cli-web/public/gui/modules/fileUploads/api.js`):**
+  - Buffered selected `File` bytes once (`arrayBuffer()`, with `FileReader` fallback) before upload so Android Chrome `content://` handles (Downloads, Drive, WhatsApp, Office apps) do not drop mid-stream.
+  - Switched primary upload transport to standard `multipart/form-data` (`FormData`) with `withCredentials = true`, `90s` timeout, and filename sent via both `?name=` query param and `X-File-Name` header.
+  - Removed the unused `X-File-Type` request header.
+  - Added automatic retry with exponential backoff (`600ms`, `1500ms`) for transient connection resets / proxy errors (`status 0`, `408`, `429`, `502`, `503`, `504`, timeout), with a final raw binary `fetch()` fallback and actionable offline/timeout/status error messages.
+  - Throttled chip upload progress DOM re-renders to `>= 5%` steps in `fileUploads/index.js`.
+- **Multipart & reverse-proxy hardening (`cli-web/server-modules/uploads/`):**
+  - Added zero-dependency RFC 2046 single-file parser `cli-web/server-modules/uploads/multipart.js` so `POST /api/uploads` accepts both `multipart/form-data` and raw `application/octet-stream` payloads.
+  - Drained rejected request bodies (`drainRequest`, capped at `12 MB`) before sending `400`/`413`/`415` JSON errors so HTTP/2 reverse proxies do not reset streams before delivering the error message.
+  - Added structured `[uploads]` server warning logs on upload failures without logging file contents or secrets.
+- **Node HTTP keep-alive & response headers (`cli-web/server.js`):**
+  - Set `server.keepAliveTimeout = 65000`, `server.headersTimeout = 66000`, and `server.requestTimeout = 300000` so Node does not close idle keep-alive sockets ahead of Render's proxy pool (prevents intermittent `POST` resets after pauses).
+  - Added explicit `Content-Length` header in `sendJson()` and drained request bodies before early `401` responses on `POST`/`PUT`/`PATCH`.
+  - Bumped `cli-web/public/gui/index.html` script cache-bust to `main.js?v=40`.
+
+### Added (Documentation)
+- Created `CHANGELOG.md` covering all merged PRs `#1`–`#39` and current fixes.
+- Expanded `docs/PROGRESS.md`, `cli-web/public/gui/README.md`, and root `README.md` with full architecture, module trees, API endpoints, upload policy, and deployment notes.
+
+---
+
+## 2026-12-17
+
+### PR #39 — In-app PDF canvas viewer, `.ipynb` notebook preview & untouched office/archive uploads (`8071158`, `09:14:46Z`)
+- **Added:** Installed `pdfjs-dist@6.5.438` in `cli-web`; served `/vendor/pdfjs/pdf.min.mjs` and `/vendor/pdfjs/pdf.worker.min.mjs` locally via `VENDOR_FILES` and added `.mjs` MIME type in `cli-web/server.js`.
+- **Changed:** Rewrote `workspaceManager/helpers/pdfPreview.js` to render multi-page high-DPI `<canvas>` PDFs directly inside Workspace Manager on both mobile and desktop (`‹`/`›`, `1 / N`, `−`/`Fit`/`+`, `Open`, `Download`); removed the mobile `"Open PDF / Download"` fallback card.
+- **Added:** Jupyter notebook (`.ipynb`) upload kind in `policy.js` (validates JSON with `cells[]`), inline `application/json; charset=utf-8` serving in `routes.js`, and `workspaceManager/helpers/notebookPreview.js` (markdown cells, syntax-highlighted code with `In [N]:` gutter & copy, stdout/stderr streams, raster/SVG images, sandboxed HTML iframe, JSON, plain text, ANSI-stripped errors, plus `Preview`/`Source` toggle).
+- **Added:** Untouched container uploads for `.docx`, `.xlsx`, `.pptx`, `.epub`, `.odt`, `.ods`, `.odp`, and `.zip` (ZIP `PK` magic-byte verified, zero server extraction, passed via `@<absPath>` so `clew-code` works on them directly with CLI tools), plus `workspaceManager/helpers/documentCard.js`.
+- **Changed:** Updated `fileUploads/{validator,chips,messageDisplay}.js`, `workspaceManager/{fileIcons,preview,index}.js`, `styles/uploads.css` (`NB`, `DOC`, `XLS`, `PPT`, `EPUB`, `ZIP` badges), `{,mobile/,desktop/}workspace-previews.css`, and cache-bust versions in `index.html`.
+- **Fixed:** Corrected relative imports in `notebookPreview.js` from `../../js/components/` to `../../../js/components/`.
+
+### PR #38 — `+` menu redesign, Workspace `Uploads/` folder & media preview modules (`cb49dea`, `08:52:13Z`)
+- **Added:** `GET /api/uploads` (`store.list()`) listing active uploaded files without exposing server temp paths.
+- **Added:** Virtual `Uploads/` folder in Workspace Manager (`helpers/uploadsFolder.js`), `helpers/imagePreview.js`, `helpers/pdfPreview.js` (initial), `helpers/fileIcons.js`, and media preview routing in `preview.js`, `fileTabs.js`, `fileTree.js`, and `index.js`.
+- **Changed:** Redesigned composer `+` popover menu (`Skills` with count pill & `>`, divider, `Camera` capture input, `Local files`) with custom SVG icons in `icons.js`.
+- **Fixed:** Switched `main.js` installed-skills count lookup from nonexistent `/api/plugins/installed` to `GET /api/plugins/catalog` (`installedCount`).
+- **Added:** Split preview stylesheets `styles/{,mobile/,desktop/}workspace-previews.css`.
+
+### PR #37 — Auto-collapse errored tool cards & remove composer paperclip (`04ae694`, `08:32:23Z`)
+- **Changed:** Auto-collapsed errored tool cards by default in `mapper.js` / `transcript.js` instead of auto-expanding them.
+- **Removed:** Redundant standalone paperclip upload button from the composer bar (uploads accessed via `+` menu).
+
+### PR #36 — Modular file uploads system (`90e8870`, `08:05:51Z`)
+- **Added:** Backend `cli-web/server-modules/uploads/` (`policy.js`, `store.js`, `routes.js`, `message-builder.js`, `index.js`) with `10 MB`/file limit, `10` files/message limit, magic-byte/binary checks, `0700`/`0600` temp storage with `4h` TTL auto-sweep, and hybrid delivery (native base64 `image`/`document` blocks under Anthropic limits, `@<absPath>` otherwise).
+- **Added:** Frontend `cli-web/public/gui/modules/fileUploads/` (`validator.js`, `imagePrep.js`, `api.js`, `chips.js`, `inputs.js`, `messageDisplay.js`, `index.js`) with client-side `<canvas>` resizing for large images, drag-and-drop, clipboard paste, and split `styles/{,mobile/,desktop/}uploads.css`.
+
+### PR #35 — Remove `"Tools & map"` from sidebar (`86f1f14`, `07:52:02Z`)
+- **Removed:** `"Tools & map"` sidebar navigation entry.
+
+### PR #34 — Fix `"Server not found"` when authenticating plugin MCP servers (`6db40f4`, `07:35:08Z`)
+- **Fixed:** Resolved dynamically loaded plugin MCP servers during auth and reconnect flows.
+
+### PR #33 — Avoid GitHub API rate limits in plugin catalog (`9d996aa`, `07:22:06Z`)
+- **Fixed:** Eliminated unnecessary GitHub API calls when loading the plugin catalog.
+
+### PR #32 — Plugin detail overflow, Finish setup action & stale MCP auth cache (`19bb484`, `07:07:30Z`)
+- **Fixed:** Plugin detail sheet layout overflow, `"Finish setup"` CTA wiring, and stale `needs-auth` MCP cache state.
+
+### PR #31 — Hybrid automatic MCP OAuth callback flow (`8bcd27e`, `06:45:27Z`)
+- **Added:** Automatic `/oauth/callback` and `/oauth/client-metadata.json` handling in `cli-web/server.js` using `RENDER_EXTERNAL_URL` / `MCP_OAUTH_PUBLIC_URL` with TTL-scoped pending OAuth state.
+
+### PR #30 — Marketplace command/url-path sources & native MCP OAuth / env key auth (`016df93`, `06:21:58Z`)
+- **Fixed:** Support for command and URL-path marketplace sources plus native MCP OAuth and environment-key authentication flows.
+
+### PR #29 — Plugins, Marketplaces & MCP Connectors manager (`f3c78ea`, `02:51:14Z`)
+- **Added:** `cli-web/plugins-api.js` backend and modular frontend `cli-web/public/gui/modules/pluginsManager/` with persistent header, marketplaces sheet, plugin detail view, real brand icons, custom selects, pill switches, and split `styles/{,mobile/,desktop/}plugins.css`.
+
+### PR #28 — Clue Corey mascot SVG in sub-agent cards (`74ec8a5`, `01:45:05Z`)
+- **Changed:** Replaced the sub-agent working dot with `assets/clue-corey.svg` and refined status indicator sizes.
+
+### PR #27 — Sub-agent card scroll & timer stability (`5d21f9d`, `01:15:44Z`)
+- **Fixed:** Preserved scroll position inside nested sub-agent cards and fixed frozen/jumping live timers.
+
+### PR #26 — Live streaming inside sub-agent cards (`215219f`, `01:06:07Z`)
+- **Added:** Real-time streaming of sub-agent text, thinking blocks, and nested tool calls inside `Agent` cards.
+
+### PR #25 — Grok-style nested chat cards for sub-agents (`c759097`, `00:52:45Z`)
+- **Added:** `js/components/agent-card.js` rendering nested chat interfaces for spawned sub-agents.
+
+### PR #24 — Clean Bash/Write/Edit tool input rendering (`908d1bf`, `00:35:25Z`)
+- **Changed:** Formatted `Bash`, `Write`, and `Edit` tool inputs with compact diff counters.
+
+### PR #23 — Compact send/stop composer buttons (`e1c438b`, `00:24:09Z`)
+- **Changed:** Reduced composer send and stop button dimensions to `26px`.
+
+---
+
+## 2026-12-16
+
+### PR #22 — Auto mode / Manual orchestrator pill (`93e1791`, `23:58:49Z`)
+- **Added:** Interactive `Auto mode` / manual permission mode pill wired in the composer.
+
+### PR #21 — User message truncation & compact UI scale (`56f49d6`, `23:43:49Z`)
+- **Changed:** Added frontend truncation for long user messages and tightened overall GUI scale.
+
+### PR #20 — Boxless monospace ghost queue lines (`faf6ec6`, `23:16:17Z`)
+- **Changed:** Styled queued messages as boxless monospace ghost lines with `+N` collapse summary.
+
+### PR #19 — Priority FIFO message queuing (`8bad5f6`, `22:52:01Z`)
+- **Added:** `js/state/messageQueue.js` allowing users to queue messages FIFO while the agent is mid-turn.
+
+### PR #18 — Multi-file pill tabs & Chrome-style Mini Browser tabs (`b9e2921`, `22:25:09Z`)
+- **Added:** Multi-file pill tabs in `workspaceManager/fileTabs.js` and Chrome-style tabs in `helpers/miniBrowser/`.
+
+### PR #17 — Workspace Viewer & modular Mini Browser preview (`1511ec5`, `22:06:12Z`)
+- **Added:** `cli-web/public/gui/modules/workspaceManager/` (tree, editor, toolbar, preview, touched files, mini browser) and split `styles/{,mobile/,desktop/}workspace.css` + `mini-browser.css`.
+
+### PR #16 — Remove red border box around failed tool rows (`91aed42`, `21:34:42Z`)
+- **Changed:** Cleaner styling for failed tool rows without heavy red borders.
+
+### PR #15 — Split mobile/desktop CSS, AskUserQuestion UI & progress docs (`5a639ba`, `21:19:47Z`)
+- **Added:** `styles/mobile/` (`<= 860px`) and `styles/desktop/` (`>= 861px`) split CSS, interactive `js/components/ask-user-card.js`, and initial `docs/PROGRESS.md`.
+
+### PR #14 — Deduplicate repeated file actions & rounded user bubble (`d0b5a01`, `21:12:40Z`)
+- **Added:** `N×` badge deduplicating repeated `Read`/`Write`/`Edit`/`NotebookEdit` calls to the same path; rounded all four corners of user message bubbles (`18px`).
+
+### PR #13 — Thinking verb spinner below vertical thread line (`52f002e`, `21:02:05Z`)
+- **Changed:** Placed active thinking verb spinner directly below the vertical thread rail during multi-step tool runs.
+
+### PR #12 — Unthreaded top thinking verb (`9ce703a`, `20:50:33Z`)
+- **Removed:** Assistant brand header row; displayed the initial thinking verb in that top slot without a vertical thread line.
+
+### PR #11 — Syntax highlighting, 10-line code blocks & WS keepalive (`8ef31e4`, `20:37:51Z`)
+- **Added:** Zero-dependency XSS-safe `syntax.js`, 10-line internally scrollable code blocks in `markdown.js`, and `15s` JSON heartbeat + `ping`/`pong` + backoff auto-reconnect + tab-wake revival in `transport.js`.
+
+### PR #10 — Dynamic permission approval cards (`5a987f4`, `20:23:14Z`)
+- **Added:** `permission-card.js`, `diff-view.js`, and workspace-scoped `POST /api/tool/file-raw` supporting live `Write`/`Edit`/`MultiEdit` diffs, dynamic `permission_suggestions[]`, inline `Amend input`, `Deny with note…`, and `Deny & stop turn`.
+
+### PR #9 — Present-tense pending tool verbs & auto-dismiss permission cards (`2793879`, `19:55:34Z`)
+- **Changed:** Present-tense verbs while tools run (`Writing…` → `Wrote`); auto-dismissed permission cards immediately on Allow/Deny.
+
+### PR #8 — Accurate work timer, trailing chevrons & chronological tool order (`f88bc0f`, `19:22:02Z`)
+- **Fixed:** LLM-only work timer, trailing chevrons (`Thought for 3s >`), chronological prose/tool interleaving, and bottom spinner rail placement.
+
+### PR #7 — Authentic Claude Code thinking verbs (`0438423`, `19:02:09Z`)
+- **Added:** All 187 exact spinner verbs and 12-frame ping-pong glyph sequence extracted from `clew-code/src/constants/spinnerVerbs.ts`.
+
+### PR #6 — Chat GUI layout refactor & Anthropic themes (`986247e`, `18:31:23Z`)
+- **Changed:** Full-height slide-over drawer with `localStorage` chat history, 3-slot header, floating rounded composer, and exact Anthropic Dark (`#141413`) / Milk White Light (`#faf9f5`) / System themes.
+
+### PR #5 — Modular Chat GUI (`/gui/`) (`39d36eb`, `18:18:46Z`)
+- **Added:** Zero-build ES-module Chat GUI at `/gui/` over `/ws/stdio`, `/api/buddy`, sidebar toggle, and provider switching fix.
+
+### PR #4 — Anti-freeze fixes & `clew-code/README.md` (`75c1527`, `17:10:20Z`)
+- **Fixed:** PTY drain buffering (`128 KB`), resize deduplication, and idle pause `< 100` cols; rewrote `clew-code/README.md`.
+
+### PR #3 — Restore Buddy companion (`8d876bd`, `17:00:47Z`)
+- **Added:** Restored `/buddy` companion (`Pip`) stubs and `fireCompanionObserver` hook in `clew-code/build.mjs`.
+
+### PR #2 — Fix `colorFile.render` crash (`687d0d9`, `16:32:18Z`)
+- **Fixed:** `color-diff-napi` `.render()` stub and `highlight.js` `_emitter` mismatch in `clew-code/build.mjs`.
+
+### PR #1 — Initial repository setup & NIM proxy (`fad868e`, `16:08:24Z`)
+- **Added:** Renamed `claude-code-main` to `clew-code`, added `cli-web/` (`server.js`, `pty_bridge.py`, in-process NVIDIA NIM proxy bridge with RAM-only key store), local fonts, `Dockerfile`, and `render.yaml`.

@@ -166,6 +166,7 @@ function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body, 'utf8'),
     'Cache-Control': 'no-store',
   });
   res.end(body);
@@ -1465,6 +1466,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (!checkAccessAuth(req)) {
+      if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+        req.resume();
+      }
       res.writeHead(401, {
         'WWW-Authenticate': 'Basic realm="Clew Code", charset="UTF-8"',
         'Content-Type': 'text/plain; charset=utf-8',
@@ -2681,6 +2685,12 @@ server.on('upgrade', (req, socket, head) => {
   socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
   socket.destroy();
 });
+
+// Keep upstream HTTP connections alive longer than Render/ALB proxy idle timeouts (~60s)
+// so POST /api/uploads requests are not reset when reusing idle connections after a pause.
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+server.requestTimeout = 300000;
 
 server.listen(PORT, HOST, () => {
   const diag = getCachedDiagnostics();
