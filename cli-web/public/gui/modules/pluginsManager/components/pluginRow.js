@@ -1,15 +1,14 @@
 /**
- * Compact screenshot-matched plugin list row:
- * [tile]  Title [verified / Community]      [+ / ✓]
- *         1-line description
- *         Type · source · installs
+ * Screenshot-faithful plugin list row (matching claude.ai/plugins):
+ * [real brand icon]  Title [verified / Community]      [+ / ✓]
+ *                    1-line description
+ *                    Type · source / By author
  */
 import { ICONS } from '../../../js/components/icons.js';
 import {
   PLUGIN_ICONS,
   buildTile,
   componentSummary,
-  formatInstalls,
   shortSource,
 } from '../helpers/format.js';
 
@@ -56,9 +55,7 @@ export function renderPluginRow(plugin, { busyId, onOpenDetail, onQuickAction })
   meta.className = 'pl-row-meta';
   const compTxt = componentSummary(plugin);
   const srcTxt = shortSource(plugin);
-  const installsTxt = formatInstalls(plugin.installs);
   const parts = [compTxt, srcTxt];
-  if (installsTxt) parts.push(`${installsTxt} installs`);
   if (plugin.installed && !plugin.enabled) parts.push('Disabled');
   meta.textContent = parts.join(' · ');
 

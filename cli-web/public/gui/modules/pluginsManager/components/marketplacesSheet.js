@@ -1,11 +1,11 @@
 /**
  * Marketplaces & Custom MCP Connectors manager modal:
  * - Official Anthropic sources (one-click Sync/Add)
- * - Configured marketplaces (auto-update toggle, Update, Remove)
- * - Configured standalone MCP connectors (view masked endpoint, Remove)
+ * - Configured marketplaces (sleek pill auto-update toggle, Update, Remove)
+ * - Configured standalone MCP connectors (real icon from URL domain, Remove)
  */
 import { ICONS } from '../../../js/components/icons.js';
-import { PLUGIN_ICONS } from '../helpers/format.js';
+import { PLUGIN_ICONS, buildTile, createSwitchToggle } from '../helpers/format.js';
 
 export function renderMarketplacesModal({
   mode = 'marketplaces', // 'marketplaces' | 'official' | 'connectors'
@@ -68,7 +68,8 @@ export function renderMarketplacesModal({
       info.className = 'pl-mkt-info';
       const nm = document.createElement('div');
       nm.className = 'pl-mkt-name';
-      nm.innerHTML = `${src.label} <span class="pl-verified" title="Official Anthropic source">${PLUGIN_ICONS.verified}</span>`;
+      nm.innerHTML = `<span></span> <span class="pl-verified" title="Official Anthropic source">${PLUGIN_ICONS.verified}</span>`;
+      nm.querySelector('span').textContent = src.label;
       const meta = document.createElement('div');
       meta.className = 'pl-mkt-meta';
       meta.textContent = `${src.repo}${src.pluginCount ? ` · ${src.pluginCount} plugins` : ''}`;
@@ -127,15 +128,11 @@ export function renderMarketplacesModal({
 
         const acts = document.createElement('div');
         acts.className = 'pl-mkt-acts';
-        const autoLbl = document.createElement('label');
-        autoLbl.className = 'pl-mini-toggle';
-        const autoChk = document.createElement('input');
-        autoChk.type = 'checkbox';
-        autoChk.checked = Boolean(m.autoUpdate);
-        autoChk.addEventListener('change', () => onToggleAutoUpdate(m.name, autoChk.checked));
-        const autoTxt = document.createElement('span');
-        autoTxt.textContent = 'Auto';
-        autoLbl.append(autoChk, autoTxt);
+        const sw = createSwitchToggle({
+          checked: Boolean(m.autoUpdate),
+          ariaLabel: `Auto-update ${m.name}`,
+          onChange: (val) => onToggleAutoUpdate(m.name, val),
+        });
 
         const upBtn = document.createElement('button');
         upBtn.type = 'button';
@@ -153,7 +150,7 @@ export function renderMarketplacesModal({
         rmBtn.disabled = busyKey === `rm:${m.name}`;
         rmBtn.addEventListener('click', () => onRemoveMkt(m.name));
 
-        acts.append(autoLbl, upBtn, rmBtn);
+        acts.append(sw.el, upBtn, rmBtn);
         card.append(info, acts);
         mktSec.append(card);
       }
@@ -186,6 +183,8 @@ export function renderMarketplacesModal({
       for (const s of mcpServers) {
         const card = document.createElement('div');
         card.className = 'pl-mkt-card';
+        const tile = buildTile({ name: s.name, displayName: s.name, iconUrls: s.iconUrls || [], officialAuthor: false });
+        tile.classList.add('pl-tile-sm');
         const info = document.createElement('div');
         info.className = 'pl-mkt-info';
         const nm = document.createElement('div');
@@ -207,7 +206,7 @@ export function renderMarketplacesModal({
         rmBtn.innerHTML = ICONS.trash;
         rmBtn.disabled = busyKey === `mcp:${s.name}`;
         rmBtn.addEventListener('click', () => onRemoveConnector(s.name, s.scope || 'user'));
-        card.append(info, rmBtn);
+        card.append(tile, info, rmBtn);
         connSec.append(card);
       }
     }

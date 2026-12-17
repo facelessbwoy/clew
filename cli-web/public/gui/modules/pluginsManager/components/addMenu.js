@@ -2,10 +2,12 @@
  * Add menu bottom-sheet / popover & real sub-dialogs matching screenshots:
  * - 045815: Upload plugin | Add custom connector | Create a plugin | Create with Claude | Add marketplace
  * - 045836: Add marketplace choice (Browse Anthropic sources | Add from a repository)
- * - 045851 / 045910: Add from a repository (owner/repo or Git URL, Sync automatically toggle, live Will add URL)
+ * - 045851 / 045910: Add from a repository (owner/repo or Git URL, pill toggle switch, live Will add URL)
+ * ZERO native OS <select> menus — uses reusable createCustomSelect() everywhere.
  */
 import { ICONS } from '../../../js/components/icons.js';
-import { PLUGIN_ICONS } from '../helpers/format.js';
+import { createCustomSelect } from '../../../js/components/custom-select.js';
+import { PLUGIN_ICONS, createSwitchToggle } from '../helpers/format.js';
 
 function makeDialogShell(titleText, onClose) {
   const backdrop = document.createElement('div');
@@ -104,7 +106,7 @@ export function renderMarketplaceChoiceModal({ onBrowseOfficial, onAddRepo, onCl
     makeChoice(
       PLUGIN_ICONS.books,
       'Browse Anthropic sources',
-      'Official marketplaces of plugins from Anthropic and partners',
+      'Curated marketplaces of plugins from Anthropic and partners',
       onBrowseOfficial,
     ),
     makeChoice(
@@ -140,7 +142,7 @@ export function renderAddRepoModal({ onSync, onClose }) {
 
   const warn = document.createElement('div');
   warn.className = 'pl-info-banner';
-  warn.innerHTML = `${PLUGIN_ICONS.shield}<span>Only add marketplaces you trust — third-party owners control their plugins and can change them later.</span>`;
+  warn.innerHTML = `${PLUGIN_ICONS.shield}<span>Only add marketplaces you trust, because third-party owners control their plugins and can change them later.</span>`;
 
   const label = document.createElement('label');
   label.className = 'pl-field-label';
@@ -156,7 +158,7 @@ export function renderAddRepoModal({ onSync, onClose }) {
   hint.className = 'pl-field-hint';
   hint.innerHTML = 'A GitHub <code>owner/repo</code> or a Git repository URL.';
 
-  const toggleRow = document.createElement('label');
+  const toggleRow = document.createElement('div');
   toggleRow.className = 'pl-toggle-row';
   const toggleTxt = document.createElement('div');
   const tt = document.createElement('div');
@@ -166,11 +168,8 @@ export function renderAddRepoModal({ onSync, onClose }) {
   ts.className = 'pl-toggle-sub';
   ts.textContent = 'Keep plugins up to date when the repository changes on GitHub.';
   toggleTxt.append(tt, ts);
-  const chk = document.createElement('input');
-  chk.type = 'checkbox';
-  chk.className = 'pl-switch';
-  chk.checked = true;
-  toggleRow.append(toggleTxt, chk);
+  const sw = createSwitchToggle({ checked: true, ariaLabel: 'Sync automatically' });
+  toggleRow.append(toggleTxt, sw.el);
 
   const preview = document.createElement('div');
   preview.className = 'pl-repo-preview';
@@ -198,7 +197,7 @@ export function renderAddRepoModal({ onSync, onClose }) {
     const url = previewRepoUrl(val);
     if (url) {
       preview.hidden = false;
-      preview.innerHTML = `Will add <code></code>`;
+      preview.innerHTML = 'Will add <code></code>';
       preview.querySelector('code').textContent = url;
     } else {
       preview.hidden = true;
@@ -214,7 +213,7 @@ export function renderAddRepoModal({ onSync, onClose }) {
     syncBtn.disabled = true;
     syncBtn.textContent = 'Syncing…';
     try {
-      await onSync({ source: val, autoUpdate: chk.checked });
+      await onSync({ source: val, autoUpdate: sw.isChecked() });
     } catch (err) {
       errEl.hidden = false;
       errEl.textContent = err.message || 'Failed to add marketplace.';
@@ -225,7 +224,7 @@ export function renderAddRepoModal({ onSync, onClose }) {
 
   form.append(warn, label, input, hint, toggleRow, preview, errEl, syncBtn, cancelBtn);
   modal.append(form);
-  setTimeout(() => input.focus(), 40);
+  if (typeof input.focus === 'function') setTimeout(() => input.focus(), 40);
   return backdrop;
 }
 
@@ -252,21 +251,13 @@ export function renderAddConnectorModal({ onSubmit, onClose }) {
 
   const nameIn = document.createElement('input');
   nameIn.className = 'pl-input';
-  nameIn.placeholder = 'cryptowisser-news';
+  nameIn.placeholder = 'my-mcp-server';
   nameIn.required = true;
 
-  const transSel = document.createElement('select');
-  transSel.className = 'pl-input';
-  for (const [v, lbl] of [['http', 'Remote HTTP (Streamable MCP)'], ['sse', 'Remote SSE'], ['stdio', 'Local command (stdio)']]) {
-    const o = document.createElement('option');
-    o.value = v;
-    o.textContent = lbl;
-    transSel.append(o);
-  }
-
+  let transport = 'http';
   const urlIn = document.createElement('input');
   urlIn.className = 'pl-input';
-  urlIn.placeholder = 'https://www.cryptowisser.com/mcp/server';
+  urlIn.placeholder = 'https://example.com/mcp/server';
   const urlGrp = makeField('Connector URL', urlIn, 'Full https:// endpoint of the MCP server.');
 
   const cmdIn = document.createElement('input');
@@ -280,12 +271,23 @@ export function renderAddConnectorModal({ onSubmit, onClose }) {
   headerIn.placeholder = 'Authorization: Bearer ... (optional)';
   const hdrGrp = makeField('Header (optional)', headerIn);
 
-  transSel.addEventListener('change', () => {
-    const isStdio = transSel.value === 'stdio';
-    urlGrp.hidden = isStdio;
-    hdrGrp.hidden = isStdio;
-    cmdGrp.hidden = !isStdio;
+  const transSel = createCustomSelect({
+    label: 'Transport type',
+    value: transport,
+    options: [
+      { value: 'http', label: 'Remote HTTP (Streamable MCP)', hint: 'Recommended for hosted servers' },
+      { value: 'sse', label: 'Remote SSE', hint: 'Legacy Server-Sent Events endpoint' },
+      { value: 'stdio', label: 'Local command (stdio)', hint: 'Spawn a local MCP executable' },
+    ],
+    onChange: (val) => {
+      transport = val;
+      const isStdio = val === 'stdio';
+      urlGrp.hidden = isStdio;
+      hdrGrp.hidden = isStdio;
+      cmdGrp.hidden = !isStdio;
+    },
   });
+  transSel.el.classList.add('pl-cselect-full');
 
   const errEl = document.createElement('div');
   errEl.className = 'pl-form-err';
@@ -305,7 +307,6 @@ export function renderAddConnectorModal({ onSubmit, onClose }) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     errEl.hidden = true;
-    const transport = transSel.value;
     const payload = { name: nameIn.value.trim(), transport, scope: 'user' };
     if (transport === 'stdio') {
       const parts = cmdIn.value.trim().split(/\s+/).filter(Boolean);
@@ -333,7 +334,7 @@ export function renderAddConnectorModal({ onSubmit, onClose }) {
 
   form.append(
     makeField('Name', nameIn),
-    makeField('Transport', transSel),
+    makeField('Transport', transSel.el),
     urlGrp,
     cmdGrp,
     hdrGrp,
@@ -342,7 +343,7 @@ export function renderAddConnectorModal({ onSubmit, onClose }) {
     cancelBtn,
   );
   modal.append(form);
-  setTimeout(() => nameIn.focus(), 40);
+  if (typeof nameIn.focus === 'function') setTimeout(() => nameIn.focus(), 40);
   return backdrop;
 }
 
@@ -370,34 +371,34 @@ export function renderCreatePluginModal({ onSubmit, onClose }) {
   descIn.className = 'pl-input';
   descIn.placeholder = 'Brief description of what this plugin provides';
 
-  const kindSel = document.createElement('select');
-  kindSel.className = 'pl-input';
-  for (const [v, lbl] of [['skill', 'Skill (SKILL.md)'], ['command', 'Slash command'], ['hook', 'Lifecycle hook'], ['connector', 'MCP connector']]) {
-    const o = document.createElement('option');
-    o.value = v;
-    o.textContent = lbl;
-    kindSel.append(o);
-  }
+  let kind = 'skill';
+  let hookEvent = 'PostToolUse';
 
   const instrArea = document.createElement('textarea');
   instrArea.className = 'pl-input pl-textarea';
   instrArea.placeholder = 'Instructions for Claude when this skill or command runs…';
   const instrGrp = makeField('Instructions', instrArea);
 
-  const hookEvSel = document.createElement('select');
-  hookEvSel.className = 'pl-input';
-  for (const ev of ['PostToolUse', 'PreToolUse', 'Stop', 'SessionStart']) {
-    const o = document.createElement('option');
-    o.value = ev;
-    o.textContent = ev;
-    hookEvSel.append(o);
-  }
+  const hookEvSel = createCustomSelect({
+    label: 'Hook event',
+    value: hookEvent,
+    options: [
+      { value: 'PostToolUse', label: 'PostToolUse' },
+      { value: 'PreToolUse', label: 'PreToolUse' },
+      { value: 'Stop', label: 'Stop' },
+      { value: 'SessionStart', label: 'SessionStart' },
+    ],
+    onChange: (val) => { hookEvent = val; },
+  });
+  hookEvSel.el.classList.add('pl-cselect-full');
+
   const hookCmdIn = document.createElement('input');
   hookCmdIn.className = 'pl-input';
   hookCmdIn.placeholder = 'echo "checked"';
   const hookGrp = document.createElement('div');
+  hookGrp.className = 'pl-stack-gap';
   hookGrp.hidden = true;
-  hookGrp.append(makeField('Hook event', hookEvSel), makeField('Shell command', hookCmdIn));
+  hookGrp.append(makeField('Hook event', hookEvSel.el), makeField('Shell command', hookCmdIn));
 
   const mcpUrlIn = document.createElement('input');
   mcpUrlIn.className = 'pl-input';
@@ -405,12 +406,23 @@ export function renderCreatePluginModal({ onSubmit, onClose }) {
   const mcpGrp = makeField('MCP server URL', mcpUrlIn);
   mcpGrp.hidden = true;
 
-  kindSel.addEventListener('change', () => {
-    const k = kindSel.value;
-    instrGrp.hidden = k === 'hook' || k === 'connector';
-    hookGrp.hidden = k !== 'hook';
-    mcpGrp.hidden = k !== 'connector';
+  const kindSel = createCustomSelect({
+    label: 'Plugin type',
+    value: kind,
+    options: [
+      { value: 'skill', label: 'Skill (SKILL.md)', hint: 'Reusable instructions & workflows' },
+      { value: 'command', label: 'Slash command', hint: 'Invoked via /plugin:name' },
+      { value: 'hook', label: 'Lifecycle hook', hint: 'Runs on tool/session events' },
+      { value: 'connector', label: 'MCP connector', hint: 'Connects an external MCP server' },
+    ],
+    onChange: (val) => {
+      kind = val;
+      instrGrp.hidden = val === 'hook' || val === 'connector';
+      hookGrp.hidden = val !== 'hook';
+      mcpGrp.hidden = val !== 'connector';
+    },
   });
+  kindSel.el.classList.add('pl-cselect-full');
 
   const errEl = document.createElement('div');
   errEl.className = 'pl-form-err';
@@ -436,9 +448,9 @@ export function renderCreatePluginModal({ onSubmit, onClose }) {
       await onSubmit({
         name: nameIn.value.trim(),
         description: descIn.value.trim(),
-        kind: kindSel.value,
+        kind,
         instructions: instrArea.value,
-        hookEvent: hookEvSel.value,
+        hookEvent,
         hookCommand: hookCmdIn.value.trim(),
         mcpUrl: mcpUrlIn.value.trim(),
       });
@@ -453,7 +465,7 @@ export function renderCreatePluginModal({ onSubmit, onClose }) {
   form.append(
     makeField('Name', nameIn),
     makeField('Description', descIn),
-    makeField('Type', kindSel),
+    makeField('Type', kindSel.el),
     instrGrp,
     hookGrp,
     mcpGrp,
@@ -462,7 +474,7 @@ export function renderCreatePluginModal({ onSubmit, onClose }) {
     cancelBtn,
   );
   modal.append(form);
-  setTimeout(() => nameIn.focus(), 40);
+  if (typeof nameIn.focus === 'function') setTimeout(() => nameIn.focus(), 40);
   return backdrop;
 }
 

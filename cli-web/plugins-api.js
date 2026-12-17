@@ -51,9 +51,79 @@ const ALLOWED_OFFICIAL_NAMES = new Set([
   'knowledge-work-plugins',
 ]);
 
+const CATALOG_CACHE_VERSION = 2;
 const CATALOG_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const DETAIL_TTL_MS = 60 * 60 * 1000; // 1 hour
 const LOCAL_MKT_NAME = 'clew-local';
+
+function extractHostname(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || '').trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return u.hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+function stripSubdomainPrefixes(host) {
+  return String(host || '').toLowerCase().replace(/^(?:mcp|api|www|app|docs|help)\./i, '');
+}
+
+function extractFirstUrl(text) {
+  const m = String(text || '').match(/https?:\/\/[^\s)"'<>]+/i);
+  return m ? m[0] : '';
+}
+
+function resolveBrandIcons(entry, sourceInfo, authorUrl, mcpUrl) {
+  // Purely dynamic derivation from manifest fields — zero hardcoded brand names.
+  const isCodeHost = (h) => /^(?:www\.)?(?:github|gitlab|bitbucket)\.com$/i.test(h);
+  const candidates = [];
+  const pushFavicon = (rawUrl) => {
+    const rawHost = extractHostname(rawUrl);
+    if (!rawHost || isCodeHost(rawHost)) return;
+    const rootHost = stripSubdomainPrefixes(rawHost);
+    candidates.push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(rootHost)}&sz=128`);
+    candidates.push(`https://icons.duckduckgo.com/ip3/${encodeURIComponent(rootHost)}.ico`);
+  };
+
+  // 1. Official company domain from homepage (non-GitHub/GitLab)
+  pushFavicon(entry.homepage);
+  // 2. Real MCP endpoint domain (works for linear.app, gitlab.com, custom connectors, etc.)
+  if (mcpUrl) {
+    const mcpHost = extractHostname(mcpUrl);
+    if (mcpHost) {
+      const rootHost = stripSubdomainPrefixes(mcpHost);
+      candidates.push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(rootHost)}&sz=128`);
+      candidates.push(`https://icons.duckduckgo.com/ip3/${encodeURIComponent(rootHost)}.ico`);
+    }
+  }
+  // 3. GitHub org/owner avatar (official org logo for Slack, Notion, Figma, Atlassian, Adobe, etc.)
+  const repoOwner = sourceInfo && sourceInfo.repo ? String(sourceInfo.repo).split('/')[0] : '';
+  if (repoOwner && repoOwner.toLowerCase() !== 'anthropics') {
+    candidates.push(`https://github.com/${encodeURIComponent(repoOwner)}.png?size=96`);
+  }
+  // 4. Author URL domain
+  pushFavicon(authorUrl);
+  // 5. Fallback: URL embedded in description (e.g. Asana's mcp.asana.com)
+  const descUrl = extractFirstUrl(entry.description);
+  if (descUrl) pushFavicon(descUrl);
+  // 6. Last-resort dynamic GitHub org avatar derived from author name or plugin slug
+  // (never for Anthropic's own internal ./plugins/* skills, which use the spark tile).
+  const isAnthropicLocal = sourceInfo && sourceInfo.sourceType === 'local'
+    && !String(sourceInfo.subPath || '').toLowerCase().startsWith('external_plugins/')
+    && String(sourceInfo.repo || '').toLowerCase().startsWith('anthropics/');
+  if (!isAnthropicLocal) {
+    const authorSlug = entry.author && entry.author.name
+      ? String(entry.author.name).toLowerCase().replace(/[^a-z0-9-]+/g, '').trim()
+      : '';
+    if (authorSlug && !/^anthropic/.test(authorSlug)) {
+      candidates.push(`https://github.com/${encodeURIComponent(authorSlug)}.png?size=96`);
+    }
+  }
+
+  return [...new Set(candidates.filter(Boolean))];
+}
 
 function safeReadJson(filePath, fallback) {
   try {
@@ -217,9 +287,10 @@ function prettyName(slug) {
     .join(' ');
 }
 
-function inferKindAndComponents(entry, sourceInfo) {
+function inferKindAndComponents(entry, sourceInfo, hasRealMcp = false) {
   const name = String(entry.name || '').toLowerCase();
   const desc = String(entry.description || '').toLowerCase();
+  const srcLabel = String(sourceInfo.sourceLabel || '').toLowerCase();
   const tags = Array.isArray(entry.tags) ? entry.tags.map((t) => String(t).toLowerCase()) : [];
   const keywords = Array.isArray(entry.keywords) ? entry.keywords.map((t) => String(t).toLowerCase()) : [];
   const allTags = new Set([...tags, ...keywords]);
@@ -227,17 +298,15 @@ function inferKindAndComponents(entry, sourceInfo) {
   const cat = String(entry.category || '').toLowerCase();
 
   const components = [];
-  const hasMcp = Boolean(entry.mcpServers)
-    || subPath.startsWith('external_plugins/')
-    || name.includes('mcp')
-    || allTags.has('mcp')
-    || allTags.has('connector')
-    || /\bmcp\b|connector|workspace integration|issue tracker|project management/.test(desc);
+  const isExternalPlugin = subPath.startsWith('external_plugins/');
+  const repoLooksMcp = /\bmcp\b|mcp[-_]server|mcp[-_]plugin/.test(`${name} ${srcLabel}`);
+  const descLooksConnector = /\bmcp\b|\bconnector\b|workspace integration|issue tracker|project management|collaboration tools|connect to\b|connects claude/.test(desc);
+  const hasMcp = Boolean(hasRealMcp || entry.mcpServers || isExternalPlugin || repoLooksMcp || allTags.has('mcp') || allTags.has('connector') || descLooksConnector);
   const hasSkill = Boolean(entry.skills)
     || name.includes('skill')
     || allTags.has('skill')
     || allTags.has('skills')
-    || /\bskills?\b|workflow|playbook|checklist|guide/.test(desc);
+    || /\bskills?\b|playbook|checklist|style guide|tdd|brainstorming/.test(desc);
   const hasHook = Boolean(entry.hooks) || allTags.has('hook') || allTags.has('hooks') || /\bhooks?\b/.test(desc);
   const hasLsp = Boolean(entry.lspServers) || name.endsWith('-lsp') || allTags.has('lsp');
   const hasAgent = Boolean(entry.agents) || allTags.has('agent') || allTags.has('agents');
@@ -254,26 +323,39 @@ function inferKindAndComponents(entry, sourceInfo) {
   }
 
   let kind = 'plugin';
-  if (hasMcp && !hasSkill) kind = 'connector';
-  else if (subPath.startsWith('external_plugins/')) kind = 'connector';
-  else if (hasMcp && (cat === 'database' || cat === 'monitoring' || cat === 'deployment' || /\bmcp server\b/.test(desc))) kind = 'connector';
-  else if (hasSkill || hasHook || hasCmd || hasAgent) kind = 'skill';
-  else if (hasLsp) kind = 'plugin';
-  else if (hasMcp) kind = 'connector';
+  if (isExternalPlugin || repoLooksMcp || (hasMcp && !Boolean(entry.skills) && !/\bteach(?:es)? claude|\bskill library|\bskills?\b/.test(desc))) {
+    kind = 'connector';
+  } else if (hasSkill || hasHook || hasCmd || hasAgent) {
+    kind = 'skill';
+  } else if (hasLsp) {
+    kind = 'plugin';
+  } else if (hasMcp) {
+    kind = 'connector';
+  }
 
   return { kind, components };
 }
 
-function normalizeEntry(entry, marketplaceName, marketplaceRepo, isOfficialMkt, installsMap) {
+function normalizeEntry(entry, marketplaceName, marketplaceRepo, isOfficialMkt, installsMap, enrichedMeta = null) {
   const name = String(entry.name || '').trim();
   if (!name) return null;
   const pluginId = `${name}@${marketplaceName}`;
   const sourceInfo = extractSourceInfo(entry.source, marketplaceRepo);
-  const { kind, components } = inferKindAndComponents(entry, sourceInfo);
-  const authorName = entry.author && typeof entry.author === 'object'
-    ? String(entry.author.name || '').trim()
-    : '';
-  const isAnthropicAuthor = /^anthropic/i.test(authorName);
+  const mergedAuthor = (entry.author && typeof entry.author === 'object' && entry.author.name)
+    ? entry.author
+    : (enrichedMeta && enrichedMeta.author ? enrichedMeta.author : null);
+  const enrichedEntry = {
+    ...entry,
+    author: mergedAuthor || entry.author,
+    homepage: entry.homepage || (enrichedMeta && enrichedMeta.homepage) || '',
+  };
+  const mcpUrl = (enrichedMeta && enrichedMeta.mcpUrl) || '';
+  const { kind, components } = inferKindAndComponents(enrichedEntry, sourceInfo, Boolean(mcpUrl));
+  const authorName = mergedAuthor && mergedAuthor.name ? String(mergedAuthor.name).trim() : '';
+  const authorUrl = mergedAuthor && mergedAuthor.url ? String(mergedAuthor.url) : '';
+  const isExternalPath = String(sourceInfo.subPath || '').toLowerCase().startsWith('external_plugins/');
+  const isAnthropicAuthor = /^anthropic/i.test(authorName)
+    || (!authorName && isOfficialMkt && sourceInfo.sourceType === 'local' && !isExternalPath);
   const isVerified = Boolean(
     isOfficialMkt && (
       isAnthropicAuthor
@@ -283,21 +365,24 @@ function normalizeEntry(entry, marketplaceName, marketplaceRepo, isOfficialMkt, 
     ),
   );
   const installs = installsMap.get(pluginId) || 0;
+  const iconUrls = isAnthropicAuthor
+    ? []
+    : resolveBrandIcons(enrichedEntry, sourceInfo, authorUrl, mcpUrl);
 
   return {
     pluginId,
     name,
     displayName: entry.displayName || prettyName(name),
     description: String(entry.description || '').trim(),
-    authorName: authorName || (sourceInfo.repo ? sourceInfo.repo.split('/')[0] : (isOfficialMkt ? 'Anthropic' : marketplaceName)),
-    authorEmail: entry.author && entry.author.email ? String(entry.author.email) : '',
-    authorUrl: entry.author && entry.author.url ? String(entry.author.url) : '',
+    authorName: authorName || (sourceInfo.repo && sourceInfo.repo.split('/')[0] !== 'anthropics' ? sourceInfo.repo.split('/')[0] : (isAnthropicAuthor ? 'Anthropic' : marketplaceName)),
+    authorEmail: mergedAuthor && mergedAuthor.email ? String(mergedAuthor.email) : '',
+    authorUrl,
     category: entry.category ? String(entry.category).toLowerCase() : 'general',
     tags: Array.isArray(entry.tags) ? entry.tags.slice(0, 12) : [],
     keywords: Array.isArray(entry.keywords) ? entry.keywords.slice(0, 12) : [],
     version: entry.version ? String(entry.version) : '',
     license: entry.license ? String(entry.license) : '',
-    homepage: entry.homepage ? String(entry.homepage) : '',
+    homepage: enrichedEntry.homepage ? String(enrichedEntry.homepage) : '',
     repository: entry.repository ? String(entry.repository) : (sourceInfo.repo ? `https://github.com/${sourceInfo.repo}` : ''),
     marketplaceName,
     marketplaceOfficial: isOfficialMkt,
@@ -311,6 +396,7 @@ function normalizeEntry(entry, marketplaceName, marketplaceRepo, isOfficialMkt, 
     sourceRef: sourceInfo.ref,
     sourceLabel: sourceInfo.sourceLabel,
     installs,
+    iconUrls,
   };
 }
 
@@ -481,7 +567,15 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         const key = `${scope}:${name}`;
         if (seenMcp.has(key)) continue;
         seenMcp.add(key);
-        mcpServers.push({ name, scope, ...maskMcpConfig(cfg) });
+        const masked = maskMcpConfig(cfg);
+        const mcpHost = masked.url ? stripSubdomainPrefixes(extractHostname(masked.url)) : '';
+        const iconUrls = mcpHost
+          ? [
+            `https://www.google.com/s2/favicons?domain=${encodeURIComponent(mcpHost)}&sz=128`,
+            `https://icons.duckduckgo.com/ip3/${encodeURIComponent(mcpHost)}.ico`,
+          ]
+          : [];
+        mcpServers.push({ name, scope, ...masked, iconUrls });
       }
     };
     addMcpDict(claudeJson.mcpServers, 'user');
@@ -524,9 +618,11 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     ]);
 
     const cache = {
+      version: CATALOG_CACHE_VERSION,
       fetchedAt: Date.now(),
       sources: {},
       installs: {},
+      enrichedMeta: {},
       warnings: [],
     };
 
@@ -538,6 +634,30 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         owner: officialR.value.owner || { name: 'Anthropic' },
         plugins: officialR.value.plugins,
       };
+      // Enrich external_plugins/* (tiny set of ~14 entries) with real plugin.json & .mcp.json
+      const externals = officialR.value.plugins.filter(
+        (p) => typeof p.source === 'string' && p.source.replace(/^\.\//, '').startsWith('external_plugins/'),
+      );
+      await Promise.allSettled(externals.map(async (p) => {
+        const sub = p.source.replace(/^\.\//, '').replace(/\/+$/, '');
+        const [mR, mcpR] = await Promise.allSettled([
+          fetchGitHubFileJson('anthropics/claude-plugins-official', `${sub}/.claude-plugin/plugin.json`),
+          fetchGitHubFileJson('anthropics/claude-plugins-official', `${sub}/.mcp.json`),
+        ]);
+        const meta = {};
+        if (mR.status === 'fulfilled' && mR.value) {
+          if (mR.value.author) meta.author = mR.value.author;
+          if (mR.value.homepage) meta.homepage = mR.value.homepage;
+        }
+        if (mcpR.status === 'fulfilled' && mcpR.value && typeof mcpR.value === 'object') {
+          const dict = mcpR.value.mcpServers && typeof mcpR.value.mcpServers === 'object' ? mcpR.value.mcpServers : mcpR.value;
+          const first = Object.values(dict).find((x) => x && typeof x === 'object' && x.url);
+          if (first && first.url) meta.mcpUrl = String(first.url);
+        }
+        if (Object.keys(meta).length) {
+          cache.enrichedMeta[`${p.name}@claude-plugins-official`] = meta;
+        }
+      }));
     } else {
       cache.warnings.push('Could not refresh anthropics/claude-plugins-official.');
     }
@@ -572,7 +692,10 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
   async function loadCatalogCache(forceRefresh = false) {
     const cachePath = getCatalogCachePath();
     const existing = safeReadJson(cachePath, null);
-    const fresh = existing && existing.fetchedAt && (Date.now() - existing.fetchedAt < CATALOG_TTL_MS);
+    const fresh = existing
+      && existing.version === CATALOG_CACHE_VERSION
+      && existing.fetchedAt
+      && (Date.now() - existing.fetchedAt < CATALOG_TTL_MS);
     if (fresh && !forceRefresh) return existing;
 
     if (!inflightCatalog) {
@@ -580,7 +703,7 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     }
     const fetched = await inflightCatalog;
     if (fetched) return fetched;
-    return existing || { fetchedAt: 0, sources: {}, installs: {}, warnings: ['Offline — showing local marketplaces only.'] };
+    return existing || { version: CATALOG_CACHE_VERSION, fetchedAt: 0, sources: {}, installs: {}, enrichedMeta: {}, warnings: ['Offline — showing local marketplaces only.'] };
   }
 
   async function buildCatalogResponse(forceRefresh = false) {
@@ -590,13 +713,15 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     ]);
 
     const installsMap = new Map(Object.entries(remote.installs || {}));
+    const enrichedMap = (remote.enrichedMeta && typeof remote.enrichedMeta === 'object') ? remote.enrichedMeta : {};
     const pluginMap = new Map();
 
     // 1. Official remote catalogs (always browsable even before cloning locally)
     for (const [mktName, srcData] of Object.entries(remote.sources || {})) {
       const isOfficial = ALLOWED_OFFICIAL_NAMES.has(mktName.toLowerCase());
       for (const entry of srcData.plugins || []) {
-        const norm = normalizeEntry(entry, mktName, srcData.repo, isOfficial, installsMap);
+        const pid = `${entry.name}@${mktName}`;
+        const norm = normalizeEntry(entry, mktName, srcData.repo, isOfficial, installsMap, enrichedMap[pid] || null);
         if (norm) pluginMap.set(norm.pluginId, norm);
       }
     }

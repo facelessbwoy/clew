@@ -3,6 +3,7 @@
  * real Anthropic marketplace data + clew-code's native plugin & MCP commands.
  */
 import { ICONS } from '../../js/components/icons.js';
+import { createCustomSelect } from '../../js/components/custom-select.js';
 import {
   addCustomConnector,
   addMarketplace,
@@ -18,7 +19,7 @@ import {
   updateMarketplace,
   uploadPlugin,
 } from './helpers/api.js';
-import { PLUGIN_ICONS, buildTile } from './helpers/format.js';
+import { PLUGIN_ICONS, buildTile, createSwitchToggle } from './helpers/format.js';
 import { renderPluginRow } from './components/pluginRow.js';
 import { renderPluginDetail } from './components/pluginDetail.js';
 import {
@@ -268,12 +269,12 @@ export function mountPluginsManager(root, { onClose, onPluginsChanged, onCreateW
           onInstall: handleInstall,
           onToggle: handleToggle,
           onUninstall: handleUninstall,
-          onCopyId: async (id) => {
+          onCopyText: async (txt, msg) => {
             try {
-              await navigator.clipboard.writeText(id);
-              showToast(`Copied ${id}`);
+              await navigator.clipboard.writeText(txt);
+              showToast(msg || `Copied ${txt}`);
             } catch {
-              showToast(id);
+              showToast(msg || txt);
             }
           },
         }));
@@ -472,45 +473,44 @@ export function mountPluginsManager(root, { onClose, onPluginsChanged, onCreateW
 
       scroll.append(head, toolbar, seg);
 
-      // Expandable filter bar (real categories & marketplaces)
+      // Expandable filter bar (custom dropdowns + pill switch, zero native <select>)
       if (st.filterOpen && st.catalog) {
         const fBar = document.createElement('div');
         fBar.className = 'pl-filter-bar';
 
-        const catSel = document.createElement('select');
-        catSel.className = 'pl-filter-sel';
-        catSel.innerHTML = '<option value="">All categories</option>';
-        for (const c of st.catalog.categories || []) {
-          const o = document.createElement('option');
-          o.value = c.name;
-          o.textContent = `${c.label} (${c.count})`;
-          if (st.category === c.name) o.selected = true;
-          catSel.append(o);
-        }
-        catSel.addEventListener('change', () => { st.category = catSel.value; st.listLimit = 40; render(); });
+        const catSel = createCustomSelect({
+          label: 'Filter by category',
+          value: st.category,
+          options: [
+            { value: '', label: 'All categories' },
+            ...(st.catalog.categories || []).map((c) => ({ value: c.name, label: `${c.label} (${c.count})` })),
+          ],
+          onChange: (val) => { st.category = val; st.listLimit = 40; render(); },
+        });
+        catSel.el.classList.add('pl-cselect-filter');
 
-        const mktSel = document.createElement('select');
-        mktSel.className = 'pl-filter-sel';
-        mktSel.innerHTML = '<option value="">All marketplaces</option>';
-        const mkts = new Set((st.catalog.plugins || []).map((p) => p.marketplaceName));
-        for (const m of mkts) {
-          const o = document.createElement('option');
-          o.value = m;
-          o.textContent = m;
-          if (st.marketplace === m) o.selected = true;
-          mktSel.append(o);
-        }
-        mktSel.addEventListener('change', () => { st.marketplace = mktSel.value; st.listLimit = 40; render(); });
+        const mkts = [...new Set((st.catalog.plugins || []).map((p) => p.marketplaceName))];
+        const mktSel = createCustomSelect({
+          label: 'Filter by marketplace',
+          value: st.marketplace,
+          options: [
+            { value: '', label: 'All marketplaces' },
+            ...mkts.map((m) => ({ value: m, label: m })),
+          ],
+          onChange: (val) => { st.marketplace = val; st.listLimit = 40; render(); },
+        });
+        mktSel.el.classList.add('pl-cselect-filter');
 
-        const offLbl = document.createElement('label');
-        offLbl.className = 'pl-mini-toggle';
-        const offChk = document.createElement('input');
-        offChk.type = 'checkbox';
-        offChk.checked = st.officialOnly;
-        offChk.addEventListener('change', () => { st.officialOnly = offChk.checked; render(); });
+        const offWrap = document.createElement('div');
+        offWrap.className = 'pl-mini-toggle';
+        const offSw = createSwitchToggle({
+          checked: st.officialOnly,
+          ariaLabel: 'Verified only',
+          onChange: (val) => { st.officialOnly = val; render(); },
+        });
         const offSpan = document.createElement('span');
-        offSpan.textContent = 'Verified only';
-        offLbl.append(offChk, offSpan);
+        offSpan.textContent = 'Verified';
+        offWrap.append(offSw.el, offSpan);
 
         const clearBtn = document.createElement('button');
         clearBtn.type = 'button';
@@ -523,7 +523,7 @@ export function mountPluginsManager(root, { onClose, onPluginsChanged, onCreateW
           render();
         });
 
-        fBar.append(catSel, mktSel, offLbl, clearBtn);
+        fBar.append(catSel.el, mktSel.el, offWrap, clearBtn);
         scroll.append(fBar);
       }
 

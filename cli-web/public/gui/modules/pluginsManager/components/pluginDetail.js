@@ -1,29 +1,22 @@
 /**
- * Plugin & Connector detail view (matches screenshots 050024 / 050029 using
- * strictly real fields from marketplace.json, plugin.json, .mcp.json, hooks.json,
- * skills/, commands/, agents/, README.md, and plugin-installs.json).
+ * Plugin & Connector detail view matching screenshots 050024 / 050029:
+ * - Zero native OS <select> menus (uses reusable createCustomSelect)
+ * - Real rendered markdown README / CONNECTORS guide via markdown.js
+ * - Copyable Connector URL card & real Anthropic manifest metadata
  */
+import { createCustomSelect } from '../../../js/components/custom-select.js';
+import { renderMarkdown } from '../../../js/components/markdown.js';
 import { PLUGIN_ICONS, buildTile, formatInstalls } from '../helpers/format.js';
 
-function makeKvRow(label, value, { isLink = false, href = '' } = {}) {
+function makeKvRow(label, value) {
   const row = document.createElement('div');
   row.className = 'pl-kv-row';
   const k = document.createElement('span');
   k.className = 'pl-kv-k';
   k.textContent = label;
-  let v;
-  if (isLink && href) {
-    v = document.createElement('a');
-    v.className = 'pl-kv-link';
-    v.href = href;
-    v.target = '_blank';
-    v.rel = 'noopener noreferrer';
-    v.innerHTML = `${value} ${PLUGIN_ICONS.ext}`;
-  } else {
-    v = document.createElement('span');
-    v.className = 'pl-kv-v';
-    v.textContent = value;
-  }
+  const v = document.createElement('span');
+  v.className = 'pl-kv-v';
+  v.textContent = value;
   row.append(k, v);
   return row;
 }
@@ -37,12 +30,12 @@ export function renderPluginDetail({
   onInstall,
   onToggle,
   onUninstall,
-  onCopyId,
+  onCopyText,
 }) {
   const wrap = document.createElement('div');
   wrap.className = 'pl-detail';
 
-  // Top nav bar: ← Search
+  // Top nav bar: ← Plugins
   const nav = document.createElement('div');
   nav.className = 'pl-detail-nav';
   const backBtn = document.createElement('button');
@@ -52,7 +45,7 @@ export function renderPluginDetail({
   backBtn.addEventListener('click', onBack);
   nav.append(backBtn);
 
-  // Hero actions row: icon + share + Install/Manage
+  // Hero actions row: real icon + share + custom scope dropdown + Add / Manage
   const heroTop = document.createElement('div');
   heroTop.className = 'pl-detail-hero-top';
   const heroTile = buildTile(plugin);
@@ -67,7 +60,7 @@ export function renderPluginDetail({
   shareBtn.title = `Copy "${plugin.pluginId}"`;
   shareBtn.setAttribute('aria-label', 'Copy plugin ID');
   shareBtn.innerHTML = PLUGIN_ICONS.share;
-  shareBtn.addEventListener('click', () => onCopyId(plugin.pluginId));
+  shareBtn.addEventListener('click', () => onCopyText(plugin.pluginId, `Copied ${plugin.pluginId}`));
   actions.append(shareBtn);
 
   const isBusy = busyId === plugin.pluginId;
@@ -88,27 +81,31 @@ export function renderPluginDetail({
     rmBtn.addEventListener('click', () => onUninstall(plugin));
     actions.append(rmBtn);
   } else {
-    const scopeSel = document.createElement('select');
-    scopeSel.className = 'pl-scope-select';
-    scopeSel.setAttribute('aria-label', 'Install scope');
-    for (const [val, label] of [['user', 'User'], ['project', 'Project'], ['local', 'Local']]) {
-      const opt = document.createElement('option');
-      opt.value = val;
-      opt.textContent = label;
-      scopeSel.append(opt);
-    }
+    let selectedScope = 'user';
+    const scopeSel = createCustomSelect({
+      label: 'Install scope',
+      value: selectedScope,
+      options: [
+        { value: 'user', label: 'User', hint: 'Global for all projects' },
+        { value: 'project', label: 'Project', hint: 'Shared repo settings' },
+        { value: 'local', label: 'Local', hint: 'This repo only' },
+      ],
+      onChange: (val) => { selectedScope = val; },
+    });
+    scopeSel.el.classList.add('pl-cselect-inline');
+
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'pl-btn-primary';
     addBtn.disabled = isBusy;
     addBtn.textContent = isBusy ? 'Installing…' : 'Add';
-    addBtn.addEventListener('click', () => onInstall(plugin, scopeSel.value));
-    actions.append(scopeSel, addBtn);
+    addBtn.addEventListener('click', () => onInstall(plugin, selectedScope));
+    actions.append(scopeSel.el, addBtn);
   }
 
   heroTop.append(heroTile, actions);
 
-  // Title + byline
+  // Title (bold clean sans matching 050024) + byline
   const titleWrap = document.createElement('div');
   titleWrap.className = 'pl-detail-title-wrap';
   const titleRow = document.createElement('div');
@@ -152,7 +149,6 @@ export function renderPluginDetail({
 
   wrap.append(nav, heroTop, titleWrap, divider, desc);
 
-  // Loading indicator while fetching real GitHub files
   if (loadingDetail) {
     const loading = document.createElement('div');
     loading.className = 'pl-detail-loading';
@@ -160,14 +156,14 @@ export function renderPluginDetail({
     wrap.append(loading);
   }
 
-  // Real Connectors card (from .mcp.json)
+  // Real Connectors card matching 050029
   const mcpList = (detail && Array.isArray(detail.mcpServers)) ? detail.mcpServers : [];
   if (mcpList.length) {
     const sec = document.createElement('div');
     sec.className = 'pl-detail-section';
     const sh = document.createElement('div');
     sh.className = 'pl-section-h';
-    sh.textContent = `Connectors (${mcpList.length})`;
+    sh.textContent = mcpList.length === 1 ? 'Connectors' : `Connectors (${mcpList.length})`;
     sec.append(sh);
 
     for (const srv of mcpList) {
@@ -177,29 +173,33 @@ export function renderPluginDetail({
       head.className = 'pl-connector-head';
       const nameSpan = document.createElement('div');
       nameSpan.className = 'pl-connector-name';
-      nameSpan.innerHTML = `${PLUGIN_ICONS.plug}<span>${srv.name}</span>`;
+      nameSpan.innerHTML = `${PLUGIN_ICONS.plug}<span></span>`;
+      nameSpan.querySelector('span').textContent = srv.name;
       const typePill = document.createElement('span');
       typePill.className = 'pl-chip';
       typePill.textContent = String(srv.type || 'http').toUpperCase();
       head.append(nameSpan, typePill);
       card.append(head);
 
-      if (srv.url) {
+      const endpoint = srv.url || (srv.command ? [srv.command, ...(srv.args || [])].join(' ') : '');
+      if (endpoint) {
         const lbl = document.createElement('div');
         lbl.className = 'pl-connector-lbl';
-        lbl.textContent = 'Connector URL';
-        const val = document.createElement('div');
+        lbl.textContent = srv.url ? 'Connector URL' : 'Command';
+        const valRow = document.createElement('div');
+        valRow.className = 'pl-connector-url-row';
+        const val = document.createElement('span');
         val.className = 'pl-connector-code';
-        val.textContent = srv.url;
-        card.append(lbl, val);
-      } else if (srv.command) {
-        const lbl = document.createElement('div');
-        lbl.className = 'pl-connector-lbl';
-        lbl.textContent = 'Command';
-        const val = document.createElement('div');
-        val.className = 'pl-connector-code';
-        val.textContent = [srv.command, ...(srv.args || [])].join(' ');
-        card.append(lbl, val);
+        val.textContent = endpoint;
+        const cp = document.createElement('button');
+        cp.type = 'button';
+        cp.className = 'pl-icon-btn pl-copy-mini';
+        cp.title = 'Copy URL';
+        cp.setAttribute('aria-label', 'Copy connector endpoint');
+        cp.innerHTML = PLUGIN_ICONS.copy;
+        cp.addEventListener('click', () => onCopyText(endpoint, 'Copied connector URL'));
+        valRow.append(val, cp);
+        card.append(lbl, valRow);
       }
 
       if (Array.isArray(srv.envVarsNeeded) && srv.envVarsNeeded.length) {
@@ -261,7 +261,7 @@ export function renderPluginDetail({
     }
   }
 
-  // Developer & Manifest metadata (strictly real fields)
+  // Details table (real manifest metadata)
   const metaSec = document.createElement('div');
   metaSec.className = 'pl-detail-section';
   const mh = document.createElement('div');
@@ -269,8 +269,6 @@ export function renderPluginDetail({
   mh.textContent = 'Details';
   const metaCard = document.createElement('div');
   metaCard.className = 'pl-card pl-kv-list';
-
-  metaCard.append(makeKvRow('Plugin ID', plugin.pluginId));
   metaCard.append(makeKvRow('Developer', (manifest && manifest.author && manifest.author.name) || plugin.authorName || '—'));
   metaCard.append(makeKvRow('Marketplace', plugin.marketplaceName));
   if (plugin.category && plugin.category !== 'general') metaCard.append(makeKvRow('Category', plugin.category));
@@ -278,30 +276,56 @@ export function renderPluginDetail({
   if (version) metaCard.append(makeKvRow('Version', version));
   const license = (manifest && manifest.license) || plugin.license;
   if (license) metaCard.append(makeKvRow('License', license));
+  if (instTxt) metaCard.append(makeKvRow('Installs', instTxt));
   if (plugin.sourceLabel) metaCard.append(makeKvRow('Source', plugin.sourceLabel));
-  const homepage = (manifest && manifest.homepage) || plugin.homepage;
-  if (homepage && /^https?:\/\//i.test(homepage)) {
-    metaCard.append(makeKvRow('Homepage', 'Open link', { isLink: true, href: homepage }));
-  }
-  const repoUrl = (manifest && manifest.repository && typeof manifest.repository === 'string' ? manifest.repository : '') || plugin.repository;
-  if (repoUrl && /^https?:\/\//i.test(repoUrl)) {
-    metaCard.append(makeKvRow('Repository', 'View on GitHub', { isLink: true, href: repoUrl }));
-  }
   metaSec.append(mh, metaCard);
   wrap.append(metaSec);
 
-  // README / CONNECTORS preview
+  // More info links matching 050029
+  const links = [];
+  const homepage = (manifest && manifest.homepage) || plugin.homepage;
+  if (homepage && /^https?:\/\//i.test(homepage)) links.push(['Developer website', homepage]);
+  const repoUrl = (manifest && manifest.repository && typeof manifest.repository === 'string' ? manifest.repository : '') || plugin.repository;
+  if (repoUrl && /^https?:\/\//i.test(repoUrl) && repoUrl !== homepage) links.push(['Repository', repoUrl]);
+  if (links.length) {
+    const lSec = document.createElement('div');
+    lSec.className = 'pl-detail-section';
+    const lh = document.createElement('div');
+    lh.className = 'pl-section-h';
+    lh.textContent = 'More info';
+    const lList = document.createElement('div');
+    lList.className = 'pl-more-links';
+    for (const [label, href] of links) {
+      const a = document.createElement('a');
+      a.className = 'pl-more-link';
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.innerHTML = `${label} ${PLUGIN_ICONS.ext}`;
+      lList.append(a);
+    }
+    lSec.append(lh, lList);
+    wrap.append(lSec);
+  }
+
+  // Rendered Markdown README / CONNECTORS guide (reuses repo markdown.js!)
   const docText = detail && (detail.connectorsDoc || detail.readme);
   if (docText && docText.trim()) {
     const docSec = document.createElement('div');
     docSec.className = 'pl-detail-section';
     const dh = document.createElement('div');
     dh.className = 'pl-section-h';
-    dh.textContent = detail.connectorsDoc ? 'Connectors guide' : 'README';
-    const pre = document.createElement('pre');
-    pre.className = 'pl-readme-pre';
-    pre.textContent = docText.trim();
-    docSec.append(dh, pre);
+    dh.textContent = detail.connectorsDoc ? 'Connectors guide' : 'Overview';
+    const mdBox = document.createElement('div');
+    mdBox.className = 'pl-readme-md msg-text';
+    mdBox.innerHTML = renderMarkdown(docText.trim());
+    mdBox.addEventListener('click', (e) => {
+      const btn = e.target.closest && e.target.closest('.md-copy-btn');
+      if (!btn) return;
+      const codeEl = btn.closest('.md-code-wrap')?.querySelector('code');
+      if (codeEl) onCopyText(codeEl.textContent || '', 'Copied code');
+    });
+    docSec.append(dh, mdBox);
     wrap.append(docSec);
   }
 
