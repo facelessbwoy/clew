@@ -38,6 +38,156 @@ function safeParseJson(raw) {
 
 export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPermissionMode } = {}) {
   let lastToolKind = 'done';
+  // Maps child tool_use_id -> { parentToolUseId, subBlockId } so subagent tool_result
+  // events land inside the owning Agent card instead of polluting the main turn.
+  const subToolIndex = new Map();
+
+  function isAgentName(name) {
+    return name === 'Agent' || name === 'Task';
+  }
+
+  function handleSubagentSystemEvent(obj) {
+    const toolUseId = obj.tool_use_id;
+    if (!toolUseId) return;
+    const ref = store.getState().toolIndex[toolUseId];
+    if (!ref) return;
+    if (obj.subtype === 'task_started') {
+      updateBlock(ref.itemId, ref.blockId, (b) => ({
+        ...b,
+        subStartedAt: b.subStartedAt || Date.now(),
+        subDescription: obj.description || b.subDescription || '',
+        subType: obj.task_type || b.subType || '',
+        subPrompt: obj.prompt || b.subPrompt || '',
+      }));
+    } else if (obj.subtype === 'task_progress') {
+      updateBlock(ref.itemId, ref.blockId, (b) => ({
+        ...b,
+        subStartedAt: b.subStartedAt || Date.now(),
+        subProgress: {
+          description: obj.description || '',
+          summary: obj.summary || '',
+          lastToolName: obj.last_tool_name || '',
+          usage: obj.usage || null,
+        },
+      }));
+    } else if (obj.subtype === 'task_notification') {
+      const failed = obj.status === 'failed' || obj.status === 'stopped';
+      updateBlock(ref.itemId, ref.blockId, (b) => ({
+        ...b,
+        subEndedAt: Date.now(),
+        status: b.status === 'running' ? (failed ? 'err' : 'ok') : b.status,
+        isError: b.isError || failed,
+        subProgress: {
+          ...(b.subProgress || {}),
+          summary: obj.summary || b.subProgress?.summary || '',
+          usage: obj.usage || b.subProgress?.usage || null,
+        },
+      }));
+    }
+  }
+
+  function handleSubagentAssistantSnapshot(obj) {
+    const parentId = obj.parent_tool_use_id;
+    const ref = store.getState().toolIndex[parentId];
+    if (!ref) return false;
+    const content = obj.message && Array.isArray(obj.message.content) ? obj.message.content : [];
+    if (!content.length) return true;
+    const msgUuid = obj.uuid || '';
+
+    updateBlock(ref.itemId, ref.blockId, (parent) => {
+      const nextSub = Array.isArray(parent.subBlocks) ? parent.subBlocks.slice() : [];
+      for (const cb of content) {
+        if (!cb || !cb.type) continue;
+        if (cb.type === 'tool_use' && cb.id) {
+          const existingIdx = nextSub.findIndex((sb) => sb.type === 'tool_use' && sb.toolUseId === cb.id);
+          if (existingIdx !== -1) {
+            nextSub[existingIdx] = {
+              ...nextSub[existingIdx],
+              name: cb.name || nextSub[existingIdx].name,
+              input: cb.input ?? nextSub[existingIdx].input,
+            };
+          } else {
+            const subBlockId = store.makeId('stool');
+            nextSub.push({
+              id: subBlockId,
+              type: 'tool_use',
+              toolUseId: cb.id,
+              name: cb.name || 'Tool',
+              inputRaw: '',
+              input: cb.input ?? null,
+              status: 'running',
+              resultText: '',
+              isError: false,
+              open: false,
+            });
+            subToolIndex.set(cb.id, { parentToolUseId: parentId, subBlockId });
+          }
+        } else if (cb.type === 'thinking' && cb.thinking) {
+          const existingIdx = msgUuid
+            ? nextSub.findIndex((sb) => sb.type === 'thinking' && sb.msgUuid === msgUuid)
+            : -1;
+          if (existingIdx !== -1) {
+            nextSub[existingIdx] = { ...nextSub[existingIdx], text: cb.thinking, streaming: false };
+          } else {
+            nextSub.push({
+              id: store.makeId('sthink'),
+              type: 'thinking',
+              msgUuid,
+              text: cb.thinking,
+              durationMs: 0,
+              streaming: false,
+              open: false,
+            });
+          }
+        } else if (cb.type === 'text' && cb.text) {
+          const existingIdx = msgUuid
+            ? nextSub.findIndex((sb) => sb.type === 'text' && sb.msgUuid === msgUuid)
+            : -1;
+          if (existingIdx !== -1) {
+            nextSub[existingIdx] = { ...nextSub[existingIdx], text: cb.text, streaming: false };
+          } else {
+            nextSub.push({
+              id: store.makeId('stxt'),
+              type: 'text',
+              msgUuid,
+              text: cb.text,
+              streaming: false,
+            });
+          }
+        }
+      }
+      return {
+        ...parent,
+        subStartedAt: parent.subStartedAt || Date.now(),
+        subBlocks: nextSub,
+      };
+    });
+    return true;
+  }
+
+  function handleSubagentToolResult(block, parentToolUseId) {
+    const mapped = subToolIndex.get(block.tool_use_id);
+    const resolvedParentId = parentToolUseId || mapped?.parentToolUseId;
+    if (!resolvedParentId) return false;
+    const parentRef = store.getState().toolIndex[resolvedParentId];
+    if (!parentRef) return false;
+    const text = stringifyResultContent(block.content);
+    const isErr = Boolean(block.is_error);
+    updateBlock(parentRef.itemId, parentRef.blockId, (parent) => {
+      const nextSub = Array.isArray(parent.subBlocks) ? parent.subBlocks.slice() : [];
+      const idx = nextSub.findIndex((sb) => sb.type === 'tool_use' && sb.toolUseId === block.tool_use_id);
+      if (idx === -1) return parent;
+      nextSub[idx] = {
+        ...nextSub[idx],
+        status: isErr ? 'err' : 'ok',
+        isError: isErr,
+        resultText: text,
+        open: isErr ? true : nextSub[idx].open,
+      };
+      return { ...parent, subBlocks: nextSub };
+    });
+    return true;
+  }
 
   function resolveDisplayPermissionMode(reportedMode, fallbackMode) {
     const active = typeof getPermissionMode === 'function' ? getPermissionMode() : '';
@@ -97,6 +247,7 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
           resultText: '',
           isError: false,
           open: false,
+          ...(isAgentName(cb.name) ? { subStartedAt: Date.now(), subBlocks: [] } : {}),
         };
         if (cb.name === 'Write' || cb.name === 'NotebookEdit') lastToolKind = 'write';
         else if (cb.name === 'Edit') lastToolKind = 'edit';
@@ -163,6 +314,9 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
   }
 
   function handleAssistantSnapshot(obj) {
+    if (obj.parent_tool_use_id && handleSubagentAssistantSnapshot(obj)) {
+      return;
+    }
     const content = obj.message && Array.isArray(obj.message.content) ? obj.message.content : [];
     const hasWorkOrText = content.some((cb) => cb && (cb.type === 'tool_use' || (cb.type === 'text' && cb.text)));
     const asst = store.ensureActiveAssistant({ startWork: hasWorkOrText });
@@ -175,9 +329,11 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
             ...b,
             name: cb.name || b.name,
             input: cb.input ?? b.input,
+            ...(isAgentName(cb.name || b.name) ? { subStartedAt: b.subStartedAt || Date.now(), subBlocks: b.subBlocks || [] } : {}),
           }));
         } else {
           const blockId = store.makeId('tool');
+          const agent = isAgentName(cb.name);
           store.update((s) => {
             const idx = s.items.findIndex((it) => it.id === asst.id);
             if (idx === -1) return s;
@@ -195,6 +351,7 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
                 resultText: '',
                 isError: false,
                 open: false,
+                ...(agent ? { subStartedAt: Date.now(), subBlocks: [] } : {}),
               }],
             };
             return {
@@ -221,6 +378,9 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
     const content = obj.message && Array.isArray(obj.message.content) ? obj.message.content : [];
     for (const block of content) {
       if (!block || block.type !== 'tool_result') continue;
+      if (handleSubagentToolResult(block, obj.parent_tool_use_id)) {
+        continue;
+      }
       const ref = store.getState().toolIndex[block.tool_use_id];
       const text = stringifyResultContent(block.content);
       const isErr = Boolean(block.is_error);
@@ -232,6 +392,7 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
           isError: isErr,
           resultText: text,
           open: isErr ? true : b.open,
+          ...(isAgentName(b.name) ? { subEndedAt: Date.now() } : {}),
         }));
       }
     }
@@ -308,6 +469,10 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
           tools: Array.isArray(obj.tools) ? obj.tools : s.session.tools,
         },
       }));
+      return;
+    }
+    if (obj.type === 'system' && (obj.subtype === 'task_started' || obj.subtype === 'task_progress' || obj.subtype === 'task_notification')) {
+      handleSubagentSystemEvent(obj);
       return;
     }
     if (obj.type === 'stream_event') {

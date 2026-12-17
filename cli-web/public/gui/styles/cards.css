@@ -126,6 +126,242 @@
   gap: 6px;
 }
 
+/* Grok-style nested chat card for sub-agents (Agent / Task) */
+.agent-card {
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.agent-card.error {
+  border-color: var(--err);
+}
+
+.agent-head {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-head:hover {
+  background: var(--surface-press);
+}
+
+.agent-status-ring {
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1.5px solid var(--rule-strong);
+  color: var(--fg-muted);
+}
+
+.agent-status-ring.ok {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.agent-status-ring.err {
+  border-color: var(--err);
+  color: var(--err);
+}
+
+.agent-status-ring.running {
+  border-color: var(--accent);
+}
+
+.agent-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+  animation: agent-pulse 1.3s ease-in-out infinite;
+}
+
+@keyframes agent-pulse {
+  0%, 100% { opacity: 0.4; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+.agent-verb {
+  font-weight: 600;
+  color: var(--fg);
+  flex-shrink: 0;
+}
+
+.agent-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-muted);
+  font-weight: 450;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-type-chip {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--fg-dim);
+  background: var(--surface-press);
+  border-radius: 999px;
+  padding: 1px 6px;
+  flex-shrink: 0;
+}
+
+.agent-meta {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--fg-dim);
+  flex-shrink: 0;
+}
+
+.agent-chev {
+  display: inline-flex;
+  color: var(--fg-dim);
+  flex-shrink: 0;
+  transition: transform 0.14s ease;
+}
+
+.agent-card.open .agent-chev {
+  transform: rotate(180deg);
+}
+
+.agent-body {
+  border-top: 1px solid var(--rule);
+  padding: 10px 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 390px;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.agent-prompt-wrap {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.agent-prompt-bubble {
+  position: relative;
+  max-width: 88%;
+  padding: 8px 11px;
+  border-radius: 14px;
+  background: var(--user-bubble);
+  border: 1px solid var(--user-bubble-border);
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agent-prompt-bubble.truncatable {
+  padding-bottom: 6px;
+}
+
+.agent-prompt-text {
+  position: relative;
+}
+
+.agent-prompt-text.clamped {
+  max-height: calc(1.48em * 5);
+  overflow: hidden;
+}
+
+.agent-prompt-text.clamped::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2em;
+  background: linear-gradient(to bottom, transparent, var(--user-bubble));
+  pointer-events: none;
+}
+
+.agent-prompt-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 1px 0;
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.agent-prompt-toggle:hover {
+  color: var(--fg);
+}
+
+.agent-prompt-chev {
+  display: inline-flex;
+  transition: transform 0.14s ease;
+}
+
+.agent-prompt-toggle.expanded .agent-prompt-chev {
+  transform: rotate(180deg);
+}
+
+.agent-thought-row {
+  font-size: 11px;
+  color: var(--fg-dim);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.agent-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.agent-msg-text {
+  font-size: 12.5px;
+  line-height: 1.54;
+}
+
+.agent-msg-text p {
+  margin: 0 0 7px;
+}
+
+.agent-msg-text p:last-child {
+  margin-bottom: 0;
+}
+
+.agent-msg-text code {
+  font-size: 11px;
+}
+
+.agent-progress-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--fg-muted);
+  padding: 2px 0;
+}
+
 .tool-pre {
   margin: 0;
   padding: 8px 10px;

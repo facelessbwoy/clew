@@ -292,10 +292,19 @@ const transcript = mountTranscript(document.getElementById('gui-transcript'), {
       return { ...it, workedOpen: !it.workedOpen };
     });
   },
-  onToggleBlock: (itemId, blockId) => {
+  onToggleBlock: (itemId, blockId, subBlockId) => {
     store.mutateItem(itemId, (item) => ({
       ...item,
-      blocks: item.blocks.map((b) => (b.id === blockId ? { ...b, open: !b.open } : b)),
+      blocks: item.blocks.map((b) => {
+        if (b.id !== blockId) return b;
+        if (subBlockId && Array.isArray(b.subBlocks)) {
+          return {
+            ...b,
+            subBlocks: b.subBlocks.map((sb) => (sb.id === subBlockId ? { ...sb, open: !sb.open } : sb)),
+          };
+        }
+        return { ...b, open: !b.open };
+      }),
     }));
   },
   onPermissionDecision: (item, result) => {
