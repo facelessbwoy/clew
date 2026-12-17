@@ -314,20 +314,20 @@
   color: var(--err);
 }
 
-/* Composer quick '+' menu */
+/* Composer quick '+' menu (Skills | Camera | Local files) */
 .composer-pop {
   position: absolute;
-  left: 10px;
-  bottom: calc(100% + 6px);
-  width: 210px;
+  left: 8px;
+  bottom: calc(100% + 8px);
+  width: 248px;
   background: var(--surface-elevated);
   border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-md);
+  border-radius: 18px;
   box-shadow: var(--shadow-pop);
-  padding: 5px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   z-index: 45;
 }
 
@@ -336,14 +336,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 11px 12px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 12px;
   background: transparent;
   color: var(--fg);
-  font-size: 13px;
+  font-size: 14.5px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
@@ -352,10 +353,55 @@
   background: var(--surface-press);
 }
 
-.composer-pop-hint {
-  font-family: var(--mono);
-  font-size: 10.5px;
+.composer-pop-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.composer-pop-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--fg);
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+.composer-pop-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.composer-pop-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-press);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.composer-pop-chev {
+  display: inline-flex;
+  align-items: center;
   color: var(--fg-dim);
+}
+
+.composer-pop-divider {
+  height: 1px;
+  margin: 4px 10px;
+  background: var(--rule);
 }
 
 /* Composer orchestrator mode pill & floating popover (Auto mode / Manual) */

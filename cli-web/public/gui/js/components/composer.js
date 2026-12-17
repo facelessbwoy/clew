@@ -31,9 +31,7 @@ export function mountComposer(root, {
   onRemoveQueued,
   onPromoteQueued,
   onChangePermissionMode,
-  onNewChat,
-  onOpenInspector,
-  onOpenSettings,
+  onOpenPlugins,
 }) {
   const inner = document.createElement('div');
   inner.className = 'composer-inner';
@@ -71,24 +69,69 @@ export function mountComposer(root, {
 
   const pop = document.createElement('div');
   pop.className = 'composer-pop';
+  pop.setAttribute('role', 'menu');
   pop.hidden = true;
-  const addPopItem = (label, hint, fn) => {
+
+  let skillsBadgeEl = null;
+  const addPopItem = ({ icon, label, count = 0, showChevron = false, onClick }) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'composer-pop-item';
-    b.innerHTML = `<span>${label}</span>${hint ? `<span class="composer-pop-hint">${hint}</span>` : ''}`;
+    b.setAttribute('role', 'menuitem');
+
+    const leftGrp = document.createElement('span');
+    leftGrp.className = 'composer-pop-left';
+    const ic = document.createElement('span');
+    ic.className = 'composer-pop-ic';
+    ic.innerHTML = icon;
+    const lbl = document.createElement('span');
+    lbl.textContent = label;
+    leftGrp.append(ic, lbl);
+
+    const rightGrp = document.createElement('span');
+    rightGrp.className = 'composer-pop-right';
+    if (showChevron) {
+      const badge = document.createElement('span');
+      badge.className = 'composer-pop-badge';
+      badge.textContent = String(count);
+      badge.hidden = count <= 0;
+      skillsBadgeEl = badge;
+      const chev = document.createElement('span');
+      chev.className = 'composer-pop-chev';
+      chev.innerHTML = ICONS.chevRight;
+      rightGrp.append(badge, chev);
+    }
+
+    b.append(leftGrp, rightGrp);
     b.addEventListener('click', () => {
       pop.hidden = true;
       plusBtn.setAttribute('aria-expanded', 'false');
-      fn();
+      onClick();
     });
     pop.append(b);
   };
-  addPopItem('Upload files', '≤10MB', () => uploads.openPicker());
-  addPopItem('New chat', '', onNewChat);
-  addPopItem('Workspace & tools', '', onOpenInspector);
-  addPopItem('Settings', '', onOpenSettings);
-  addPopItem('Raw terminal CLI', '/', () => { window.location.href = '/'; });
+
+  addPopItem({
+    icon: ICONS.skillsMenu,
+    label: 'Skills',
+    count: 0,
+    showChevron: true,
+    onClick: () => { if (onOpenPlugins) onOpenPlugins(); },
+  });
+  const popDivider = document.createElement('div');
+  popDivider.className = 'composer-pop-divider';
+  popDivider.setAttribute('role', 'separator');
+  pop.append(popDivider);
+  addPopItem({
+    icon: ICONS.cameraMenu,
+    label: 'Camera',
+    onClick: () => uploads.openCamera(),
+  });
+  addPopItem({
+    icon: ICONS.localFilesMenu,
+    label: 'Local files',
+    onClick: () => uploads.openPicker(),
+  });
 
   plusBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -222,7 +265,7 @@ export function mountComposer(root, {
 
   right.append(modeWrap, stopInlineBtn, sendBtn);
   bar.append(left, right);
-  box.append(uploads.chipStripEl, uploads.errorEl, input, bar, pop, uploads.fileInputEl);
+  box.append(uploads.chipStripEl, uploads.errorEl, input, bar, pop, uploads.fileInputEl, uploads.cameraInputEl);
 
   inner.append(strip, queueStrip, box);
   root.innerHTML = '';
@@ -425,6 +468,12 @@ export function mountComposer(root, {
     },
     restoreAttachments: (list) => uploads.restoreAttachments(list),
     clearAttachments: (opts) => uploads.clear(opts),
+    setSkillsCount: (n) => {
+      if (!skillsBadgeEl) return;
+      const num = Number(n) || 0;
+      skillsBadgeEl.textContent = String(num);
+      skillsBadgeEl.hidden = num <= 0;
+    },
     setQueue: (items) => {
       queuedItems = Array.isArray(items) ? items : [];
       renderQueue();

@@ -2,7 +2,8 @@
  * Lightweight extension/name icon & accent mapper for the Workspace file tree.
  */
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
-const PREVIEWABLE_EXTS = new Set(['md', 'markdown', 'html', 'htm', 'json', 'png', 'jpg', 'jpeg', 'webp', 'gif']);
+const PDF_EXTS = new Set(['pdf']);
+const PREVIEWABLE_EXTS = new Set(['md', 'markdown', 'html', 'htm', 'json', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif']);
 
 const BADGE_MAP = {
   js: { glyph: 'JS', color: '#e5b567' },
@@ -18,6 +19,7 @@ const BADGE_MAP = {
   css: { glyph: '#', color: '#c792ea' },
   html: { glyph: '<>', color: '#e07076' },
   htm: { glyph: '<>', color: '#e07076' },
+  pdf: { glyph: 'PDF', color: '#e07076' },
   sh: { glyph: '$', color: '#5cc97d' },
   bash: { glyph: '$', color: '#5cc97d' },
   yml: { glyph: '!', color: '#d4a759' },
@@ -35,6 +37,10 @@ export function getFileExt(filePath) {
 
 export function isImageFile(filePath) {
   return IMAGE_EXTS.has(getFileExt(filePath));
+}
+
+export function isPdfFile(filePath) {
+  return PDF_EXTS.has(getFileExt(filePath));
 }
 
 export function isPreviewable(filePath) {

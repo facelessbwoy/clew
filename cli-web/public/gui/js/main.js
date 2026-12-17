@@ -318,10 +318,16 @@ const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
   onRemoveQueued: (id) => messageQueue.removeById(id),
   onPromoteQueued: (id) => messageQueue.promoteToNow(id),
   onChangePermissionMode: setOrchestratorMode,
-  onNewChat: startNewChat,
-  onOpenInspector: () => inspector.setOpen(true),
-  onOpenSettings: () => settingsPanel.setOpen(true),
+  onOpenPlugins: () => pluginsManager.setOpen(true),
 });
+
+fetch('/api/plugins/catalog', { cache: 'no-store' })
+  .then((r) => (r.ok ? r.json() : null))
+  .then((d) => {
+    const count = Number(d?.installedCount) || 0;
+    if (count > 0) composer.setSkillsCount(count);
+  })
+  .catch(() => {});
 
 messageQueue.subscribe((items) => composer.setQueue(items));
 

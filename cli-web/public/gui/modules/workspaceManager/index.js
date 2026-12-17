@@ -8,13 +8,16 @@ import { createEditor } from './editor.js';
 import { createFileTabs } from './fileTabs.js';
 import { createFileTree } from './fileTree.js';
 import { deleteFile, getDownloadUrl, listDir, readFileRaw, saveFile } from './helpers/api.js';
-import { getFileBadge, getFileExt, isImageFile, isPreviewable } from './helpers/fileIcons.js';
+import { getFileBadge, getFileExt, isImageFile, isPdfFile, isPreviewable } from './helpers/fileIcons.js';
 import { mountMiniBrowser } from './helpers/miniBrowser/index.js';
 import { getTouchedFiles } from './helpers/touchedFiles.js';
+import { createUploadsFolder, isUploadVirtualPath } from './helpers/uploadsFolder.js';
 import { createPreview } from './preview.js';
 import { createToolbar } from './toolbar.js';
 
 export function mountWorkspaceManager(root, { getState, onClose }) {
+  const uploadsFolder = createUploadsFolder();
+
   const wm = {
     open: false,
     browserOpen: false,
@@ -23,10 +26,11 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     loadingTree: false,
     dirCache: new Map(), // relDir -> entry[]
     expandedDirs: new Set(),
-    openTabs: [], // [{ path, savedContent, draftContent, isBinary, truncated, viewMode }]
+    openTabs: [], // [{ path, savedContent, draftContent, isBinary, truncated, viewMode, displayName?, previewUrl?, uploadKind?, size?, isUpload? }]
     query: '',
     searchResults: [],
     activePath: '',
+    activeMeta: null, // upload/file display metadata
     savedContent: '',
     draftContent: '',
     isBinary: false,
@@ -188,6 +192,8 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
       existing.isBinary = wm.isBinary;
       existing.truncated = wm.truncated;
       existing.viewMode = wm.viewMode;
+      existing.meta = wm.activeMeta;
+      existing.displayName = wm.activeMeta?.displayName || '';
     } else {
       wm.openTabs.push({
         path: wm.activePath,
@@ -196,6 +202,8 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
         isBinary: wm.isBinary,
         truncated: wm.truncated,
         viewMode: wm.viewMode,
+        meta: wm.activeMeta,
+        displayName: wm.activeMeta?.displayName || '',
       });
     }
   }
@@ -205,6 +213,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     wm.lastBrowserFile = '';
     if (!tab) {
       wm.activePath = '';
+      wm.activeMeta = null;
       wm.savedContent = '';
       wm.draftContent = '';
       wm.isBinary = false;
@@ -213,6 +222,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
       return;
     }
     wm.activePath = tab.path;
+    wm.activeMeta = tab.meta || null;
     wm.savedContent = tab.savedContent;
     wm.draftContent = tab.draftContent;
     wm.isBinary = tab.isBinary;
@@ -268,20 +278,40 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
   }
 
   function triggerDownload(filePath) {
+    const up = uploadsFolder.findByPath(filePath);
     const a = document.createElement('a');
-    a.href = getDownloadUrl(filePath, true);
-    a.download = filePath.split('/').pop() || 'file';
+    a.href = up ? up.previewUrl : getDownloadUrl(filePath, true);
+    a.download = up ? up.name : (filePath.split('/').pop() || 'file');
     document.body.append(a);
     a.click();
     a.remove();
   }
 
   async function ensureDir(dir = '') {
+    if (dir === uploadsFolder.UPLOADS_DIR) {
+      await uploadsFolder.refresh();
+      wm.dirCache.set(uploadsFolder.UPLOADS_DIR, uploadsFolder.getFileEntries());
+      if (wm.dirCache.has('')) {
+        const rest = (wm.dirCache.get('') || []).filter((e) => !e.isUploadsRoot);
+        wm.dirCache.set('', [uploadsFolder.getDirEntry(), ...rest]);
+      }
+      render();
+      return;
+    }
     wm.loadingTree = true;
     if (dir === '' && !wm.dirCache.has('')) render();
     try {
-      const data = await listDir(dir, '');
-      wm.dirCache.set(dir, Array.isArray(data.entries) ? data.entries : []);
+      const [data] = await Promise.all([
+        listDir(dir, ''),
+        dir === '' ? uploadsFolder.refresh() : Promise.resolve(),
+      ]);
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      if (dir === '') {
+        wm.dirCache.set(uploadsFolder.UPLOADS_DIR, uploadsFolder.getFileEntries());
+        wm.dirCache.set('', [uploadsFolder.getDirEntry(), ...entries.filter((e) => e.path !== uploadsFolder.UPLOADS_DIR)]);
+      } else {
+        wm.dirCache.set(dir, entries);
+      }
     } catch (err) {
       flashStatus(err.message, true);
     } finally {
@@ -312,8 +342,13 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     }
     searchTimer = setTimeout(async () => {
       try {
-        const data = await listDir('', wm.query);
-        wm.searchResults = Array.isArray(data.entries) ? data.entries : [];
+        const [data] = await Promise.all([
+          listDir('', wm.query),
+          uploadsFolder.refresh(),
+        ]);
+        const wsHits = Array.isArray(data.entries) ? data.entries : [];
+        const upHits = uploadsFolder.search(wm.query);
+        wm.searchResults = [...upHits, ...wsHits];
         render();
       } catch (err) {
         flashStatus(err.message, true);
@@ -333,10 +368,61 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
       render(true);
       return;
     }
-    if (isImageFile(filePath)) {
+
+    // Virtual Uploads/ directory entries (images, PDFs, or text files from /api/uploads)
+    if (isUploadVirtualPath(filePath)) {
+      const entry = uploadsFolder.findByPath(filePath);
+      if (!entry) {
+        flashStatus('Uploaded file not found or expired.', true);
+        return;
+      }
       wm.browserOpen = false;
       wm.lastBrowserFile = '';
       wm.activePath = filePath;
+      wm.activeMeta = {
+        displayName: entry.name,
+        previewUrl: entry.previewUrl,
+        uploadKind: entry.uploadKind,
+        size: entry.size,
+        isUpload: true,
+        uploadId: entry.uploadId,
+      };
+      if (entry.uploadKind === 'image' || entry.uploadKind === 'pdf') {
+        wm.isBinary = true;
+        wm.truncated = false;
+        wm.savedContent = '';
+        wm.draftContent = '';
+        wm.viewMode = 'preview';
+        syncActiveTab();
+        render();
+        return;
+      }
+      try {
+        const text = await uploadsFolder.readTextContent(entry);
+        wm.isBinary = false;
+        wm.truncated = false;
+        wm.savedContent = text;
+        wm.draftContent = text;
+        wm.viewMode = isPreviewable(entry.name) ? 'preview' : 'source';
+        syncActiveTab();
+        render(true);
+      } catch (err) {
+        flashStatus(err.message, true);
+      }
+      return;
+    }
+
+    if (isImageFile(filePath) || isPdfFile(filePath)) {
+      wm.browserOpen = false;
+      wm.lastBrowserFile = '';
+      wm.activePath = filePath;
+      wm.activeMeta = {
+        displayName: filePath.split('/').pop() || filePath,
+        previewUrl: getDownloadUrl(filePath, false),
+        uploadKind: isPdfFile(filePath) ? 'pdf' : 'image',
+        size: 0,
+        isUpload: false,
+      };
       wm.isBinary = true;
       wm.truncated = false;
       wm.savedContent = '';
@@ -353,6 +439,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
         return;
       }
       wm.activePath = data.path || filePath;
+      wm.activeMeta = null;
       wm.isBinary = false;
       wm.truncated = Boolean(data.truncated);
       wm.savedContent = String(data.content || '');
@@ -371,7 +458,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
   }
 
   async function handleSave() {
-    if (!wm.activePath || wm.isBinary || wm.saving) return;
+    if (!wm.activePath || wm.isBinary || wm.saving || wm.activeMeta?.isUpload) return;
     wm.saving = true;
     render();
     try {
@@ -409,8 +496,18 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
   }
 
   async function handleDelete(filePath) {
-    if (!window.confirm(`Delete ${filePath}?`)) return;
+    const up = uploadsFolder.findByPath(filePath);
+    const label = up ? `Uploads/${up.name}` : filePath;
+    if (!window.confirm(`Delete ${label}?`)) return;
     try {
+      if (up) {
+        await uploadsFolder.remove(up.uploadId);
+        if (findTab(filePath)) closeTab(filePath, { force: true });
+        else if (wm.activePath === filePath) applyTab(null);
+        await ensureDir(uploadsFolder.UPLOADS_DIR);
+        flashStatus(`Deleted ${label}`);
+        return;
+      }
       await deleteFile(filePath);
       if (findTab(filePath)) closeTab(filePath, { force: true });
       else if (wm.activePath === filePath) applyTab(null);
@@ -479,8 +576,9 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     const dirty = wm.draftContent !== wm.savedContent;
 
     const hasFile = Boolean(wm.activePath);
-    const htmlActive = hasFile && isHtmlFile(wm.activePath);
-    const canPreview = hasFile && isPreviewable(wm.activePath);
+    const effectiveName = wm.activeMeta?.displayName || wm.activePath;
+    const htmlActive = hasFile && !wm.activeMeta?.isUpload && isHtmlFile(wm.activePath);
+    const canPreview = hasFile && (Boolean(wm.activeMeta?.uploadKind === 'image' || wm.activeMeta?.uploadKind === 'pdf') || isPreviewable(effectiveName));
     const showPreview = hasFile && ((!canPreview || wm.isBinary) ? wm.isBinary : wm.viewMode === 'preview');
     const useMiniBrowser = wm.browserOpen || (htmlActive && showPreview);
 
@@ -545,9 +643,16 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     preview.el.hidden = !modeShowPreview;
 
     if (modeShowPreview) {
-      preview.update({ path: wm.activePath, content: wm.draftContent });
+      preview.update({
+        path: wm.activePath,
+        content: wm.draftContent,
+        displayName: wm.activeMeta?.displayName || '',
+        previewUrl: wm.activeMeta?.previewUrl || '',
+        uploadKind: wm.activeMeta?.uploadKind || '',
+        size: wm.activeMeta?.size || 0,
+      });
     } else {
-      editor.update({ path: wm.activePath, content: wm.draftContent, dirty, resetMode: resetEditorMode });
+      editor.update({ path: effectiveName, content: wm.draftContent, dirty, resetMode: resetEditorMode });
     }
   }
 

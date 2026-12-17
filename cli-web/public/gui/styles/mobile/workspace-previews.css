@@ -1,0 +1,31 @@
+/* Mobile overrides for Workspace media previews (<= 860px) */
+
+.wm-media-bar {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.wm-media-controls {
+  width: 100%;
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wm-media-controls::-webkit-scrollbar {
+  display: none;
+}
+
+.wm-media-btn {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.wm-img-stage {
+  padding: 10px;
+}
+
+.wm-pdf-stage {
+  padding: 16px;
+}

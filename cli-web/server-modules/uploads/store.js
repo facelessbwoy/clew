@@ -121,6 +121,26 @@ function createUploadStore({
     };
   }
 
+  function list() {
+    sweepExpired();
+    if (!fs.existsSync(rootDir)) return [];
+    let entries;
+    try {
+      entries = fs.readdirSync(rootDir);
+    } catch {
+      return [];
+    }
+    const items = [];
+    for (const entry of entries) {
+      if (!entry.endsWith('.meta.json')) continue;
+      const id = entry.slice(0, -'.meta.json'.length);
+      const meta = get(id);
+      if (meta) items.push(toPublic(meta));
+    }
+    items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return items;
+  }
+
   function sweepExpired(now = Date.now()) {
     if (!fs.existsSync(rootDir)) return 0;
     let swept = 0;
@@ -162,6 +182,7 @@ function createUploadStore({
     isValidId,
     save,
     get,
+    list,
     readBuffer,
     remove,
     toPublic,

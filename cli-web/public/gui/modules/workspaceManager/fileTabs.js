@@ -25,14 +25,14 @@ export function createFileTabs({ onSelectTab, onCloseTab }) {
       for (const tab of tabs) {
         const isActive = tab.path === activePath;
         const dirty = !tab.isBinary && tab.draftContent !== tab.savedContent;
-        const name = tab.path.split('/').pop() || tab.path;
-        const badge = getFileBadge(tab.path);
+        const name = tab.displayName || tab.path.split('/').pop() || tab.path;
+        const badge = getFileBadge(name);
 
         const pill = document.createElement('div');
         pill.className = `wm-file-tab${isActive ? ' active' : ''}`;
         pill.setAttribute('role', 'tab');
         pill.setAttribute('aria-selected', String(isActive));
-        pill.title = tab.path;
+        pill.title = tab.displayName ? `Uploads/${tab.displayName}` : tab.path;
 
         const main = document.createElement('button');
         main.type = 'button';

@@ -1,0 +1,9 @@
+/* Desktop overrides for Workspace media previews (>= 861px) */
+
+.wm-media-bar {
+  flex-wrap: nowrap;
+}
+
+.wm-img-stage {
+  padding: 24px;
+}

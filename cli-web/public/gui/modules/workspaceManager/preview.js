@@ -1,14 +1,17 @@
 /**
- * Safe Preview pane matching Screenshot_20261217-004037:
+ * Safe Preview pane:
+ * - Images (.png/.jpg/.jpeg/.webp/.gif): delegated to helpers/imagePreview.js (zoom + dims)
+ * - PDFs (.pdf): delegated to helpers/pdfPreview.js (native viewer + mobile card)
  * - Markdown (.md/.markdown): rendered via safe markdown.js
- * - HTML (.html/.htm): rendered inside sandboxed <iframe sandbox=""> (no scripts escaping)
+ * - HTML (.html/.htm): rendered inside sandboxed <iframe sandbox="">
  * - JSON (.json): pretty-printed with syntax highlighting
- * - Images (.png/.jpg/.jpeg/.webp/.gif): served from /api/workspace/download
  */
 import { renderMarkdown } from '../../js/components/markdown.js';
 import { highlightCode } from '../../js/components/syntax.js';
 import { getDownloadUrl } from './helpers/api.js';
-import { getFileExt, isImageFile } from './helpers/fileIcons.js';
+import { getFileExt, isImageFile, isPdfFile } from './helpers/fileIcons.js';
+import { createImagePreview } from './helpers/imagePreview.js';
+import { createPdfPreview } from './helpers/pdfPreview.js';
 
 export function createPreview() {
   const wrap = document.createElement('div');
@@ -16,20 +19,21 @@ export function createPreview() {
 
   return {
     el: wrap,
-    update({ path, content }) {
+    update({ path, content, displayName = '', previewUrl = '', uploadKind = '', size = 0 }) {
       wrap.innerHTML = '';
       if (!path) return;
-      const ext = getFileExt(path);
+      const effectiveName = displayName || path.split('/').pop() || path;
+      const ext = getFileExt(effectiveName);
+      const mediaSrc = previewUrl || getDownloadUrl(path, false);
+      const mediaDl = previewUrl || getDownloadUrl(path, true);
 
-      if (isImageFile(path)) {
-        const imgWrap = document.createElement('div');
-        imgWrap.className = 'wm-img-wrap';
-        const img = document.createElement('img');
-        img.src = getDownloadUrl(path, false);
-        img.alt = path;
-        img.className = 'wm-img';
-        imgWrap.append(img);
-        wrap.append(imgWrap);
+      if (uploadKind === 'image' || isImageFile(effectiveName)) {
+        wrap.append(createImagePreview({ src: mediaSrc, name: effectiveName, size }));
+        return;
+      }
+
+      if (uploadKind === 'pdf' || isPdfFile(effectiveName)) {
+        wrap.append(createPdfPreview({ src: mediaSrc, downloadSrc: mediaDl, name: effectiveName, size }));
         return;
       }
 
@@ -45,7 +49,7 @@ export function createPreview() {
         const frame = document.createElement('iframe');
         frame.className = 'wm-html-frame';
         frame.setAttribute('sandbox', '');
-        frame.setAttribute('title', `Preview of ${path}`);
+        frame.setAttribute('title', `Preview of ${effectiveName}`);
         frame.srcdoc = String(content || '');
         wrap.append(frame);
         return;
@@ -65,7 +69,7 @@ export function createPreview() {
 
       const fallback = document.createElement('div');
       fallback.className = 'wm-empty-pane';
-      fallback.textContent = 'Preview is available for Markdown, HTML, JSON, and images. Switch to Source to inspect or edit.';
+      fallback.textContent = 'Preview is available for Markdown, HTML, JSON, PDF, and images. Switch to Source to inspect or edit.';
       wrap.append(fallback);
     },
   };
