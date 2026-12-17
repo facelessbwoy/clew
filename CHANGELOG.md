@@ -5,6 +5,11 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Fixed (Sent File Cards Single-Row Horizontal Scroll — Follow-up after PR #41)
+- Changed `.msg-att-files` in `cli-web/public/gui/styles/uploads.css` from a vertical column to a single horizontally scrollable row (`flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none` + `::-webkit-scrollbar { display: none }`) with `min-width: 0; max-width: 100%;` so multiple sent file cards stay cleanly on one row without overflowing the chat transcript.
+- Set `flex: 0 0 auto` and compact uniform widths on `.msg-file-card` (`196px–240px` on mobile, `220px–280px` on desktop) so the next card peeks horizontally while single cards stay right-aligned above the user bubble.
+- Bumped `index.html` cache-busts (`messages.css?v=9`, `uploads.css?v=5`, `mobile/uploads.css?v=4`, `desktop/uploads.css?v=3`).
+
 ### Added & Changed (GitHub-style Notebook Viewer & `/skill` Slash Menu — PR #41)
 - **GitHub-style Jupyter Notebook (`.ipynb`) viewer:**
   - Added `cli-web/public/gui/modules/workspaceManager/helpers/notebookMarkdown.js` (GFM headings h1–h6 with anchors, pipe tables with column alignment, ordered/unordered/task lists, blockquotes, horizontal rules, syntax-highlighted fenced code + Copy, LaTeX `$...$` / `$$...$$` styling, strikethrough, safe links, and `attachment:` image resolution).
