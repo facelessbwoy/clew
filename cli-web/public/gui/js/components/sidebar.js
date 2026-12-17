@@ -13,7 +13,6 @@ export function mountSidebar(root, {
   onToggleSearch,
   onSearchChange,
   onOpenPlugins,
-  onOpenInspector,
   onOpenSettings,
   onSelectChat,
   onRenameChat,
@@ -60,7 +59,6 @@ export function mountSidebar(root, {
     mkAction(ICONS.newChat, 'New chat', onNewChat),
     mkAction(ICONS.search, 'Search', onToggleSearch),
     mkAction(ICONS.skills, 'Plugins', onOpenPlugins),
-    mkAction(ICONS.wrench, 'Tools & map', onOpenInspector),
   );
 
   // Inline search box
