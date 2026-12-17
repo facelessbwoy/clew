@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { getProxyProvider } = require('./providers');
 const { estimateInputTokens } = require('./tokens');
 const { handleMessagesRequest, probeProvider } = require('./openai-engine');
+const { findWebSearchTool, handleWebSearchRequest } = require('./web-search');
 
 const MAX_PROXY_BODY_BYTES = 25 * 1024 * 1024;
 const LOOPBACK_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -210,6 +211,25 @@ function createProxyHandler({ proxyToken }) {
       res.on('close', onClose);
 
       try {
+        // Intercept Anthropic-hosted web_search_20250305 requests and fulfill them
+        // server-side via Tavily (API key or keyless mode) before OpenAI translation
+        // strips hosted server tools.
+        const searchTool = findWebSearchTool(body);
+        if (searchTool) {
+          await handleWebSearchRequest({
+            res,
+            anthropicReq: body,
+            searchTool,
+            signal: abortCtrl.signal,
+            onDoneLog: ({ status, query, hits, mode, errorCode }) => {
+              const ms = Date.now() - startedAt;
+              console.log(
+                `[proxy/${provider.id}/web-search] ${reqId} mode=${mode} status=${status} ${ms}ms hits=${hits} query=${JSON.stringify(String(query || '').slice(0, 80))}${errorCode ? ` err=${errorCode}` : ''}`
+              );
+            },
+          });
+          return true;
+        }
         await handleMessagesRequest({
           res,
           anthropicReq: body,

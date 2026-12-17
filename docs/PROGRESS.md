@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#40**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#50**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -64,7 +64,17 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#37** | `04ae694` | Auto-collapse errored tool cards and remove redundant composer paperclip button. |
 | **#38** | `cb49dea` | Composer `+` menu (`Skills` + count, divider, `Camera`, `Local files`), `GET /api/uploads`, virtual `Uploads/` folder & preview modules. |
 | **#39** | `8071158` | Local `pdfjs-dist` in-app PDF `<canvas>` viewer (no mobile fallback card), `.ipynb` notebook viewer, and untouched `.docx`/`.xlsx`/`.pptx`/`.epub`/`.odt`/`.ods`/`.odp`/`.zip` uploads via `@<absPath>`. |
-| **#40** | _this PR_ | Fix upload network errors on mobile/Render (`FormData` + buffered bytes + retry + raw `fetch` fallback, `multipart.js`, drained error responses, `keepAliveTimeout = 65s`, `Content-Length` in `sendJson`), plus `CHANGELOG.md` and full documentation refresh. |
+| **#40** | `b6dbead` | Fix mobile/Render upload network errors (`FormData` + buffered bytes + retry + raw `fetch` fallback, `multipart.js`, drained error responses, `keepAliveTimeout = 65s`, `Content-Length` in `sendJson`), add `CHANGELOG.md`, and refresh docs. |
+| **#41** | `1426191` | GitHub-style Jupyter notebook viewer and `/skill` slash menu with inline chips. |
+| **#42** | `3a6b0ca` | Single-row sent file cards and open clicked file cards in Workspace Manager. |
+| **#43** | `44d4411` | Keep sent images + files together on one horizontal scrolling row with hidden scrollbar. |
+| **#44** | `864435e` | Living interactive `/buddy` companion (`server-modules/buddy/`, `modules/buddy/`). |
+| **#45** | `1ee3eef` | `/buddy` inline rename form (replacing `window.prompt()`) and left `>` chevron above composer. |
+| **#46** | `bbebe98` | Composer `3000`-char content-length counter and auto `pasted_content.txt` conversion (`fileUploads/textToFile.js`). |
+| **#47** | `49d4d38` | Modular queue UI (`modules/queueUi/`, `styles/{,mobile/,desktop/}queue.css`), `↑ Send` / `⋯` row actions, and busy split send pill `[ ↑ \| ▾ ]`. |
+| **#48** | `59bd87c` | Hide redundant inline Stop button while typing a queued message and make `↑ Send` / `⋯` queue buttons borderless. |
+| **#49** | `7d4009b` | Send queued messages individually (`messageQueue.dequeue()` instead of `drainBatch()`) and wire graceful resumable `control_request` `{ subtype: 'interrupt' }` interrupts to `clew-code`. |
+| **#50** | _this PR_ | Enable real-time `WebSearch` (Tavily proxy interceptor in `cli-web/proxy/web-search.js`, API key + keyless mode) and `WebFetch` (`skipWebFetchPreflight: true` in isolated `settings.json`). |
 
 ---
 
@@ -143,3 +153,55 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 - **`pdftoppm` not installed in `Dockerfile`:** `clew-code`'s CLI PDF image fallback expects `poppler-utils` if a model asks to rasterize PDFs via shell; adding `poppler-utils` to `Dockerfile` is a possible future enhancement. In-app GUI PDF preview uses client-side `pdfjs-dist` and does not need `pdftoppm`.
 - **No headless browser in the sandbox:** visual mobile/desktop screenshots cannot be captured locally; changes are verified with syntax checks, module import/export checks, unit tests, and live HTTP roundtrips on `:3000`.
 - **Core `clew-code` loop untouched for uploads:** file-format bridging (`@<absPath>`, native image/PDF blocks, in-app viewers) stays cleanly in the CLI↔frontend bridge (`cli-web/`).
+
+---
+
+## 7. Real-Time Web Search & Web Fetch Implementation (PR #50)
+
+### 7.1 Diagnosis in `clew-code/` and `cli-web/`
+1. **`WebSearch` (`clew-code/src/tools/WebSearchTool/WebSearchTool.ts`):**
+   - Does not execute a local search. It invokes a nested `queryModelWithStreaming()` call with `tools: []` and `extraToolSchemas: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 8, allowed_domains?, blocked_domains? }]`, expecting the upstream API to return `server_tool_use`, `web_search_tool_result`, and `text` blocks.
+   - `WebSearchTool.isEnabled()` returns `true` whenever `getAPIProvider() === 'firstParty'`, which is true even when `ANTHROPIC_BASE_URL` points at Clew's local proxy (`/proxy/nim/...`).
+   - `translateTools()` in `cli-web/proxy/schema.js` strips Anthropic-hosted server tools that lack `input_schema`, so NVIDIA NIM never received the search tool and searches returned nothing.
+2. **`WebFetch` (`clew-code/src/tools/WebFetchTool/utils.ts`):**
+   - Fetches URLs directly via `axios.get()`, converts HTML to Markdown with `turndown`, caches 15 min / 50 MB, and summarizes with `queryHaiku()` (already mapped to the active NIM model via `ANTHROPIC_DEFAULT_HAIKU_MODEL` / `ANTHROPIC_SMALL_FAST_MODEL`).
+   - Before fetching any URL, it calls `https://api.anthropic.com/api/web/domain_info?domain=<host>`. When blocked/unreachable/non-200, it throws `DomainCheckFailedError` and aborts without fetching the target URL.
+   - `clew-code` supports `skipWebFetchPreflight: true` in `settings.json` (`clew-code/src/utils/settings/types.ts:649`, verified in `clew-code/dist/main.js`), which `ensureIsolatedClaudeConfig()` was not setting.
+
+### 7.2 Architecture (Option 1 — Separate Proxy Module, Zero `clew-code/src/` Changes)
+- **`cli-web/proxy/web-search.js`** (new standalone module):
+  - `findWebSearchTool(anthropicReq)`: detects `type: 'web_search_20250305'` (or `name: 'web_search'` with `type.startsWith('web_search')`).
+  - `extractSearchQuery(anthropicReq)`: reads the last user message and strips the `"Perform a web search for the query: "` wrapper from `WebSearchTool.ts:266`.
+  - `resolveTavilyConfig()`: reads RAM runtime key `getRuntimeKey('tavily')` or `process.env.TAVILY_API_KEY` and optional `process.env.TAVILY_API_URL` (default `https://api.tavily.com`).
+    - Authenticated mode: sends `Authorization: Bearer <key>`.
+    - Keyless mode (per `tavily.com/agent-setup/SKILL.md` Path E): omits `Authorization` and sends `X-Tavily-Access-Mode: keyless` (rate-limited).
+  - `buildTavilyPayload(query, searchTool)`: builds `POST /search` JSON with `search_depth` (`TAVILY_SEARCH_DEPTH`, default `'basic'`), `max_results` (clamped `1..10`, default `8`, overridable via `TAVILY_MAX_RESULTS`), `include_answer: true`, `include_raw_content: false`, plus `include_domains` / `exclude_domains`.
+  - `executeTavilySearch(...)`: executes `fetch` with linked `AbortSignal` + `20s` timeout, deduplicates URLs, applies defensive hostname/subdomain filtering (`allowed_domains` / `blocked_domains`), trims snippets (`320` chars) and answer (`4000` chars), and maps HTTP errors (`429` → `too_many_requests`, `400`/`422` → `invalid_input`, others → `unavailable`).
+  - `buildSearchAnthropicMessage(...)` & `emitSearchAnthropicSse(res, message)`: emits Anthropic-native `server_tool_use` (`input_json_delta`), `web_search_tool_result` (links array or `web_search_tool_result_error`), and `text` summary blocks with `usage.server_tool_use.web_search_requests: 1`. Supports both `stream: true` (SSE) and `stream: false` (JSON).
+- **`cli-web/proxy/router.js`**: intercepts `POST /proxy/<provider>/.../v1/messages` when `findWebSearchTool(body)` matches, routing directly to `handleWebSearchRequest()` before OpenAI translation runs. Normal chat requests remain untouched.
+- **`cli-web/server.js` (`ensureIsolatedClaudeConfig`)**: writes `<CLAUDE_CONFIG_DIR>/settings.json` with `skipWebFetchPreflight: true` if not already set (preserving explicit user overrides), bypassing the `api.anthropic.com/api/web/domain_info` round-trip.
+- **`render.yaml`**: documents optional `TAVILY_API_KEY` (`sync: false`) alongside `NVIDIA_API_KEY` and `ANTHROPIC_API_KEY`.
+- **`cli-web/proxy/test/web-search.test.js`**: 9 unit + loopback router tests covering tool detection, query extraction, domain filtering, keyless vs runtime-key auth, HTTP error mapping, SSE & JSON framing, and full `createProxyHandler` interception.
+
+### 7.3 Tavily `SKILL.md` Setup Note
+- Read `https://tavily.com/agent-setup/SKILL.md` and implemented its **Path B / Path E** product integration pattern (direct Tavily REST API `POST https://api.tavily.com/search`, supporting both `TAVILY_API_KEY` Bearer auth and `X-Tavily-Access-Mode: keyless`).
+- Global CLI onboarding steps in `SKILL.md` (`npm install -g @tavily/cli`, interactive browser `tvly login`, `npx skills add tavily-ai/skills --global --yes`) were **not** run in this sandbox because outbound access only allows GitHub/npm/PyPI (so `api.tavily.com` and browser OAuth are unreachable here) and product integrations should call the REST API directly rather than shelling out to a CLI.
+
+### 7.4 Environment Variables for Web Search
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `TAVILY_API_KEY` | Optional | _(keyless mode)_ | Enables authenticated Tavily `POST /search` with higher limits (set in Render env vars). |
+| `TAVILY_API_URL` | Optional | `https://api.tavily.com` | Override endpoint (e.g., loopback mock server in tests). |
+| `TAVILY_SEARCH_DEPTH` | Optional | `basic` | `basic` or `advanced`. |
+| `TAVILY_MAX_RESULTS` | Optional | `8` (or `max_uses`) | Clamped `1..10`. |
+
+### 7.5 Verification Results (PR #50)
+- `node --check` passed on `cli-web/proxy/web-search.js`, `cli-web/proxy/router.js`, and `cli-web/server.js`.
+- `node --test cli-web/proxy/test/web-search.test.js`: **9/9 passed** (`229ms`).
+- `node cli-web/proxy/test/proxy.test.js`: **passed** (no regressions in NIM proxy).
+- **Real `clew-code/dist/main.js` E2E loopback test** (real binary → `/proxy/nim/effort/high` → `web-search.js` → mock Tavily `/search` → mock NIM SSE): exited `0`, `tavilyCalls=1`, `nimCalls=2`, `sawToolResultWithUrl=true`, `nimSawTavilyUrl=true`, `nimSawTavilyAnswer=true`, `subtype='success'`.
+- Live outbound calls to `https://api.tavily.com/search` were **not** executed in this sandbox due to the outbound host allowlist; verify a live query after Render redeploys (and set `TAVILY_API_KEY` on Render if keyless mode hits rate limits).
+
+### 7.6 Next Steps / Optional Follow-Ups
+- Expose an optional RAM-only Tavily API key input in the Settings panel (using the existing `key-store.js` `'tavily'` slot that `web-search.js` already reads).
+- Consider optional fallback providers (Brave Search / Serper) if desired alongside Tavily.
