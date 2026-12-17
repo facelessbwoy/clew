@@ -39,7 +39,7 @@ cli-web/public/gui/
 │   │                            # search-results (favicon link list), syntax, diff-view, icons,
 │   │                            # spinner-verbs, buddy-badge, custom-select, inspector
 │   └── views/
-│       └── settings-panel.js    # Theme, Provider, Effort, Mode, RAM-only API key
+│       └── settings-panel.js    # Claude.ai-style sheet: Appearance/Model/Notifications/API, instant apply
 └── modules/
     ├── fileUploads/             # Strict validator, canvas image prep, resilient multipart/fetch
     │                            # API (buffer + retry + fallback), chips, camera/file/drop/paste

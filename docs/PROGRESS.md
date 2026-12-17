@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#54**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#55**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -78,7 +78,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#51** | `ffe9521` | Add Firecrawl as backup search provider (1,000 free credits/mo, keyless fallback) with round-robin rotation + failover across Tavily ↔ Firecrawl (`WEB_SEARCH_PROVIDERS`). |
 | **#52** | `70a75ee` | Hard-cap Firecrawl searches at **5 results/query** (`FIRECRAWL_MAX_LIMIT = 5`) to stretch the 2-credits-per-10-results free-tier billing (2 queries ≈ 2 credits). |
 | **#53** | `6b0ff39` | GUI tool-card makeover: `Query:`/`Url:`/`Prompt:` labeled inputs, favicon search-style WebSearch results, markdown-rendered WebFetch output, app-wide markdown via vendored markdown-it (no CDN). |
-| **#54** | _this PR_ | Search-result display polish: one-line ellipsized titles/URLs, sanitization of malformed extracted markdown in WebSearch snippets/prose, scrollable rounded-corner tables with hidden scrollbars on mobile. |
+| **#54** | `086edea` | Search-result display polish: one-line ellipsized titles/URLs, sanitization of malformed extracted markdown in WebSearch snippets/prose, scrollable rounded-corner tables with hidden scrollbars on mobile. |
+| **#55** | _this PR_ | Claude.ai-style Settings sheet: sectioned rows (Appearance/Model/Notifications/API access), instant apply for every setting (no reload), browser notifications for finished responses + permission prompts, RAM-only key badge. |
 
 ---
 
@@ -295,3 +296,30 @@ Follow-up on the live Render screenshots (mobile, `Screenshot_20261217-2005*`/`2
 - **Tables:** `md.renderer.rules.table_open/table_close` wrap output in `<div class="md-table-wrap">`; `.md-table-wrap` (messages.css, shared by `.msg-text` and `.tool-md`) = `border-radius:10px; overflow-x:auto` (clips square table corners → soft rounded edge) + `scrollbar-width:none; -ms-overflow-style:none; -webkit-overflow-scrolling:touch; ::-webkit-scrollbar{display:none}`; table = `width:max-content; min-width:100%` → natural column widths, wrapper scrolls on mobile, no visible scrollbar.
 - **Cache-busts:** `main.js?v=53`, `cards.css?v=15`, `messages.css?v=11`.
 - **Verification:** `gui-markdown.test.js` **7/7**, `web-search.test.js` **19/19** (26/26 combined) + `proxy.test.js` + `node --check` on `web-search.js`/`server.js`; table-wrap e2e render check passed. Test inputs for backslash-heavy cases are built with `String.fromCharCode(92)` to stay immune to shell/tool escaping layers.
+
+---
+
+## 9. Claude.ai-Style Settings Screen (PR #55)
+
+### 9.1 Design (from claude.ai mobile screenshots)
+- **Sheet:** `.settings-dialog` — header grid `‹ back | centered title | × close` (back reuses `ICONS.chevRight` rotated 180°), Escape closes (skipped when a select menu is open), scrim click closes. Full-screen on ≤860px via `mobile/base.css` (`height:100%`, radius 0, `.gui-modal-root:has(.settings-dialog){padding:0}`); centered `min(560px, 100%)` card on desktop.
+- **Rows:** `.set-section` (serif 17px title) → `.set-row` (14px vertical padding, hairline `border-top` between siblings only) → `.set-row-head` (`.set-label` 15px/500 + optional `.set-badge`) → `.set-desc` (13px muted) → control beneath (matches screenshot layout).
+- **Controls:** pill `.set-switch` (`role="switch"`, 42×24, accent-fill when on, white knob translate, focus-visible ring), existing `createCustomSelect` dropdowns, `theme-seg` segmented control, `.field-input` + `.btn-flat` for model/key.
+- **Sections:** Appearance (Theme) · Model (Provider, Reasoning effort [NIM only], Permission mode, Model override) · Notifications (Finished responses, Permission requests + permission-state note) · API access (key + Save/Test/Clear + `RAM only` badge). **No Account section** (no user management yet).
+
+### 9.2 Instant-apply wiring (`main.js`) — no reload anywhere
+- Panel callbacks: `getPrefs`, `onThemePreview` (save+`applyTheme`), `onPrefsChange(patch, {reconnect})` (merge+save+applyTheme; when `reconnect` → `persistCurrentChat`/`clearPendingInterrupt`/`messageQueue.clear`/`store.resetConversation`/`transport.connect` — sheet stays open), `onModeChange` → existing `setOrchestratorMode()` (saves, updates `store.session.permissionMode`, `transport.setPermissionMode(cliMode)` live), `onClose`.
+- Old `onApply`/"Apply & reconnect" footer removed — every control commits on change.
+- Model override commits on `change` (Enter/blur); provider change clears the key input and re-syncs NIM-only effort row + placeholders.
+
+### 9.3 Notifications
+- `prefs.js` defaults: `notifyFinished:false`, `notifyPermission:false`.
+- `fireNotification(body)` in `main.js`: gates on `typeof Notification !== 'undefined' && Notification.permission === 'granted'` at fire time; title `Clew`, icon `assets/clue-corey.svg`; try/catch for private-mode throws.
+- `onTurnComplete` (success, non-interrupted) → `'Response finished.'` when `prefs.notifyFinished`.
+- `createEventMapper` gained `onPermissionRequest({toolName,title,displayName})`, called **after** the auto-approve early-return (only prompts that surface to the user) → `'Waiting for permission: <display name>'` when `prefs.notifyPermission`.
+- Panel switches: first enable runs `Notification.requestPermission()`; `denied` → switch stays off + `.settings-status.err` explains blocked permission; note line reflects `Notification.permission`/unsupported.
+
+### 9.4 Verification (PR #55)
+- `settings-panel.test.js` **3/3** (DOM stub): sections/rows/badge present, no Account, no Apply footer, instant switch apply (granted), permission requested once on default→granted, denied → nothing saved + error status, theme seg → `onThemePreview`, Escape → close.
+- Full suites: **29/29** (`gui-markdown` 7 + `web-search` 19 + `settings-panel` 3) + `proxy.test.js` + `node --check` on `main.js`/`settings-panel.js`/`mapper.js`/`prefs.js`/`server.js`.
+- Live server: `controls.css?v=10`, `mobile/base.css?v=3`, `main.js?v=54` served; `.set-switch`/`.set-section-title` present in served assets.

@@ -1,9 +1,21 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to its merged pull request on `main` (PR `#1`–`#54`). Dates are in UTC.
+Every entry maps to its merged pull request on `main` (PR `#1`–`#55`). Dates are in UTC.
 
 ## [Unreleased] — 2026-12-17
+
+### Added (Claude.ai-Style Settings Sheet with Instant Apply — PR #55)
+- **Full redesign of `settings-panel.js`** modeled on claude.ai's mobile settings screenshots: sheet header (`‹` back | centered serif title | `×` close, Escape also closes), **sectioned rows** — section titles (serif 17px) with hairline-divided rows, each row = label + muted description + control beneath. Sections: **Appearance**, **Model**, **Notifications**, **API access** (no Account section — user management isn't implemented).
+- **Every setting applies instantly — no Apply button, no page reload:**
+  - Theme (Light/Dark/System segmented) saves + applies live.
+  - Provider / Reasoning effort / Model override save immediately and main.js transparently reconnects the websocket (`persistCurrentChat` → `resetConversation` → `transport.connect`) while the sheet stays open — status shows "Applied — reconnecting…".
+  - Permission mode switches **live over the control channel** via the existing `setOrchestratorMode()` path (`transport.setPermissionMode`) — no reconnect at all; the composer mode pill stays in sync.
+  - Model override applies on `change` (Enter/tap-away).
+- **Notifications (new, browser Notification API, fully functional):** new prefs `notifyFinished` + `notifyPermission` (default off). Switches request browser permission on first enable; denied permission shows an inline explanation instead of silently failing; permission state shown as a note. `fireNotification()` in `main.js` gates at fire time (browser revocation respected). Finished replies notify from `onTurnComplete`; permission/question prompts notify via a new `onPermissionRequest` mapper callback (fires only for prompts that actually surface to the user — auto-approved requests are skipped).
+- **API access section:** existing RAM-only key save/test/clear flows, now with an amber **`RAM only`** badge (reuses `--warn`/`--warn-bg` tokens) and shared status line.
+- **CSS:** `controls.css` (v10) — grid header, `.set-section`/`.set-row`/`.set-label`/`.set-desc`/`.set-note`/`.set-badge`, pill `.set-switch` (`role="switch"`, accent fill, focus-visible ring); `mobile/base.css` (v3) — full-screen sheet on ≤860px (`width/height:100%`, radius 0, scrim padding removed via `:has`). `main.js` bumped to `v=54`.
+- **Tests:** new `settings-panel.test.js` (3 tests, DOM stub): section/row/badge rendering + no "Apply & reconnect" + no Account section, instant switch apply with granted permission, permission request-on-enable flow, denied-permission stays-off with error status, Escape closes. **29/29** green across GUI+search suites + `proxy.test.js`.
 
 ### Changed (Search-Result Display Polish, Snippet Sanitization & Mobile Tables — PR #54)
 - **One-line search results:** `.search-result-title` and `.search-result-url` are now single-line with ellipsis truncation (`white-space:nowrap; overflow:hidden; text-overflow:ellipsis`) — no more 2-line wrapped titles or breadcrumb URLs in the WebSearch card. Row/body got `min-width:0` + `flex:1 1 auto` so the ellipsis engages correctly inside the flex layout.

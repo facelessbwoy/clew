@@ -17,6 +17,8 @@ export const DEFAULT_PREFS = Object.freeze({
   model: '',
   baseUrl: '',
   useDefaultConfig: false,
+  notifyFinished: false, // browser notification when a reply finishes
+  notifyPermission: false, // browser notification for questions/permission prompts
 });
 
 export function loadPrefs() {

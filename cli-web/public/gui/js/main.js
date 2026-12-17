@@ -144,10 +144,30 @@ function drainQueuedMessages() {
   sendPrompt(value, next.attachments || [], next.skills || []);
 }
 
+/**
+ * Browser notification gate: only fires when the pref is on AND the browser
+ * granted permission (checked at fire time so revocation in browser settings
+ * takes effect without touching the app).
+ */
+function fireNotification(body) {
+  try {
+    if (typeof Notification === 'undefined') return;
+    if (Notification.permission !== 'granted') return;
+    new Notification('Clew', { body, icon: '/gui/assets/clue-corey.svg' });
+  } catch {
+    // Notification constructor can throw in some private-browsing modes
+  }
+}
+
 const mapper = createEventMapper(store, {
   getPermissionMode: () => prefs.permissionMode,
   onAutoApprove: (requestId, payload) => {
     transport.sendPermissionResponse(requestId, payload);
+  },
+  onPermissionRequest: (info) => {
+    if (!prefs.notifyPermission) return;
+    const what = (info && (info.displayName || info.title || info.toolName)) || 'a request';
+    fireNotification(`Waiting for permission: ${what}`);
   },
   onTurnComplete: (info) => {
     interruptInFlight = false;
@@ -157,6 +177,7 @@ const mapper = createEventMapper(store, {
       return;
     }
     if (!info || (!info.isError && !info.interrupted)) {
+      if (prefs.notifyFinished) fireNotification('Response finished.');
       queueMicrotask(drainQueuedMessages);
     }
   },
@@ -265,20 +286,13 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
     savePrefs(prefs);
     applyTheme(theme);
   },
-  onClose: () => settingsPanel.setOpen(false),
-  onApply: (nextPrefs) => {
-    const connChanged = (
-      nextPrefs.provider !== prefs.provider
-      || nextPrefs.reasoningEffort !== prefs.reasoningEffort
-      || nextPrefs.permissionMode !== prefs.permissionMode
-      || nextPrefs.model !== prefs.model
-    );
-    prefs = { ...prefs, ...nextPrefs };
+  onPrefsChange: (patch, opts = {}) => {
+    prefs = { ...prefs, ...patch };
     savePrefs(prefs);
     applyTheme(prefs.theme);
-    settingsPanel.setOpen(false);
-    setSidebarOpen(false);
-    if (connChanged) {
+    // Connection-affecting changes reconnect the websocket transparently —
+    // the settings sheet stays open, no page reload.
+    if (opts.reconnect) {
       persistCurrentChat();
       clearPendingInterrupt();
       messageQueue.clear();
@@ -286,6 +300,8 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
       transport.connect();
     }
   },
+  onModeChange: (mode) => setOrchestratorMode(mode),
+  onClose: () => settingsPanel.setOpen(false),
 });
 
 function startNewChat() {
