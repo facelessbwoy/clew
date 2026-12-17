@@ -219,6 +219,7 @@ import {
   setupSdkMcpClients,
   connectToServer,
   clearServerCache,
+  clearMcpAuthCacheEntry,
   fetchToolsForClient,
   areMcpConfigsEqual,
   reconnectMcpServerImpl,
@@ -3157,9 +3158,11 @@ function runHeadlessStreaming(
               ...prev,
               mcp: {
                 ...prev.mcp,
-                clients: prev.mcp.clients.map(c =>
-                  c.name === serverName ? result.client : c,
-                ),
+                clients: prev.mcp.clients.some(c => c.name === serverName)
+                  ? prev.mcp.clients.map(c =>
+                      c.name === serverName ? result.client : c,
+                    )
+                  : [...prev.mcp.clients, result.client],
                 tools: [
                   ...reject(prev.mcp.tools, t => t.name?.startsWith(prefix)),
                   ...result.tools,
@@ -3192,9 +3195,13 @@ function runHeadlessStreaming(
               ],
             }
             if (result.client.type === 'connected') {
+              await clearMcpAuthCacheEntry(serverName)
               registerElicitationHandlers([result.client])
               reregisterChannelHandlerAfterReconnect(result.client)
-              sendControlResponseSuccess(message)
+              sendControlResponseSuccess(message, {
+                status: 'connected',
+                toolCount: result.tools.length,
+              })
             } else {
               const errorMessage =
                 result.client.type === 'failed'
@@ -3403,6 +3410,9 @@ function runHeadlessStreaming(
                   if (oauthManualCallbackUsed.has(serverName)) {
                     return
                   }
+                  // Clear stale 15-min needs-auth cache entry before reconnecting
+                  // so fresh sessions also connect with the saved token.
+                  await clearMcpAuthCacheEntry(serverName)
                   // Reconnect the server after successful auth
                   const result = await reconnectMcpServerImpl(
                     serverName,
@@ -3413,9 +3423,11 @@ function runHeadlessStreaming(
                     ...prev,
                     mcp: {
                       ...prev.mcp,
-                      clients: prev.mcp.clients.map(c =>
-                        c.name === serverName ? result.client : c,
-                      ),
+                      clients: prev.mcp.clients.some(c => c.name === serverName)
+                        ? prev.mcp.clients.map(c =>
+                            c.name === serverName ? result.client : c,
+                          )
+                        : [...prev.mcp.clients, result.client],
                       tools: [
                         ...reject(prev.mcp.tools, t =>
                           t.name?.startsWith(prefix),
@@ -3507,6 +3519,7 @@ function runHeadlessStreaming(
               if (authPromise) {
                 try {
                   await authPromise
+                  await clearMcpAuthCacheEntry(serverName)
                   sendControlResponseSuccess(message)
                 } catch (error) {
                   sendControlResponseError(

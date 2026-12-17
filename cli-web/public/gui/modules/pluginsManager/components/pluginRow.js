@@ -77,7 +77,7 @@ export function renderPluginRow(plugin, { busyId, onOpenDetail, onQuickAction })
     actBtn.setAttribute('aria-label', `Finish setup for ${plugin.displayName || plugin.name}`);
     actBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      onOpenDetail(plugin);
+      onOpenDetail(plugin, { autoScrollSetup: true });
     });
     row.append(mainBtn, actBtn);
     return row;

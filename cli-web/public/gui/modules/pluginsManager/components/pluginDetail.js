@@ -153,13 +153,16 @@ export function renderPluginDetail({
   onInstall,
   onToggle,
   onUninstall,
+  onFinishSetup,
   onCopyText,
   oauthFlows = {},
+  mcpStatuses = {},
   authBusyServer = '',
   envOpen = false,
   onToggleEnvForm,
   onSaveEnv,
   onOAuthStart,
+  onOAuthReconnect,
   onOAuthSubmit,
   onOAuthCancel,
   onOAuthClear,
@@ -191,25 +194,31 @@ export function renderPluginDetail({
 
   const shareBtn = document.createElement('button');
   shareBtn.type = 'button';
-  shareBtn.className = 'pl-icon-btn';
+  shareBtn.className = 'pl-icon-btn pl-share-btn';
   shareBtn.title = `Copy "${plugin.pluginId}"`;
   shareBtn.setAttribute('aria-label', 'Copy plugin ID');
   shareBtn.innerHTML = PLUGIN_ICONS.share;
   shareBtn.addEventListener('click', () => onCopyText(plugin.pluginId, `Copied ${plugin.pluginId}`));
-  actions.append(shareBtn);
 
   const isBusy = busyId === plugin.pluginId;
+  let actionCount = 0;
   if (plugin.installed) {
     if (plugin.needsSetup && plugin.enabled) {
       const setupBtn = document.createElement('button');
       setupBtn.type = 'button';
       setupBtn.className = 'pl-btn-primary';
-      setupBtn.textContent = 'Finish setup';
+      setupBtn.disabled = loadingDetail;
+      setupBtn.textContent = loadingDetail ? 'Loading…' : 'Finish setup';
       setupBtn.addEventListener('click', () => {
-        const target = body.querySelector('.pl-connectors-anchor');
-        if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (onFinishSetup) {
+          onFinishSetup();
+        } else {
+          const target = body.querySelector('.pl-connectors-anchor');
+          if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       });
       actions.append(setupBtn);
+      actionCount += 1;
     }
 
     const toggleBtn = document.createElement('button');
@@ -219,6 +228,7 @@ export function renderPluginDetail({
     toggleBtn.textContent = isBusy ? 'Working…' : (plugin.enabled ? 'Disable' : 'Enable');
     toggleBtn.addEventListener('click', () => onToggle(plugin, !plugin.enabled));
     actions.append(toggleBtn);
+    actionCount += 1;
 
     const rmBtn = document.createElement('button');
     rmBtn.type = 'button';
@@ -227,6 +237,7 @@ export function renderPluginDetail({
     rmBtn.textContent = 'Uninstall';
     rmBtn.addEventListener('click', () => onUninstall(plugin));
     actions.append(rmBtn);
+    actionCount += 1;
   } else if (plugin.installSupported === false) {
     const unavailBtn = document.createElement('button');
     unavailBtn.type = 'button';
@@ -234,6 +245,7 @@ export function renderPluginDetail({
     unavailBtn.disabled = true;
     unavailBtn.textContent = 'Unavailable here';
     actions.append(unavailBtn);
+    actionCount += 1;
   } else {
     let selectedScope = 'user';
     const scopeSel = createCustomSelect({
@@ -255,9 +267,14 @@ export function renderPluginDetail({
     addBtn.textContent = isBusy ? 'Installing…' : 'Add';
     addBtn.addEventListener('click', () => onInstall(plugin, selectedScope));
     actions.append(scopeSel.el, addBtn);
+    actionCount += 2;
   }
 
-  heroTop.append(heroTile, actions);
+  if (actionCount >= 3) {
+    heroTop.classList.add('has-many');
+    actions.classList.add('has-many');
+  }
+  heroTop.append(heroTile, shareBtn, actions);
 
   // Title (bold clean sans matching 050024) + byline
   const titleWrap = document.createElement('div');
@@ -343,12 +360,19 @@ export function renderPluginDetail({
       nm.textContent = srv.name;
       const stTxt = document.createElement('div');
       stTxt.className = 'pl-connector-status';
+      const live = srv.scopedName ? mcpStatuses[srv.scopedName] : null;
       if (!plugin.installed) {
         stTxt.textContent = 'Not installed';
       } else if (!plugin.enabled) {
         stTxt.textContent = 'Installed · disabled';
       } else if (srv.authMode === 'oauth') {
-        if (srv.authenticated) {
+        if (live && live.status === 'connected') {
+          stTxt.textContent = live.toolCount > 0 ? `Connected · ${live.toolCount} tool${live.toolCount === 1 ? '' : 's'}` : 'Connected · active';
+          stTxt.classList.add('is-ok');
+        } else if (srv.authenticated && live && (live.status === 'failed' || live.status === 'needs-auth')) {
+          stTxt.textContent = live.error ? `Token saved · ${live.error}` : 'Token saved · not connected';
+          stTxt.classList.add('is-warn');
+        } else if (srv.authenticated) {
           stTxt.textContent = 'Signed in · active';
           stTxt.classList.add('is-ok');
         } else if (srv.authExpired) {
@@ -361,6 +385,9 @@ export function renderPluginDetail({
       } else if (Array.isArray(srv.missingEnvVars) && srv.missingEnvVars.length) {
         stTxt.textContent = `Missing ${srv.missingEnvVars.length} required key${srv.missingEnvVars.length === 1 ? '' : 's'}`;
         stTxt.classList.add('is-warn');
+      } else if (live && live.status === 'connected') {
+        stTxt.textContent = live.toolCount > 0 ? `Connected · ${live.toolCount} tool${live.toolCount === 1 ? '' : 's'}` : 'Connected · active';
+        stTxt.classList.add('is-ok');
       } else {
         stTxt.textContent = 'Installed · active';
         stTxt.classList.add('is-ok');
@@ -396,12 +423,24 @@ export function renderPluginDetail({
 
         if (!flow) {
           if (srv.authenticated) {
+            const isDisconnected = live && (live.status === 'failed' || live.status === 'needs-auth');
             const reBtn = document.createElement('button');
             reBtn.type = 'button';
-            reBtn.className = 'pl-btn-secondary';
+            reBtn.className = isDisconnected ? 'pl-btn-primary' : 'pl-btn-secondary';
             reBtn.disabled = srvBusy;
             reBtn.textContent = srvBusy ? 'Working…' : 'Reconnect';
-            reBtn.addEventListener('click', () => onOAuthStart && onOAuthStart(srv.scopedName));
+            reBtn.addEventListener('click', () => (onOAuthReconnect ? onOAuthReconnect(srv.scopedName) : onOAuthStart && onOAuthStart(srv.scopedName)));
+            authBar.append(reBtn);
+
+            if (isDisconnected) {
+              const againBtn = document.createElement('button');
+              againBtn.type = 'button';
+              againBtn.className = 'pl-btn-secondary';
+              againBtn.disabled = srvBusy;
+              againBtn.textContent = 'Sign in again';
+              againBtn.addEventListener('click', () => onOAuthStart && onOAuthStart(srv.scopedName));
+              authBar.append(againBtn);
+            }
 
             const outBtn = document.createElement('button');
             outBtn.type = 'button';
@@ -409,7 +448,7 @@ export function renderPluginDetail({
             outBtn.disabled = srvBusy;
             outBtn.textContent = 'Sign out';
             outBtn.addEventListener('click', () => onOAuthClear && onOAuthClear(srv.scopedName));
-            authBar.append(reBtn, outBtn);
+            authBar.append(outBtn);
           } else {
             const inBtn = document.createElement('button');
             inBtn.type = 'button';
@@ -463,14 +502,20 @@ export function renderPluginDetail({
               cbInput.placeholder = 'http://localhost:.../callback?code=...&state=...';
               cbInput.autocomplete = 'off';
               cbInput.spellcheck = false;
-              // Auto-submit immediately on paste when a full redirect URL with code= is detected
+              // Auto-submit immediately on paste when a full redirect URL with code= or error= is detected
               cbInput.addEventListener('paste', () => {
                 setTimeout(() => {
                   const val = cbInput.value.trim();
-                  if (flow.stage !== 'submitting' && /^https?:\/\//i.test(val) && /[?&]code=/i.test(val)) {
+                  if (flow.stage !== 'submitting' && /^https?:\/\//i.test(val) && /[?&](?:code|error)=/i.test(val)) {
                     if (onOAuthSubmit) onOAuthSubmit(srv.scopedName, val);
                   }
                 }, 0);
+              });
+              cbInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && flow.stage !== 'submitting') {
+                  e.preventDefault();
+                  if (onOAuthSubmit) onOAuthSubmit(srv.scopedName, cbInput.value.trim());
+                }
               });
               panel.append(cbInput);
               return cbInput;
@@ -491,6 +536,13 @@ export function renderPluginDetail({
                 cbInput.focus();
               });
               panel.append(manualToggle);
+            }
+
+            if (flow.stage === 'submitting') {
+              const subRow = document.createElement('div');
+              subRow.className = 'pl-oauth-waiting';
+              subRow.innerHTML = '<span class="pl-spin" aria-hidden="true"></span><span>Exchanging code &amp; verifying connection…</span>';
+              panel.append(subRow);
             }
 
             if (flow.error) {
@@ -556,7 +608,7 @@ export function renderPluginDetail({
 
           if (envOpen) {
             const form = document.createElement('div');
-            form.className = 'pl-oauth-panel';
+            form.className = 'pl-oauth-panel pl-env-form';
             const inputs = {};
             for (const ev of srv.envVarsNeeded) {
               const fld = document.createElement('label');

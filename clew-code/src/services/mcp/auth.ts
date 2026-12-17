@@ -363,6 +363,23 @@ export function hasMcpDiscoveryButNoToken(
 }
 
 /**
+ * True when stored credentials hold a usable access token or refresh token
+ * for this server. Used to bypass a stale 15-min needs-auth cache entry once
+ * authentication has completed (in this session or another process).
+ */
+export function hasStoredMcpToken(
+  serverName: string,
+  serverConfig: McpSSEServerConfig | McpHTTPServerConfig,
+): boolean {
+  const serverKey = getServerKey(serverName, serverConfig)
+  const entry = getSecureStorage().read()?.mcpOAuth?.[serverKey]
+  if (!entry) return false
+  if (entry.refreshToken) return true
+  if (!entry.accessToken) return false
+  return !entry.expiresAt || entry.expiresAt > Date.now()
+}
+
+/**
  * Revokes a single token on the OAuth server.
  *
  * Per RFC 7009, public clients (like Claude Code) should authenticate by including
@@ -1465,10 +1482,17 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
    * Override via MCP_OAUTH_CLIENT_METADATA_URL env var (e.g. for testing, FedStart).
    */
   get clientMetadataUrl(): string | undefined {
-    const override = process.env.MCP_OAUTH_CLIENT_METADATA_URL
-    if (override) {
-      logMCPDebug(this.serverName, `Using CIMD URL from env: ${override}`)
-      return override
+    // Only apply the hosted CIMD override for DCR/CIMD servers without a
+    // pre-registered clientId or pinned callbackPort.
+    if (
+      !this.serverConfig.oauth?.clientId &&
+      !this.serverConfig.oauth?.callbackPort
+    ) {
+      const override = process.env.MCP_OAUTH_CLIENT_METADATA_URL
+      if (override) {
+        logMCPDebug(this.serverName, `Using CIMD URL from env: ${override}`)
+        return override
+      }
     }
     return MCP_CLIENT_METADATA_URL
   }

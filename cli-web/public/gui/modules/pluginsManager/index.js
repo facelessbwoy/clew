@@ -55,13 +55,21 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     subView: null, // null | 'add-menu' | 'mkt-choice' | 'add-repo' | 'add-connector' | 'create-plugin' | 'upload-plugin' | 'marketplaces' | 'official' | 'connectors-mgr'
     busyId: '',
     busyKey: '',
-    oauthFlows: {}, // scopedName -> { stage, authUrl, error }
+    oauthFlows: {}, // scopedName -> { stage, authUrl, redirectMode, showManualFallback, error }
+    mcpStatuses: {}, // scopedName -> { status, toolCount, error }
     authBusyServer: '',
     envOpen: false,
+    pendingFinishSetup: false,
+    pendingScrollSetup: false,
     toast: null,
   };
 
+  const flowGens = {}; // scopedName -> monotonic int for cancel/stale-response safety
   let toastTimer = null;
+  function bumpFlowGen(scopedName) {
+    flowGens[scopedName] = (flowGens[scopedName] || 0) + 1;
+    return flowGens[scopedName];
+  }
   function showToast(msg, isErr = false) {
     if (toastTimer) clearTimeout(toastTimer);
     st.toast = { msg, isErr };
@@ -94,14 +102,103 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     }
   }
 
-  async function openDetail(plugin) {
+  async function refreshMcpStatus() {
+    if (!mcpAuth || !mcpAuth.getStatus || !mcpAuth.isConnected || !mcpAuth.isConnected()) return;
+    try {
+      const resp = await mcpAuth.getStatus();
+      const list = (resp && Array.isArray(resp.mcpServers)) ? resp.mcpServers : [];
+      const next = {};
+      for (const s of list) {
+        if (!s || !s.name) continue;
+        next[s.name] = {
+          status: String(s.status || ''),
+          toolCount: Array.isArray(s.tools) ? s.tools.length : 0,
+          error: s.error ? String(s.error) : '',
+        };
+      }
+      st.mcpStatuses = next;
+    } catch {}
+  }
+
+  function flashScrollTarget(el) {
+    if (!el) return;
+    if (typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    el.classList.remove('is-highlight');
+    // Force reflow so repeat clicks re-trigger highlight animation
+    void el.offsetWidth;
+    el.classList.add('is-highlight');
+    setTimeout(() => { el.classList.remove('is-highlight'); }, 1400);
+  }
+
+  function executeFinishSetup() {
+    const mcpList = (st.detailData && Array.isArray(st.detailData.mcpServers)) ? st.detailData.mcpServers : [];
+    const targetCard = () => root.querySelector('.pl-connector-card') || root.querySelector('.pl-connectors-anchor');
+
+    const needsOAuth = mcpList.find((s) => s.authMode === 'oauth' && s.scopedName && !s.authenticated);
+    if (needsOAuth) {
+      const existingFlow = st.oauthFlows[needsOAuth.scopedName];
+      if (existingFlow) {
+        const panel = root.querySelector('.pl-oauth-panel') || targetCard();
+        flashScrollTarget(panel);
+        const focusEl = panel && panel.querySelector('input, a.pl-btn-primary');
+        if (focusEl && typeof focusEl.focus === 'function') focusEl.focus({ preventScroll: true });
+      } else {
+        flashScrollTarget(targetCard());
+        handleOAuthStart(needsOAuth.scopedName);
+      }
+      return;
+    }
+
+    const needsReconnect = mcpList.find((s) => {
+      if (s.authMode !== 'oauth' || !s.scopedName || !s.authenticated) return false;
+      const live = st.mcpStatuses[s.scopedName];
+      return live && (live.status === 'failed' || live.status === 'needs-auth');
+    });
+    if (needsReconnect) {
+      flashScrollTarget(targetCard());
+      handleReconnectOnly(needsReconnect.scopedName);
+      return;
+    }
+
+    const needsEnv = mcpList.find((s) => Array.isArray(s.missingEnvVars) && s.missingEnvVars.length > 0);
+    if (needsEnv) {
+      st.envOpen = true;
+      render();
+      const panel = root.querySelector('.pl-env-form') || targetCard();
+      flashScrollTarget(panel);
+      const inp = panel && panel.querySelector('input[type="password"]');
+      if (inp && typeof inp.focus === 'function') inp.focus({ preventScroll: true });
+      return;
+    }
+
+    flashScrollTarget(targetCard());
+  }
+
+  function handleFinishSetup() {
+    if (st.detailLoading || !st.detailData) {
+      st.pendingFinishSetup = true;
+      showToast('Loading plugin setup details…');
+      return;
+    }
+    executeFinishSetup();
+  }
+
+  async function openDetail(plugin, { autoScrollSetup = false } = {}) {
     st.detailPluginId = plugin.pluginId;
     st.detailData = null;
     st.detailLoading = true;
+    st.envOpen = false;
+    st.pendingFinishSetup = false;
+    st.pendingScrollSetup = Boolean(autoScrollSetup);
     st.suggestOpen = false;
     render();
     try {
-      const res = await fetchPluginDetail(plugin.pluginId);
+      const [res] = await Promise.all([
+        fetchPluginDetail(plugin.pluginId),
+        refreshMcpStatus(),
+      ]);
       if (st.detailPluginId === plugin.pluginId) {
         st.detailData = res && res.detail ? res.detail : null;
       }
@@ -111,6 +208,14 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       if (st.detailPluginId === plugin.pluginId) {
         st.detailLoading = false;
         render();
+        if (st.pendingFinishSetup) {
+          st.pendingFinishSetup = false;
+          st.pendingScrollSetup = false;
+          executeFinishSetup();
+        } else if (st.pendingScrollSetup) {
+          st.pendingScrollSetup = false;
+          flashScrollTarget(root.querySelector('.pl-connectors-anchor'));
+        }
       }
     }
   }
@@ -248,25 +353,63 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     } catch {}
   }
 
+  async function handleReconnectOnly(scopedName) {
+    if (!mcpAuth || !mcpAuth.isConnected || !mcpAuth.isConnected()) {
+      showToast('Connect to Claude session first to reconnect.', true);
+      return;
+    }
+    st.authBusyServer = scopedName;
+    render();
+    try {
+      const rec = await mcpAuth.reconnect(scopedName);
+      await refreshMcpStatus();
+      const cat = await fetchCatalog();
+      applyCatalog(cat);
+      await refreshCurrentDetail();
+      const tc = rec && Number.isFinite(Number(rec.toolCount)) ? Number(rec.toolCount) : 0;
+      showToast(tc > 0 ? `Connected (${tc} tool${tc === 1 ? '' : 's'})` : 'Connected');
+    } catch (err) {
+      await refreshMcpStatus();
+      showToast(`Reconnect failed: ${err.message || 'Unknown error'}`, true);
+    } finally {
+      st.authBusyServer = '';
+      render();
+    }
+  }
+
   async function handleOAuthStart(scopedName) {
     if (!mcpAuth || !mcpAuth.isConnected || !mcpAuth.isConnected()) {
       showToast('Connect to Claude session first to start OAuth sign-in.', true);
       return;
     }
+    const gen = bumpFlowGen(scopedName);
     st.authBusyServer = scopedName;
     st.oauthFlows = { ...st.oauthFlows, [scopedName]: { stage: 'starting', authUrl: '', error: '' } };
     render();
     try {
       const res = await mcpAuth.authenticate(scopedName);
+      if (flowGens[scopedName] !== gen) return;
       if (res && res.requiresUserAction === false) {
         const next = { ...st.oauthFlows };
         delete next[scopedName];
         st.oauthFlows = next;
-        await mcpAuth.reconnect(scopedName).catch(() => {});
+        let recErr = '';
+        let tc = 0;
+        try {
+          const rec = await mcpAuth.reconnect(scopedName);
+          tc = rec && Number.isFinite(Number(rec.toolCount)) ? Number(rec.toolCount) : 0;
+        } catch (e) {
+          recErr = e && e.message ? e.message : 'Reconnect failed';
+        }
+        await refreshMcpStatus();
         const cat = await fetchCatalog();
         applyCatalog(cat);
         await refreshCurrentDetail();
-        showToast('Already authenticated & connected');
+        if (recErr) {
+          showToast(`Signed in, but reconnect failed: ${recErr}`, true);
+        } else {
+          showToast(tc > 0 ? `Already connected (${tc} tool${tc === 1 ? '' : 's'})` : 'Already authenticated & connected');
+        }
       } else if (res && res.authUrl) {
         st.oauthFlows = {
           ...st.oauthFlows,
@@ -282,13 +425,16 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
         throw new Error('Server did not return an OAuth URL');
       }
     } catch (err) {
+      if (flowGens[scopedName] !== gen) return;
       const next = { ...st.oauthFlows };
       delete next[scopedName];
       st.oauthFlows = next;
       showToast(err.message || 'OAuth sign-in failed to start', true);
     } finally {
-      st.authBusyServer = '';
-      render();
+      if (flowGens[scopedName] === gen) {
+        st.authBusyServer = '';
+        render();
+      }
     }
   }
 
@@ -301,6 +447,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       render();
       return;
     }
+    const gen = bumpFlowGen(scopedName);
     st.oauthFlows = {
       ...st.oauthFlows,
       [scopedName]: { ...(st.oauthFlows[scopedName] || {}), stage: 'submitting', error: '' },
@@ -308,16 +455,30 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     render();
     try {
       await mcpAuth.submitCallback(scopedName, callbackUrl);
-      await mcpAuth.reconnect(scopedName).catch(() => {});
+      if (flowGens[scopedName] !== gen) return;
+      let recErr = '';
+      let tc = 0;
+      try {
+        const rec = await mcpAuth.reconnect(scopedName);
+        tc = rec && Number.isFinite(Number(rec.toolCount)) ? Number(rec.toolCount) : 0;
+      } catch (e) {
+        recErr = e && e.message ? e.message : 'Reconnect failed';
+      }
+      if (flowGens[scopedName] !== gen) return;
       const next = { ...st.oauthFlows };
       delete next[scopedName];
       st.oauthFlows = next;
+      await refreshMcpStatus();
       const cat = await fetchCatalog();
       applyCatalog(cat);
       await refreshCurrentDetail();
-      if (onPluginsChanged) onPluginsChanged();
-      showToast('Signed in & connected');
+      if (recErr) {
+        showToast(`Signed in, but connection failed: ${recErr}`, true);
+      } else {
+        showToast(tc > 0 ? `Signed in & connected (${tc} tool${tc === 1 ? '' : 's'})` : 'Signed in & connected');
+      }
     } catch (err) {
+      if (flowGens[scopedName] !== gen) return;
       st.oauthFlows = {
         ...st.oauthFlows,
         [scopedName]: { ...(st.oauthFlows[scopedName] || {}), stage: 'waiting', error: err.message || 'Could not complete sign-in' },
@@ -327,9 +488,11 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
   }
 
   function handleOAuthCancel(scopedName) {
+    bumpFlowGen(scopedName);
     const next = { ...st.oauthFlows };
     delete next[scopedName];
     st.oauthFlows = next;
+    st.authBusyServer = '';
     render();
   }
 
@@ -342,10 +505,10 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     render();
     try {
       await mcpAuth.clearAuth(scopedName);
+      await refreshMcpStatus();
       const cat = await fetchCatalog();
       applyCatalog(cat);
       await refreshCurrentDetail();
-      if (onPluginsChanged) onPluginsChanged();
       showToast('Signed out');
     } catch (err) {
       showToast(err.message || 'Failed to sign out', true);
@@ -416,17 +579,22 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
             st.detailPluginId = null;
             st.detailData = null;
             st.envOpen = false;
+            st.pendingFinishSetup = false;
+            st.pendingScrollSetup = false;
             render();
           },
           onInstall: handleInstall,
           onToggle: handleToggle,
           onUninstall: handleUninstall,
+          onFinishSetup: handleFinishSetup,
           oauthFlows: st.oauthFlows,
+          mcpStatuses: st.mcpStatuses,
           authBusyServer: st.authBusyServer,
           envOpen: st.envOpen,
           onToggleEnvForm: () => { st.envOpen = !st.envOpen; render(); },
           onSaveEnv: handleSaveEnv,
           onOAuthStart: handleOAuthStart,
+          onOAuthReconnect: handleReconnectOnly,
           onOAuthSubmit: handleOAuthSubmit,
           onOAuthCancel: handleOAuthCancel,
           onOAuthClear: handleOAuthClear,
@@ -1015,16 +1183,22 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     if (!ev || !ev.serverName) return;
     const srv = String(ev.serverName);
     if (ev.ok) {
+      bumpFlowGen(srv);
       const next = { ...st.oauthFlows };
       delete next[srv];
       st.oauthFlows = next;
       try {
+        await refreshMcpStatus();
         const cat = await fetchCatalog();
         applyCatalog(cat);
         await refreshCurrentDetail();
       } catch {}
-      if (onPluginsChanged) onPluginsChanged();
-      showToast('Signed in & connected');
+      if (ev.connected === false) {
+        showToast(`Signed in, but reconnect failed: ${ev.reconnectError || 'Retry via Reconnect'}`, true);
+      } else {
+        const tc = Number.isFinite(Number(ev.toolCount)) ? Number(ev.toolCount) : 0;
+        showToast(tc > 0 ? `Signed in & connected (${tc} tool${tc === 1 ? '' : 's'})` : 'Signed in & connected');
+      }
       render();
     } else {
       st.oauthFlows = {
