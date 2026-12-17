@@ -5,12 +5,15 @@
  */
 import { ICONS } from './icons.js';
 import { computeDiffRows, renderDiffView } from './diff-view.js';
+import { renderAgentCard } from './agent-card.js';
 
 const TOOL_MAP = {
   Read: { icon: ICONS.file, active: 'Reading…', done: 'Read', fail: 'Read' },
   Write: { icon: ICONS.file, active: 'Writing…', done: 'Wrote', fail: 'Write' },
   Edit: { icon: ICONS.edit, active: 'Editing…', done: 'Edited', fail: 'Edit' },
   MultiEdit: { icon: ICONS.edit, active: 'Editing…', done: 'Edited', fail: 'Edit' },
+  Agent: { icon: ICONS.wrench, active: 'Running agent…', done: 'Agent', fail: 'Agent' },
+  Task: { icon: ICONS.wrench, active: 'Running agent…', done: 'Agent', fail: 'Agent' },
   NotebookEdit: { icon: ICONS.edit, active: 'Editing notebook…', done: 'Edited notebook', fail: 'Edit notebook' },
   Bash: { icon: ICONS.terminal, active: 'Running…', done: 'Ran', fail: 'Run' },
   Grep: { icon: ICONS.search, active: 'Searching…', done: 'Searched', fail: 'Search' },
@@ -73,6 +76,7 @@ function shortPath(p) {
 
 function summarizeInput(name, input, inputRaw) {
   if (input && typeof input === 'object') {
+    if ((name === 'Agent' || name === 'Task') && input.description) return String(input.description);
     if (input.file_path) return shortPath(input.file_path);
     if (input.path) return shortPath(input.path);
     if (input.command) return String(input.command);
@@ -96,7 +100,10 @@ export function getToolVerb(name, status) {
   return status === 'running' ? `Running ${name}…` : name;
 }
 
-export function renderToolCard(block, onToggle) {
+export function renderToolCard(block, onToggle, opts = {}) {
+  if (block.name === 'Agent' || block.name === 'Task') {
+    return renderAgentCard(block, onToggle, opts.onToggleSubBlock);
+  }
   const mapping = TOOL_MAP[block.name] || { icon: ICONS.wrench };
   const classes = ['tool-card'];
   if (block.open) classes.push('open');

@@ -383,7 +383,11 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
                 if (b.type === 'thinking') {
                   body.append(renderThinkingCard(b, (id) => onToggleBlock(item.id, id)));
                 } else {
-                  body.append(renderToolCard(b, (id) => onToggleBlock(item.id, id)));
+                  body.append(renderToolCard(
+                    b,
+                    (id) => onToggleBlock(item.id, id),
+                    { onToggleSubBlock: (parentId, subId) => onToggleBlock(item.id, parentId, subId) },
+                  ));
                 }
               }
               group.append(body);
