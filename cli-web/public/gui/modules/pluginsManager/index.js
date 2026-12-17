@@ -251,6 +251,10 @@ export function mountPluginsManager(root, { onClose, onPluginsChanged, onCreateW
 
     const scroll = document.createElement('div');
     scroll.className = 'pl-scroll';
+    scroll.addEventListener('scroll', () => {
+      const sticky = scroll.querySelector('.pl-sticky-top');
+      if (sticky) sticky.classList.toggle('is-scrolled', scroll.scrollTop > 6);
+    }, { passive: true });
 
     // Detail sub-page view (screenshots 050024 / 050029)
     if (st.detailPluginId && st.catalog) {
@@ -471,7 +475,12 @@ export function mountPluginsManager(root, { onClose, onPluginsChanged, onCreateW
         seg.append(b);
       }
 
-      scroll.append(head, toolbar, seg);
+      const stickyTop = document.createElement('div');
+      stickyTop.className = 'pl-browse-sticky pl-sticky-top';
+      stickyTop.append(head, toolbar, seg);
+
+      const browseBody = document.createElement('div');
+      browseBody.className = 'pl-browse-body';
 
       // Expandable filter bar (custom dropdowns + pill switch, zero native <select>)
       if (st.filterOpen && st.catalog) {
@@ -524,10 +533,11 @@ export function mountPluginsManager(root, { onClose, onPluginsChanged, onCreateW
         });
 
         fBar.append(catSel.el, mktSel.el, offWrap, clearBtn);
-        scroll.append(fBar);
+        browseBody.append(fBar);
       }
 
-      scroll.append(buildBodyContent());
+      browseBody.append(buildBodyContent());
+      scroll.append(stickyTop, browseBody);
     }
 
     shell.append(scroll);

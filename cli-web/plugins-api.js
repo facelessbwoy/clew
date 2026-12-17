@@ -402,9 +402,8 @@ function normalizeEntry(entry, marketplaceName, marketplaceRepo, isOfficialMkt, 
 
 function maskMcpConfig(cfg) {
   if (!cfg || typeof cfg !== 'object') return {};
-  const out = {
-    type: cfg.type || (cfg.url ? 'http' : 'stdio'),
-  };
+  const type = cfg.type || (cfg.url ? 'http' : 'stdio');
+  const out = { type };
   if (cfg.url) out.url = String(cfg.url);
   if (cfg.command) out.command = String(cfg.command);
   if (Array.isArray(cfg.args)) out.args = cfg.args.map(String);
@@ -413,12 +412,14 @@ function maskMcpConfig(cfg) {
     const s = String(str || '');
     for (const m of s.matchAll(/\$\{([A-Z0-9_]+)(?::-[^}]*)?\}/g)) envVarsNeeded.add(m[1]);
   };
+  let hasAuthHeader = false;
   if (cfg.url) extractVars(cfg.url);
   if (cfg.headers && typeof cfg.headers === 'object') {
     out.headers = {};
     for (const [k, v] of Object.entries(cfg.headers)) {
       const sv = String(v ?? '');
       extractVars(sv);
+      if (/authorization|token|key|secret|bearer|password/i.test(k)) hasAuthHeader = true;
       if (/\$\{[A-Z0-9_]+/.test(sv)) {
         out.headers[k] = sv;
       } else if (/authorization|token|key|secret|bearer|password/i.test(k)) {
@@ -437,7 +438,53 @@ function maskMcpConfig(cfg) {
     }
   }
   out.envVarsNeeded = [...envVarsNeeded];
+  if (cfg.oauth && typeof cfg.oauth === 'object') {
+    out.authMode = 'oauth';
+    out.oauth = { hasClientId: Boolean(cfg.oauth.clientId) };
+  } else if (out.envVarsNeeded.length) {
+    out.authMode = 'env';
+  } else if (hasAuthHeader) {
+    out.authMode = 'header';
+  } else if (type === 'stdio') {
+    out.authMode = 'stdio';
+  } else {
+    out.authMode = 'none';
+  }
   return out;
+}
+
+const LOCAL_ASSET_CANDIDATES = [
+  'assets/logo.svg',
+  'assets/logo.png',
+  'assets/icon.svg',
+  'assets/icon.png',
+  'logo.svg',
+  'logo.png',
+  'icon.svg',
+  'icon.png',
+];
+
+function findLocalPluginLogo(installPath) {
+  if (!installPath) return '';
+  for (const rel of LOCAL_ASSET_CANDIDATES) {
+    try {
+      const fp = path.join(installPath, rel);
+      if (fs.existsSync(fp) && fs.statSync(fp).isFile()) return rel;
+    } catch {}
+  }
+  return '';
+}
+
+function parseFrontmatterDescription(filePath) {
+  try {
+    const raw = fs.readFileSync(filePath, 'utf8').slice(0, 1200);
+    const fm = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    if (!fm) return '';
+    const d = fm[1].match(/^description:\s*(.+)$/m);
+    return d ? d[1].trim().replace(/^["']|["']$/g, '') : '';
+  } catch {
+    return '';
+  }
 }
 
 function sanitizeSlug(raw) {
@@ -737,18 +784,40 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
       }
     }
 
-    // 3. Merge installed status (also include installed plugins not in current remote cache)
+    // 3. Merge installed status (enrich with real local plugin.json & bundled logo!)
     const plugins = [];
     for (const [pluginId, item] of pluginMap.entries()) {
       const inst = local.installedMap.get(pluginId);
+      let enriched = item;
+      if (inst && inst.installPath && fs.existsSync(inst.installPath)) {
+        const localManifest = safeReadJson(path.join(inst.installPath, '.claude-plugin', 'plugin.json'), null);
+        const logoRel = findLocalPluginLogo(inst.installPath);
+        const iconUrls = logoRel
+          ? [`/api/plugins/asset?pluginId=${encodeURIComponent(pluginId)}&file=${encodeURIComponent(logoRel)}`, ...(item.iconUrls || [])]
+          : (item.iconUrls || []);
+        enriched = {
+          ...item,
+          authorName: (localManifest && localManifest.author && localManifest.author.name) || item.authorName,
+          authorEmail: (localManifest && localManifest.author && localManifest.author.email) || item.authorEmail,
+          authorUrl: (localManifest && localManifest.author && localManifest.author.url) || item.authorUrl,
+          homepage: (localManifest && localManifest.homepage) || item.homepage,
+          repository: (localManifest && typeof localManifest.repository === 'string' && localManifest.repository) || item.repository,
+          license: (localManifest && localManifest.license) || item.license,
+          version: (localManifest && localManifest.version) || item.version,
+          keywords: (localManifest && Array.isArray(localManifest.keywords) ? localManifest.keywords : item.keywords),
+          iconUrls,
+        };
+      }
       plugins.push({
-        ...item,
+        ...enriched,
         installed: Boolean(inst),
         enabled: inst ? inst.enabled : false,
         scope: inst ? inst.scope : null,
         installPath: inst ? inst.installPath : '',
         installedVersion: inst ? inst.version : '',
         installedAt: inst ? inst.installedAt : '',
+        lastUpdated: inst ? inst.lastUpdated : '',
+        gitCommitSha: inst ? inst.gitCommitSha : '',
         allScopes: inst ? inst.allScopes : [],
       });
     }
@@ -829,8 +898,11 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
       mcpServers: [],
       skills: [],
       commands: [],
+      commandDetails: [],
       agents: [],
+      agentDetails: [],
       hooks: null,
+      hasLicense: fs.existsSync(path.join(dir, 'LICENSE')),
       readme: '',
       connectorsDoc: '',
       source: 'local',
@@ -857,12 +929,23 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     };
     out.skills = readDirNames('skills');
     out.commands = readDirNames('commands', true);
+    out.commandDetails = out.commands.map((c) => ({
+      name: c,
+      description: parseFrontmatterDescription(path.join(dir, 'commands', `${c}.md`)),
+    }));
     out.agents = readDirNames('agents', true);
+    out.agentDetails = out.agents.map((a) => ({
+      name: a,
+      description: parseFrontmatterDescription(path.join(dir, 'agents', `${a}.md`)),
+    }));
     const hooksRaw = safeReadJson(path.join(dir, 'hooks', 'hooks.json'), null);
     if (hooksRaw && hooksRaw.hooks && typeof hooksRaw.hooks === 'object') {
+      const events = Object.keys(hooksRaw.hooks);
+      const count = events.reduce((sum, ev) => sum + (Array.isArray(hooksRaw.hooks[ev]) ? hooksRaw.hooks[ev].length : 0), 0);
       out.hooks = {
         description: hooksRaw.description || '',
-        events: Object.keys(hooksRaw.hooks),
+        events,
+        count,
       };
     }
     for (const [file, key] of [['README.md', 'readme'], ['CONNECTORS.md', 'connectorsDoc']]) {
@@ -973,6 +1056,38 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     if (!pathname.startsWith('/api/plugins')) return false;
 
     try {
+      // GET /api/plugins/asset?pluginId=...&file=assets/logo.svg — serve real bundled plugin icon
+      if (pathname === '/api/plugins/asset' && req.method === 'GET') {
+        const pluginId = String(url.searchParams.get('pluginId') || '').trim();
+        const rel = String(url.searchParams.get('file') || '').trim();
+        if (!pluginId || !LOCAL_ASSET_CANDIDATES.includes(rel)) {
+          sendJson(res, 404, { error: 'Asset not found' });
+          return true;
+        }
+        const local = readLocalState();
+        const inst = local.installedMap.get(pluginId);
+        if (!inst || !inst.installPath) {
+          sendJson(res, 404, { error: 'Plugin not installed' });
+          return true;
+        }
+        const full = path.resolve(inst.installPath, rel);
+        const root = path.resolve(inst.installPath);
+        if (!full.startsWith(root + path.sep) || !fs.existsSync(full)) {
+          sendJson(res, 404, { error: 'Asset missing' });
+          return true;
+        }
+        const ext = path.extname(full).toLowerCase();
+        const mime = ext === '.svg' ? 'image/svg+xml' : 'image/png';
+        res.writeHead(200, {
+          'Content-Type': mime,
+          'Cache-Control': 'public, max-age=3600',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+        });
+        fs.createReadStream(full).pipe(res);
+        return true;
+      }
+
       // GET /api/plugins/catalog
       if (pathname === '/api/plugins/catalog' && req.method === 'GET') {
         const forceRefresh = url.searchParams.get('refresh') === '1';
