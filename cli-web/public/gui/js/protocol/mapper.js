@@ -37,7 +37,7 @@ function safeParseJson(raw) {
   }
 }
 
-export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPermissionMode } = {}) {
+export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPermissionMode, onPermissionRequest } = {}) {
   let lastToolKind = 'done';
   let interruptRequested = false;
   let sawInterruptMarker = false;
@@ -663,6 +663,13 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
           updatedInput: req.input || {},
         });
         return;
+      }
+      if (typeof onPermissionRequest === 'function') {
+        onPermissionRequest({
+          toolName: req.tool_name || 'Tool',
+          title: req.title || '',
+          displayName: req.display_name || '',
+        });
       }
       store.pushItem({
         kind: 'permission',
