@@ -5,7 +5,18 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
-### Fixed (Upload Reliability & Proxy Hardening — PR #40)
+### Added & Changed (GitHub-style Notebook Viewer & `/skill` Slash Menu — PR #41)
+- **GitHub-style Jupyter Notebook (`.ipynb`) viewer:**
+  - Added `cli-web/public/gui/modules/workspaceManager/helpers/notebookMarkdown.js` (GFM headings h1–h6 with anchors, pipe tables with column alignment, ordered/unordered/task lists, blockquotes, horizontal rules, syntax-highlighted fenced code + Copy, LaTeX `$...$` / `$$...$$` styling, strikethrough, safe links, and `attachment:` image resolution).
+  - Added `cli-web/public/gui/modules/workspaceManager/helpers/notebookOutput.js` (ANSI SGR color rendering for streams/tracebacks, sanitized auto-height Shadow DOM rendering for pandas HTML tables matching dark/light themes, click-to-zoom plots, JSON/Markdown/plain/LaTeX outputs, and collapsible toggle for tall outputs `> 22` lines).
+  - Upgraded `cli-web/public/gui/modules/workspaceManager/helpers/notebookPreview.js` with exact GitHub Dark (`#0d1117`/`#161b22`/`#30363d`) and Light (`#ffffff`/`#f6f8fa`/`#d0d7de`) cell chrome, `In [N]:` / `Out[N]:` gutters (stacked cleanly on mobile `<= 860px`), execution duration pill, `Outputs` toggle, `RAW` cell card, and `Download`.
+  - Updated `workspaceManager/index.js` to load workspace `.ipynb` files via `getDownloadUrl()` (up to `10 MB`) instead of `/api/tool/file-raw`'s `200 KB` cap.
+- **`/skill` slash autocomplete menu & inline skill chips:**
+  - Added `cli-web/server-modules/skills.js` and `pluginsApi.getInstalledSkillEntries()` serving `GET /api/skills` (aggregates workspace `.claude/{skills,commands}`, installed & enabled plugin skills/commands on disk, user config skills, and bundled `clew-code` slash skills — zero GitHub API calls).
+  - Added `cli-web/public/gui/modules/skillsMenu/{chipView,index}.js` and split `styles/{,mobile/,desktop/}skills-menu.css`. Typing `/` opens the searchable floating popover (`Add skills >`, `Manage skills`, verified shield badge, `/slug` pill, descriptions); selecting a skill or typing `/<exact-skill-name>` + `Space` converts it into a compact green-icon chip inside the composer and renders it in the sent user bubble while prepending `/<skill>` on `/ws/stdio`.
+  - Wired skill chip persistence through `composer.js`, `transcript.js`, `main.js`, and `messageQueue.js`; bumped `index.html` (`workspace-previews.css?v=3`, `skills-menu.css?v=1`, `main.js?v=41`).
+
+### Fixed (Upload Reliability & Proxy Hardening — PR #40, `b6dbead`, `09:23:45Z`)
 - **Mobile & Render upload resilience (`cli-web/public/gui/modules/fileUploads/api.js`):**
   - Buffered selected `File` bytes once (`arrayBuffer()`, with `FileReader` fallback) before upload so Android Chrome `content://` handles (Downloads, Drive, WhatsApp, Office apps) do not drop mid-stream.
   - Switched primary upload transport to standard `multipart/form-data` (`FormData`) with `withCredentials = true`, `90s` timeout, and filename sent via both `?name=` query param and `X-File-Name` header.

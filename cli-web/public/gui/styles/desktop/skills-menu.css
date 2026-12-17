@@ -1,0 +1,9 @@
+/* Desktop overrides for /skill autocomplete menu and chips (>= 861px) */
+
+.sk-menu {
+  max-width: 520px;
+}
+
+.sk-list {
+  max-height: 300px;
+}

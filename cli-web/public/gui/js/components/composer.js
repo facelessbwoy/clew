@@ -6,6 +6,7 @@
 import { createBuddyBadge } from './buddy-badge.js';
 import { ICONS } from './icons.js';
 import { createFileUploads } from '../../modules/fileUploads/index.js';
+import { createSkillsMenu } from '../../modules/skillsMenu/index.js';
 
 const ORCHESTRATOR_MODES = [
   { value: 'auto', label: 'Auto mode', desc: 'Run actions automatically' },
@@ -151,6 +152,9 @@ export function mountComposer(root, {
         modePop.hidden = true;
         modelPill.setAttribute('aria-expanded', 'false');
       }
+      if (typeof skillsMenu !== 'undefined' && skillsMenu.isOpen()) {
+        skillsMenu.closeMenu();
+      }
     }
   });
 
@@ -263,9 +267,20 @@ export function mountComposer(root, {
     onChange: () => syncSendVisual(),
   });
 
+  const skillsMenu = createSkillsMenu({
+    inputEl: input,
+    onChange: () => autoResize(),
+    onOpenPlugins: () => { if (onOpenPlugins) onOpenPlugins(); },
+  });
+  void skillsMenu.refreshSkills();
+
+  const chipRowWrap = document.createElement('div');
+  chipRowWrap.className = 'composer-chips-stack';
+  chipRowWrap.append(skillsMenu.chipStripEl, uploads.chipStripEl);
+
   right.append(modeWrap, stopInlineBtn, sendBtn);
   bar.append(left, right);
-  box.append(uploads.chipStripEl, uploads.errorEl, input, bar, pop, uploads.fileInputEl, uploads.cameraInputEl);
+  box.append(skillsMenu.menuEl, chipRowWrap, uploads.errorEl, input, bar, pop, uploads.fileInputEl, uploads.cameraInputEl);
 
   inner.append(strip, queueStrip, box);
   root.innerHTML = '';
@@ -308,7 +323,10 @@ export function mountComposer(root, {
       text.className = 'queue-ghost-text';
       const attCount = Array.isArray(item.attachments) ? item.attachments.length : 0;
       const attPrefix = attCount > 0 ? `[${attCount} file${attCount === 1 ? '' : 's'}] ` : '';
-      const displayVal = `${attPrefix}${item.value || ''}`.trim();
+      const skPrefix = Array.isArray(item.skills) && item.skills.length > 0
+        ? `${item.skills.map((s) => `/${s.name}`).join(' ')} `
+        : '';
+      const displayVal = `${skPrefix}${attPrefix}${item.value || ''}`.trim();
       text.textContent = displayVal;
       text.title = displayVal;
 
@@ -384,8 +402,9 @@ export function mountComposer(root, {
   const syncSendVisual = () => {
     const hasText = Boolean(input.value.trim());
     const hasReadyAtt = uploads.hasReady();
+    const hasSkillChips = skillsMenu.hasSkills();
     const isUploading = uploads.hasUploading();
-    const hasContent = hasText || hasReadyAtt;
+    const hasContent = hasText || hasReadyAtt || hasSkillChips;
     if (isBusy && !hasContent) {
       // Nothing typed while running: keep single Stop button.
       stopInlineBtn.hidden = true;
@@ -423,28 +442,34 @@ export function mountComposer(root, {
   const submit = () => {
     const text = input.value.trim();
     if (isBusy) {
-      if (!text && !uploads.hasReady()) {
+      if (!text && !uploads.hasReady() && !skillsMenu.hasSkills()) {
         onStop();
         return;
       }
       if (uploads.hasUploading()) return;
       const attachments = uploads.hasReady() ? uploads.takeReadyAttachments() : [];
+      const chosenSkills = skillsMenu.hasSkills() ? skillsMenu.takeSkills() : [];
       input.value = '';
       autoResize();
-      if (onQueue) onQueue(text, attachments);
-      else onSend(text, attachments);
+      if (onQueue) onQueue(text, attachments, chosenSkills);
+      else onSend(text, attachments, chosenSkills);
       return;
     }
     if (uploads.hasUploading()) return;
     const attachments = uploads.hasReady() ? uploads.takeReadyAttachments() : [];
-    if (!text && attachments.length === 0) return;
+    const chosenSkills = skillsMenu.hasSkills() ? skillsMenu.takeSkills() : [];
+    if (!text && attachments.length === 0 && chosenSkills.length === 0) return;
     input.value = '';
     autoResize();
-    onSend(text, attachments);
+    onSend(text, attachments, chosenSkills);
   };
 
-  input.addEventListener('input', autoResize);
+  input.addEventListener('input', () => {
+    autoResize();
+    skillsMenu.handleInput();
+  });
   input.addEventListener('keydown', (e) => {
+    if (skillsMenu.handleKeyDown(e)) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       submit();
@@ -467,6 +492,8 @@ export function mountComposer(root, {
       input.focus();
     },
     restoreAttachments: (list) => uploads.restoreAttachments(list),
+    restoreSkills: (list) => skillsMenu.restoreSkills(list),
+    refreshSkills: () => skillsMenu.refreshSkills(),
     clearAttachments: (opts) => uploads.clear(opts),
     setSkillsCount: (n) => {
       if (!skillsBadgeEl) return;

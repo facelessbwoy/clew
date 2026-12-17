@@ -14,6 +14,7 @@ import { SPINNER_FRAMES } from './spinner-verbs.js';
 import { renderThinkingCard } from './thinking-card.js';
 import { renderToolCard } from './tool-card.js';
 import { renderMessageAttachments } from '../../modules/fileUploads/messageDisplay.js';
+import { renderMessageSkills } from '../../modules/skillsMenu/chipView.js';
 
 const STARTERS = [
   'Summarize this repository layout',
@@ -272,6 +273,9 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
 
           const attsEl = renderMessageAttachments(item.attachments);
           if (attsEl) bubble.append(attsEl);
+
+          const skillsEl = renderMessageSkills(item.skills);
+          if (skillsEl) bubble.append(skillsEl);
 
           const userText = String(item.text || '');
           const isLong = shouldTruncateUserText(userText);

@@ -1828,7 +1828,30 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     }
   }
 
-  return { handleRequest };
+  function getInstalledSkillEntries() {
+    try {
+      const local = readLocalState();
+      const out = [];
+      for (const [pluginId, info] of local.installedMap.entries()) {
+        if (!info || info.enabled === false) continue;
+        const manifest = info.installPath
+          ? safeReadJson(path.join(info.installPath, '.claude-plugin', 'plugin.json'), null)
+          : null;
+        const shortName = (manifest && manifest.name) || String(pluginId).split('@')[0] || pluginId;
+        out.push({
+          pluginId,
+          pluginName: shortName,
+          installPath: info.installPath || '',
+          description: (manifest && manifest.description) || '',
+        });
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  return { handleRequest, getInstalledSkillEntries };
 }
 
 module.exports = { createPluginsApi };
