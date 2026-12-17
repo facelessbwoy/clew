@@ -5,6 +5,11 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Fixed (Queue Polish: Hide Redundant Stop Button & Borderless Action Buttons — PR #48)
+- Hid the inline Stop button in `cli-web/public/gui/js/components/composer.js` when typing while busy (`isBusy && hasContent`), since the `[ ↑ | ▾ ]` split pill already handles both queueing and interrupting.
+- Made the queue row **`↑ Send`** and **`⋯`** buttons borderless and background-transparent in `cli-web/public/gui/styles/queue.css` (retaining subtle hover feedback).
+- Bumped `index.html` cache-busts (`queue.css?v=2`, `main.js?v=50`).
+
 ### Added & Improved (Queue UI Actions & Busy Split Send Button — PR #47)
 - Added modular `cli-web/public/gui/modules/queueUi/index.js` and split styles `styles/{,mobile/,desktop/}queue.css` while preserving Clew's compact inline queue row above the composer (under the Buddy strip).
 - Upgraded queued row display & actions: queue-list arrow SVG icon, compact `/skill` & `N files` badges, **`↑ Send`** button (interrupts active turn and sends that item immediately without dropping other queued items), and **`⋯`** overflow popover with **Edit** (pulls only that single item back into the composer) and danger-styled **Delete**.
