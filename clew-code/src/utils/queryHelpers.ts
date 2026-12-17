@@ -118,6 +118,16 @@ export function* normalizeMessage(message: Message): Generator<SDKMessage> {
       }
       return
     case 'progress':
+      if ((message.data as { type?: string }).type === 'agent_stream_event') {
+        yield {
+          type: 'stream_event',
+          event: (message.data as { event: unknown }).event,
+          parent_tool_use_id: message.parentToolUseID,
+          session_id: getSessionId(),
+          uuid: message.uuid,
+        } as SDKMessage
+        break
+      }
       if (
         message.data.type === 'agent_progress' ||
         message.data.type === 'skill_progress'

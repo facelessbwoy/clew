@@ -769,6 +769,10 @@ export class QueryEngine {
           yield* normalizeMessage(message)
           break
         case 'progress':
+          if ((message.data as { type?: string }).type === 'agent_stream_event') {
+            yield* normalizeMessage(message)
+            break
+          }
           this.mutableMessages.push(message)
           // Record inline so the dedup loop in the next ask() call sees it
           // as already-recorded. Without this, deferred progress interleaves

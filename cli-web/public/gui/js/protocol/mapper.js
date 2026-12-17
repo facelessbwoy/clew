@@ -41,6 +41,127 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
   // Maps child tool_use_id -> { parentToolUseId, subBlockId } so subagent tool_result
   // events land inside the owning Agent card instead of polluting the main turn.
   const subToolIndex = new Map();
+  // Maps parentToolUseId -> Map<blockIndex, subBlockId> for live token-by-token
+  // streaming inside Agent cards via stream_event with parent_tool_use_id.
+  const subStreamBlocks = new Map();
+
+  function getSubStreamMap(parentId) {
+    let map = subStreamBlocks.get(parentId);
+    if (!map) {
+      map = new Map();
+      subStreamBlocks.set(parentId, map);
+    }
+    return map;
+  }
+
+  function handleSubagentStreamEvent(obj) {
+    const parentId = obj.parent_tool_use_id;
+    const ev = obj.event;
+    if (!parentId || !ev || !ev.type) return false;
+    const ref = store.getState().toolIndex[parentId];
+    if (!ref) return false;
+
+    if (ev.type === 'message_start') {
+      subStreamBlocks.set(parentId, new Map());
+      updateBlock(ref.itemId, ref.blockId, (b) => ({
+        ...b,
+        subStartedAt: b.subStartedAt || Date.now(),
+        subBlocks: Array.isArray(b.subBlocks) ? b.subBlocks : [],
+      }));
+      return true;
+    }
+
+    if (ev.type === 'content_block_start') {
+      const cb = ev.content_block || {};
+      const subBlockId = store.makeId(cb.type === 'thinking' ? 'sthink' : cb.type === 'tool_use' ? 'stool' : 'stxt');
+      let block;
+      if (cb.type === 'thinking') {
+        block = {
+          id: subBlockId,
+          type: 'thinking',
+          text: cb.thinking || '',
+          startedAt: Date.now(),
+          durationMs: 0,
+          streaming: true,
+          open: true,
+        };
+      } else if (cb.type === 'tool_use') {
+        block = {
+          id: subBlockId,
+          type: 'tool_use',
+          toolUseId: cb.id || subBlockId,
+          name: cb.name || 'Tool',
+          inputRaw: '',
+          input: cb.input && Object.keys(cb.input).length ? cb.input : null,
+          status: 'running',
+          resultText: '',
+          isError: false,
+          open: false,
+        };
+        subToolIndex.set(block.toolUseId, { parentToolUseId: parentId, subBlockId });
+      } else {
+        block = {
+          id: subBlockId,
+          type: 'text',
+          text: cb.text || '',
+          streaming: true,
+        };
+      }
+      getSubStreamMap(parentId).set(ev.index, subBlockId);
+      updateBlock(ref.itemId, ref.blockId, (parent) => ({
+        ...parent,
+        subStartedAt: parent.subStartedAt || Date.now(),
+        subBlocks: [...(Array.isArray(parent.subBlocks) ? parent.subBlocks : []), block],
+      }));
+      return true;
+    }
+
+    if (ev.type === 'content_block_delta') {
+      const subBlockId = getSubStreamMap(parentId).get(ev.index);
+      if (!subBlockId) return true;
+      const delta = ev.delta || {};
+      updateBlock(ref.itemId, ref.blockId, (parent) => {
+        const nextSub = Array.isArray(parent.subBlocks) ? parent.subBlocks.slice() : [];
+        const idx = nextSub.findIndex((sb) => sb.id === subBlockId);
+        if (idx === -1) return parent;
+        const cur = nextSub[idx];
+        if (delta.type === 'text_delta' && delta.text) {
+          nextSub[idx] = { ...cur, text: cur.text + delta.text };
+        } else if (delta.type === 'thinking_delta' && delta.thinking) {
+          nextSub[idx] = { ...cur, text: cur.text + delta.thinking };
+        } else if (delta.type === 'input_json_delta' && delta.partial_json) {
+          nextSub[idx] = { ...cur, inputRaw: (cur.inputRaw || '') + delta.partial_json };
+        } else {
+          return parent;
+        }
+        return { ...parent, subBlocks: nextSub };
+      });
+      return true;
+    }
+
+    if (ev.type === 'content_block_stop') {
+      const subBlockId = getSubStreamMap(parentId).get(ev.index);
+      if (!subBlockId) return true;
+      updateBlock(ref.itemId, ref.blockId, (parent) => {
+        const nextSub = Array.isArray(parent.subBlocks) ? parent.subBlocks.slice() : [];
+        const idx = nextSub.findIndex((sb) => sb.id === subBlockId);
+        if (idx === -1) return parent;
+        const cur = nextSub[idx];
+        if (cur.type === 'thinking') {
+          const durationMs = cur.startedAt ? Math.max(0, Date.now() - cur.startedAt) : 0;
+          nextSub[idx] = { ...cur, streaming: false, open: false, durationMs };
+        } else if (cur.type === 'tool_use') {
+          nextSub[idx] = { ...cur, input: cur.input || safeParseJson(cur.inputRaw) };
+        } else {
+          nextSub[idx] = { ...cur, streaming: false };
+        }
+        return { ...parent, subBlocks: nextSub };
+      });
+      return true;
+    }
+
+    return true;
+  }
 
   function isAgentName(name) {
     return name === 'Agent' || name === 'Task';
@@ -123,11 +244,11 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
             subToolIndex.set(cb.id, { parentToolUseId: parentId, subBlockId });
           }
         } else if (cb.type === 'thinking' && cb.thinking) {
-          const existingIdx = msgUuid
-            ? nextSub.findIndex((sb) => sb.type === 'thinking' && sb.msgUuid === msgUuid)
-            : -1;
+          const existingIdx = nextSub.findIndex(
+            (sb) => sb.type === 'thinking' && ((msgUuid && sb.msgUuid === msgUuid) || sb.text === cb.thinking),
+          );
           if (existingIdx !== -1) {
-            nextSub[existingIdx] = { ...nextSub[existingIdx], text: cb.thinking, streaming: false };
+            nextSub[existingIdx] = { ...nextSub[existingIdx], msgUuid: msgUuid || nextSub[existingIdx].msgUuid, text: cb.thinking, streaming: false };
           } else {
             nextSub.push({
               id: store.makeId('sthink'),
@@ -140,11 +261,11 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
             });
           }
         } else if (cb.type === 'text' && cb.text) {
-          const existingIdx = msgUuid
-            ? nextSub.findIndex((sb) => sb.type === 'text' && sb.msgUuid === msgUuid)
-            : -1;
+          const existingIdx = nextSub.findIndex(
+            (sb) => sb.type === 'text' && ((msgUuid && sb.msgUuid === msgUuid) || sb.text === cb.text),
+          );
           if (existingIdx !== -1) {
-            nextSub[existingIdx] = { ...nextSub[existingIdx], text: cb.text, streaming: false };
+            nextSub[existingIdx] = { ...nextSub[existingIdx], msgUuid: msgUuid || nextSub[existingIdx].msgUuid, text: cb.text, streaming: false };
           } else {
             nextSub.push({
               id: store.makeId('stxt'),
@@ -476,6 +597,9 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
       return;
     }
     if (obj.type === 'stream_event') {
+      if (obj.parent_tool_use_id && handleSubagentStreamEvent(obj)) {
+        return;
+      }
       handleStreamEvent(obj.event);
       return;
     }
