@@ -1,4 +1,4 @@
-/* Mobile overrides for Workspace media previews (<= 860px) */
+/* Mobile overrides for Workspace media/PDF/notebook previews (<= 860px) */
 
 .wm-media-bar {
   flex-wrap: wrap;
@@ -26,6 +26,21 @@
   padding: 10px;
 }
 
-.wm-pdf-stage {
-  padding: 16px;
+.wm-pdf-stage.wm-pdf-scroll {
+  padding: 8px;
+}
+
+.wm-nb-cells {
+  padding: 10px;
+  gap: 10px;
+}
+
+.wm-nb-gutter {
+  flex: 0 0 38px;
+  padding: 8px 4px;
+  font-size: 10px;
+}
+
+.wm-nb-outputs {
+  padding: 8px 10px;
 }

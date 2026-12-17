@@ -3,7 +3,13 @@
  */
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
 const PDF_EXTS = new Set(['pdf']);
-const PREVIEWABLE_EXTS = new Set(['md', 'markdown', 'html', 'htm', 'json', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif']);
+const NOTEBOOK_EXTS = new Set(['ipynb']);
+const DOCUMENT_EXTS = new Set(['docx', 'xlsx', 'pptx', 'epub', 'odt', 'ods', 'odp']);
+const ARCHIVE_EXTS = new Set(['zip']);
+const PREVIEWABLE_EXTS = new Set([
+  'md', 'markdown', 'html', 'htm', 'json', 'pdf', 'ipynb',
+  'png', 'jpg', 'jpeg', 'webp', 'gif',
+]);
 
 const BADGE_MAP = {
   js: { glyph: 'JS', color: '#e5b567' },
@@ -13,6 +19,7 @@ const BADGE_MAP = {
   ts: { glyph: 'TS', color: '#569cd6' },
   tsx: { glyph: 'TS', color: '#569cd6' },
   py: { glyph: 'PY', color: '#7cb7ff' },
+  ipynb: { glyph: 'NB', color: '#f37626' },
   json: { glyph: '{}', color: '#d97757' },
   md: { glyph: 'M↓', color: '#b0aea5' },
   markdown: { glyph: 'M↓', color: '#b0aea5' },
@@ -20,6 +27,14 @@ const BADGE_MAP = {
   html: { glyph: '<>', color: '#e07076' },
   htm: { glyph: '<>', color: '#e07076' },
   pdf: { glyph: 'PDF', color: '#e07076' },
+  docx: { glyph: 'DOC', color: '#5b9bd5' },
+  odt: { glyph: 'ODT', color: '#5b9bd5' },
+  xlsx: { glyph: 'XLS', color: '#5cc97d' },
+  ods: { glyph: 'ODS', color: '#5cc97d' },
+  pptx: { glyph: 'PPT', color: '#e87a4a' },
+  odp: { glyph: 'ODP', color: '#e87a4a' },
+  epub: { glyph: 'EPB', color: '#c792ea' },
+  zip: { glyph: 'ZIP', color: '#d4a759' },
   sh: { glyph: '$', color: '#5cc97d' },
   bash: { glyph: '$', color: '#5cc97d' },
   yml: { glyph: '!', color: '#d4a759' },
@@ -43,6 +58,15 @@ export function isPdfFile(filePath) {
   return PDF_EXTS.has(getFileExt(filePath));
 }
 
+export function isNotebookFile(filePath) {
+  return NOTEBOOK_EXTS.has(getFileExt(filePath));
+}
+
+export function isDocumentOrArchiveFile(filePath) {
+  const ext = getFileExt(filePath);
+  return DOCUMENT_EXTS.has(ext) || ARCHIVE_EXTS.has(ext);
+}
+
 export function isPreviewable(filePath) {
   return PREVIEWABLE_EXTS.has(getFileExt(filePath));
 }
@@ -64,5 +88,6 @@ export function langFromPath(filePath) {
   const ext = getFileExt(filePath);
   if (ext === 'mjs' || ext === 'cjs') return 'js';
   if (ext === 'markdown') return 'md';
+  if (ext === 'ipynb') return 'json';
   return ext;
 }

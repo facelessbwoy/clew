@@ -141,10 +141,18 @@ function createUploadRoutes({ store, sendJson }) {
         return true;
       }
       const { meta, buffer } = found;
-      const safeContentType = (meta.kind === 'image' || meta.kind === 'pdf')
-        ? meta.mimeType
-        : 'text/plain; charset=utf-8';
-      const disp = (meta.kind === 'image' || meta.kind === 'pdf') ? 'inline' : 'attachment';
+      let safeContentType = 'text/plain; charset=utf-8';
+      let disp = 'attachment';
+      if (meta.kind === 'image' || meta.kind === 'pdf') {
+        safeContentType = meta.mimeType;
+        disp = 'inline';
+      } else if (meta.kind === 'notebook') {
+        safeContentType = 'application/json; charset=utf-8';
+        disp = 'inline';
+      } else if (meta.kind === 'document' || meta.kind === 'archive') {
+        safeContentType = meta.mimeType || 'application/octet-stream';
+        disp = 'attachment';
+      }
       const safeDownloadName = String(meta.name || 'file').replace(/["\r\n]/g, '');
 
       res.writeHead(200, {

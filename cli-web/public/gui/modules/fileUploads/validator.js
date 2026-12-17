@@ -1,7 +1,7 @@
 /**
  * Client-side strict upload pre-validator.
  * Mirrors cli-web/server-modules/uploads/policy.js (and refreshes from GET /api/uploads/policy).
- * Note: server-side magic-byte and binary-buffer checks remain authoritative.
+ * Note: server-side magic-byte, JSON, and ZIP-container checks remain authoritative.
  */
 export const DEFAULT_POLICY = {
   maxFileSizeBytes: 10 * 1024 * 1024,
@@ -10,20 +10,23 @@ export const DEFAULT_POLICY = {
   pdfInlineMaxBytes: 3 * 1024 * 1024,
   imageExtensions: ['.png', '.jpg', '.jpeg', '.gif', '.webp'],
   pdfExtensions: ['.pdf'],
+  notebookExtensions: ['.ipynb'],
+  documentExtensions: ['.docx', '.xlsx', '.pptx', '.epub', '.odt', '.ods', '.odp'],
+  archiveExtensions: ['.zip'],
   blockedExtensions: [
     '.bmp', '.ico', '.tiff', '.tif',
     '.mp4', '.mov', '.avi', '.mkv', '.webm', '.wmv', '.flv', '.m4v', '.mpeg', '.mpg',
     '.mp3', '.wav', '.ogg', '.flac', '.aac', '.m4a', '.wma', '.aiff', '.opus',
-    '.zip', '.tar', '.gz', '.bz2', '.7z', '.rar', '.xz', '.z', '.tgz', '.iso',
+    '.tar', '.gz', '.bz2', '.7z', '.rar', '.xz', '.z', '.tgz', '.iso',
     '.exe', '.dll', '.so', '.dylib', '.bin', '.o', '.a', '.obj', '.lib', '.app', '.msi', '.deb', '.rpm',
-    '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.ods', '.odp',
+    '.doc', '.xls', '.ppt',
     '.ttf', '.otf', '.woff', '.woff2', '.eot',
     '.pyc', '.pyo', '.class', '.jar', '.war', '.ear', '.node', '.wasm', '.rlib',
     '.sqlite', '.sqlite3', '.db', '.mdb', '.idx',
     '.psd', '.ai', '.eps', '.sketch', '.fig', '.xd', '.blend', '.3ds', '.max',
     '.swf', '.fla', '.lockb', '.dat', '.data',
   ],
-  acceptAttr: '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.csv,.json,.jsonl,.yaml,.yml,.toml,.xml,.svg,.html,.css,.js,.mjs,.cjs,.jsx,.ts,.tsx,.py,.rb,.go,.rs,.java,.kt,.swift,.c,.cc,.cpp,.h,.cs,.php,.sh,.sql,.log,.diff,.patch',
+  acceptAttr: '.png,.jpg,.jpeg,.gif,.webp,.pdf,.ipynb,.docx,.xlsx,.pptx,.epub,.odt,.ods,.odp,.zip,.txt,.md,.csv,.json,.jsonl,.yaml,.yml,.toml,.xml,.svg,.html,.css,.js,.mjs,.cjs,.jsx,.ts,.tsx,.py,.rb,.go,.rs,.java,.kt,.swift,.c,.cc,.cpp,.h,.cs,.php,.sh,.sql,.log,.diff,.patch',
 };
 
 export function getExtLower(filename) {
@@ -44,7 +47,24 @@ export function classifyFileKind(file, policy = DEFAULT_POLICY) {
   const ext = getExtLower(file?.name);
   if ((policy.imageExtensions || DEFAULT_POLICY.imageExtensions).includes(ext)) return 'image';
   if ((policy.pdfExtensions || DEFAULT_POLICY.pdfExtensions).includes(ext)) return 'pdf';
+  if ((policy.notebookExtensions || DEFAULT_POLICY.notebookExtensions).includes(ext)) return 'notebook';
+  if ((policy.documentExtensions || DEFAULT_POLICY.documentExtensions).includes(ext)) return 'document';
+  if ((policy.archiveExtensions || DEFAULT_POLICY.archiveExtensions).includes(ext)) return 'archive';
   return 'text';
+}
+
+export function shortKindBadge(filename, kind) {
+  const ext = getExtLower(filename).slice(1).toUpperCase();
+  if (kind === 'pdf') return { label: 'PDF', cls: 'pdf' };
+  if (kind === 'notebook') return { label: 'NB', cls: 'nb' };
+  if (kind === 'archive') return { label: 'ZIP', cls: 'zip' };
+  if (kind === 'document') {
+    if (ext === 'XLSX' || ext === 'ODS') return { label: ext, cls: 'xls' };
+    if (ext === 'PPTX' || ext === 'ODP') return { label: ext, cls: 'ppt' };
+    if (ext === 'EPUB') return { label: 'EPUB', cls: 'epub' };
+    return { label: ext || 'DOC', cls: 'doc' };
+  }
+  return null;
 }
 
 export function validateBatch(files, existingCount, policy = DEFAULT_POLICY) {
@@ -73,7 +93,7 @@ export function validateBatch(files, existingCount, policy = DEFAULT_POLICY) {
       continue;
     }
     if (ext && blocked.has(ext)) {
-      errors.push(`"${name}" (${ext}) is not supported. Allowed: PNG, JPG, GIF, WebP, PDF, and text/code files.`);
+      errors.push(`"${name}" (${ext}) is not supported. Allowed: PNG, JPG, GIF, WebP, PDF, IPYNB, DOCX, XLSX, PPTX, EPUB, ODT, ODS, ODP, ZIP, and text/code files.`);
       continue;
     }
 

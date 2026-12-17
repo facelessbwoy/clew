@@ -1,7 +1,9 @@
 /**
  * Safe Preview pane:
- * - Images (.png/.jpg/.jpeg/.webp/.gif): delegated to helpers/imagePreview.js (zoom + dims)
- * - PDFs (.pdf): delegated to helpers/pdfPreview.js (native viewer + mobile card)
+ * - Images (.png/.jpg/.jpeg/.webp/.gif): helpers/imagePreview.js (zoom + dims)
+ * - PDFs (.pdf): helpers/pdfPreview.js (in-app pdfjs-dist <canvas> renderer on mobile & desktop)
+ * - Jupyter Notebooks (.ipynb): helpers/notebookPreview.js (full cells + outputs view)
+ * - Office/ebook/archive files (.docx/.xlsx/.pptx/.epub/.odt/.ods/.odp/.zip): helpers/documentCard.js
  * - Markdown (.md/.markdown): rendered via safe markdown.js
  * - HTML (.html/.htm): rendered inside sandboxed <iframe sandbox="">
  * - JSON (.json): pretty-printed with syntax highlighting
@@ -9,8 +11,10 @@
 import { renderMarkdown } from '../../js/components/markdown.js';
 import { highlightCode } from '../../js/components/syntax.js';
 import { getDownloadUrl } from './helpers/api.js';
-import { getFileExt, isImageFile, isPdfFile } from './helpers/fileIcons.js';
+import { createDocumentCard } from './helpers/documentCard.js';
+import { getFileExt, isDocumentOrArchiveFile, isImageFile, isNotebookFile, isPdfFile } from './helpers/fileIcons.js';
 import { createImagePreview } from './helpers/imagePreview.js';
+import { createNotebookPreview } from './helpers/notebookPreview.js';
 import { createPdfPreview } from './helpers/pdfPreview.js';
 
 export function createPreview() {
@@ -34,6 +38,21 @@ export function createPreview() {
 
       if (uploadKind === 'pdf' || isPdfFile(effectiveName)) {
         wrap.append(createPdfPreview({ src: mediaSrc, downloadSrc: mediaDl, name: effectiveName, size }));
+        return;
+      }
+
+      if (uploadKind === 'document' || uploadKind === 'archive' || isDocumentOrArchiveFile(effectiveName)) {
+        wrap.append(createDocumentCard({
+          name: effectiveName,
+          size,
+          downloadSrc: mediaDl,
+          kind: uploadKind === 'archive' || ext === 'zip' ? 'archive' : 'document',
+        }));
+        return;
+      }
+
+      if (uploadKind === 'notebook' || isNotebookFile(effectiveName)) {
+        wrap.append(createNotebookPreview({ content, name: effectiveName, size, downloadSrc: mediaDl }));
         return;
       }
 
@@ -69,7 +88,7 @@ export function createPreview() {
 
       const fallback = document.createElement('div');
       fallback.className = 'wm-empty-pane';
-      fallback.textContent = 'Preview is available for Markdown, HTML, JSON, PDF, and images. Switch to Source to inspect or edit.';
+      fallback.textContent = 'Preview is available for Markdown, HTML, JSON, Notebooks (.ipynb), PDF, and images. Switch to Source to inspect or edit.';
       wrap.append(fallback);
     },
   };
