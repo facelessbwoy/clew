@@ -105,6 +105,27 @@
   color: var(--fg-dim);
 }
 
+.tool-sublabel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tool-diff-stats {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.tool-diff-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .tool-pre {
   margin: 0;
   padding: 8px 10px;

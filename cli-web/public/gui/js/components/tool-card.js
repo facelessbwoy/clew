@@ -4,11 +4,13 @@
  * and expandable JSON/output.
  */
 import { ICONS } from './icons.js';
+import { computeDiffRows, renderDiffView } from './diff-view.js';
 
 const TOOL_MAP = {
   Read: { icon: ICONS.file, active: 'Reading…', done: 'Read', fail: 'Read' },
   Write: { icon: ICONS.file, active: 'Writing…', done: 'Wrote', fail: 'Write' },
   Edit: { icon: ICONS.edit, active: 'Editing…', done: 'Edited', fail: 'Edit' },
+  MultiEdit: { icon: ICONS.edit, active: 'Editing…', done: 'Edited', fail: 'Edit' },
   NotebookEdit: { icon: ICONS.edit, active: 'Editing notebook…', done: 'Edited notebook', fail: 'Edit notebook' },
   Bash: { icon: ICONS.terminal, active: 'Running…', done: 'Ran', fail: 'Run' },
   Grep: { icon: ICONS.search, active: 'Searching…', done: 'Searched', fail: 'Search' },
@@ -16,6 +18,52 @@ const TOOL_MAP = {
   WebFetch: { icon: ICONS.globe, active: 'Fetching…', done: 'Fetched', fail: 'Fetch' },
   WebSearch: { icon: ICONS.globe, active: 'Searching web…', done: 'Searched web', fail: 'Web search' },
 };
+
+function countLines(text) {
+  const s = String(text ?? '').replace(/\r\n/g, '\n');
+  if (!s) return 0;
+  return s.split('\n').length;
+}
+
+function getToolDiffStats(name, input) {
+  if (!input || typeof input !== 'object') return null;
+  if (name === 'Write' && typeof input.content === 'string') {
+    return { added: countLines(input.content), removed: 0, showRemoved: false };
+  }
+  if (name === 'Edit' && (typeof input.old_string === 'string' || typeof input.new_string === 'string')) {
+    const diff = computeDiffRows(input.old_string ?? '', input.new_string ?? '');
+    return { added: diff.added, removed: diff.removed, showRemoved: true };
+  }
+  if (name === 'MultiEdit' && Array.isArray(input.edits) && input.edits.length > 0) {
+    let added = 0;
+    let removed = 0;
+    for (const edit of input.edits) {
+      if (!edit || typeof edit !== 'object') continue;
+      const diff = computeDiffRows(edit.old_string ?? '', edit.new_string ?? '');
+      added += diff.added;
+      removed += diff.removed;
+    }
+    return { added, removed, showRemoved: true };
+  }
+  return null;
+}
+
+function buildDiffStatsEl(stats, extraClass = '') {
+  const wrap = document.createElement('span');
+  wrap.className = `diff-stats${extraClass ? ` ${extraClass}` : ''}`;
+  const add = document.createElement('span');
+  add.className = 'diff-stat-add';
+  add.textContent = `+${stats.added}`;
+  wrap.append(add);
+  if (stats.showRemoved) {
+    const sep = document.createTextNode(' ');
+    const del = document.createElement('span');
+    del.className = 'diff-stat-del';
+    del.textContent = `−${stats.removed}`;
+    wrap.append(sep, del);
+  }
+  return wrap;
+}
 
 function shortPath(p) {
   const s = String(p || '');
@@ -74,12 +122,15 @@ export function renderToolCard(block, onToggle) {
   summary.className = 'tool-summary';
   summary.textContent = summarizeInput(block.name, block.input, block.inputRaw);
 
+  const diffStats = getToolDiffStats(block.name, block.input);
   const count = Number(block.repeatCount || 1);
-  let countEl = null;
+  const headTail = [];
+  if (diffStats) headTail.push(buildDiffStatsEl(diffStats, 'tool-diff-stats'));
   if (count > 1) {
-    countEl = document.createElement('span');
+    const countEl = document.createElement('span');
     countEl.className = 'tool-count';
     countEl.textContent = `${count}×`;
+    headTail.push(countEl);
   }
 
   const status = document.createElement('span');
@@ -90,8 +141,7 @@ export function renderToolCard(block, onToggle) {
   chev.className = 'tool-chev';
   chev.innerHTML = ICONS.chevRight;
 
-  if (countEl) head.append(icon, verb, summary, countEl, status, chev);
-  else head.append(icon, verb, summary, status, chev);
+  head.append(icon, verb, summary, ...headTail, status, chev);
   head.addEventListener('click', () => onToggle(block.id));
   card.append(head);
 
@@ -99,15 +149,61 @@ export function renderToolCard(block, onToggle) {
     const body = document.createElement('div');
     body.className = 'tool-body';
 
-    const inLabel = document.createElement('div');
-    inLabel.className = 'tool-sublabel';
-    inLabel.textContent = 'Input';
-    const inPre = document.createElement('pre');
-    inPre.className = 'tool-pre';
-    inPre.textContent = block.input
-      ? JSON.stringify(block.input, null, 2)
-      : (block.inputRaw || '{}');
-    body.append(inLabel, inPre);
+    const input = block.input && typeof block.input === 'object' ? block.input : null;
+    if (block.name === 'Bash' && input && typeof input.command === 'string') {
+      const inLabel = document.createElement('div');
+      inLabel.className = 'tool-sublabel';
+      inLabel.textContent = 'Input';
+      const inPre = document.createElement('pre');
+      inPre.className = 'tool-pre';
+      inPre.textContent = `$ ${input.command}`;
+      body.append(inLabel, inPre);
+    } else if (block.name === 'Write' && input && typeof input.content === 'string') {
+      const inRow = document.createElement('div');
+      inRow.className = 'tool-sublabel-row';
+      const inLabel = document.createElement('div');
+      inLabel.className = 'tool-sublabel';
+      inLabel.textContent = 'Input';
+      inRow.append(inLabel, buildDiffStatsEl(diffStats, 'tool-diff-stats'));
+      const inPre = document.createElement('pre');
+      inPre.className = 'tool-pre';
+      inPre.textContent = input.content;
+      body.append(inRow, inPre);
+    } else if (block.name === 'Edit' && input && (typeof input.old_string === 'string' || typeof input.new_string === 'string')) {
+      const inLabel = document.createElement('div');
+      inLabel.className = 'tool-sublabel';
+      inLabel.textContent = 'Input';
+      const diffEl = renderDiffView(input.old_string ?? '', input.new_string ?? '', {
+        isNewFile: false,
+        label: input.file_path ? shortPath(input.file_path) : 'Changes',
+      });
+      body.append(inLabel, diffEl);
+    } else if (block.name === 'MultiEdit' && input && Array.isArray(input.edits) && input.edits.length > 0) {
+      const inLabel = document.createElement('div');
+      inLabel.className = 'tool-sublabel';
+      inLabel.textContent = 'Input';
+      const stack = document.createElement('div');
+      stack.className = 'tool-diff-stack';
+      const baseLabel = input.file_path ? shortPath(input.file_path) : 'Edit';
+      input.edits.forEach((edit, idx) => {
+        if (!edit || typeof edit !== 'object') return;
+        stack.append(renderDiffView(edit.old_string ?? '', edit.new_string ?? '', {
+          isNewFile: false,
+          label: input.edits.length > 1 ? `${baseLabel} (#${idx + 1})` : baseLabel,
+        }));
+      });
+      body.append(inLabel, stack);
+    } else {
+      const inLabel = document.createElement('div');
+      inLabel.className = 'tool-sublabel';
+      inLabel.textContent = 'Input';
+      const inPre = document.createElement('pre');
+      inPre.className = 'tool-pre';
+      inPre.textContent = block.input
+        ? JSON.stringify(block.input, null, 2)
+        : (block.inputRaw || '{}');
+      body.append(inLabel, inPre);
+    }
 
     if (block.resultText || block.status !== 'running') {
       const outLabel = document.createElement('div');
