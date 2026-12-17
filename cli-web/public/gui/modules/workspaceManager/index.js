@@ -8,7 +8,7 @@ import { createEditor } from './editor.js';
 import { createFileTabs } from './fileTabs.js';
 import { createFileTree } from './fileTree.js';
 import { deleteFile, getDownloadUrl, listDir, readFileRaw, saveFile } from './helpers/api.js';
-import { getFileBadge, getFileExt, isDocumentOrArchiveFile, isImageFile, isPdfFile, isPreviewable } from './helpers/fileIcons.js';
+import { getFileBadge, getFileExt, isDocumentOrArchiveFile, isImageFile, isNotebookFile, isPdfFile, isPreviewable } from './helpers/fileIcons.js';
 import { mountMiniBrowser } from './helpers/miniBrowser/index.js';
 import { getTouchedFiles } from './helpers/touchedFiles.js';
 import { createUploadsFolder, isUploadVirtualPath } from './helpers/uploadsFolder.js';
@@ -438,7 +438,19 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
       return;
     }
     try {
-      const data = await readFileRaw(filePath);
+      // Load workspace .ipynb notebooks via raw download route (up to 10 MB)
+      // instead of /api/tool/file-raw's 200 KB cap so notebooks with plots parse cleanly.
+      let data;
+      if (isNotebookFile(filePath)) {
+        const res = await fetch(getDownloadUrl(filePath, false), { cache: 'no-store' });
+        if (!res.ok) {
+          flashStatus(`File not found: ${filePath}`, true);
+          return;
+        }
+        data = { exists: true, path: filePath, truncated: false, content: await res.text() };
+      } else {
+        data = await readFileRaw(filePath);
+      }
       if (!data.exists) {
         flashStatus(`File not found: ${filePath}`, true);
         return;

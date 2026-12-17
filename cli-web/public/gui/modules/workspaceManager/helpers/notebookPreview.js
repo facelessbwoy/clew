@@ -1,126 +1,38 @@
 /**
- * Full Jupyter Notebook (.ipynb) viewer helper for the Workspace Manager.
- * Renders markdown cells (safe markdown.js), syntax-highlighted code cells
- * with In [N] execution counts + copy buttons, and rich outputs:
- * - stdout / stderr streams
- * - execute_result / display_data (PNG/JPEG/GIF/WebP, SVG as <img>, JSON, text/plain, sandboxed HTML)
- * - error tracebacks (ANSI-stripped)
+ * GitHub-style Jupyter Notebook (.ipynb) viewer for Workspace Manager.
+ * Features:
+ * - Clean GitHub header bar (kernel, Python version, cell counts, Outputs toggle, Download)
+ * - Centered notebook paper on desktop, crisp full-width stacked cells on mobile
+ * - Markdown cells via GFM + attachment resolver (notebookMarkdown.js)
+ * - Code cells with In [N]: / Out[N]: gutters, syntax highlighting, execution duration, copy button
+ * - Rich outputs via notebookOutput.js (ANSI colors, Shadow DOM pandas tables, zoomable plots)
  */
-import { renderMarkdown } from '../../../js/components/markdown.js';
 import { highlightCode } from '../../../js/components/syntax.js';
 import { formatBytes } from './fileIcons.js';
+import { renderNotebookMarkdown } from './notebookMarkdown.js';
+import { joinSource, renderNotebookOutput } from './notebookOutput.js';
 
-const ANSI_RE = /\x1b\[[0-9;]*[A-Za-z]/g;
-const SAFE_IMG_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-
-function joinSource(src) {
-  if (Array.isArray(src)) return src.join('');
-  return typeof src === 'string' ? src : '';
+function getExecDurationLabel(cell) {
+  const exec = cell?.metadata?.execution;
+  if (!exec || typeof exec !== 'object') return '';
+  const start = Date.parse(exec['iopub.execute_input'] || exec['iopub.status.busy'] || '');
+  const end = Date.parse(exec['shell.execute_reply'] || exec['iopub.status.idle'] || '');
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return '';
+  const ms = end - start;
+  if (ms < 1000) return `${ms}ms`;
+  return `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)}s`;
 }
 
-function stripAnsi(text) {
-  return String(text || '').replace(ANSI_RE, '');
-}
-
-function renderOutput(out) {
-  if (!out || typeof out !== 'object') return null;
-
-  if (out.output_type === 'stream') {
-    const pre = document.createElement('pre');
-    const isErr = out.name === 'stderr';
-    pre.className = `wm-nb-out-stream${isErr ? ' is-stderr' : ''}`;
-    pre.textContent = stripAnsi(joinSource(out.text));
-    return pre;
-  }
-
-  if (out.output_type === 'error') {
-    const box = document.createElement('pre');
-    box.className = 'wm-nb-out-error';
-    const tb = Array.isArray(out.traceback) && out.traceback.length > 0
-      ? out.traceback.map(stripAnsi).join('\n')
-      : `${out.ename || 'Error'}: ${out.evalue || ''}`;
-    box.textContent = tb;
-    return box;
-  }
-
-  if (out.output_type === 'execute_result' || out.output_type === 'display_data') {
-    const data = out.data && typeof out.data === 'object' ? out.data : {};
-    const holder = document.createElement('div');
-    holder.className = 'wm-nb-out-data';
-
-    if (out.output_type === 'execute_result' && out.execution_count != null) {
-      const gutter = document.createElement('span');
-      gutter.className = 'wm-nb-out-count';
-      gutter.textContent = `Out [${out.execution_count}]:`;
-      holder.append(gutter);
-    }
-
-    const body = document.createElement('div');
-    body.className = 'wm-nb-out-body';
-
-    let rendered = false;
-    for (const mime of SAFE_IMG_MIMES) {
-      if (data[mime]) {
-        const b64 = joinSource(data[mime]).replace(/\s+/g, '');
-        const img = document.createElement('img');
-        img.className = 'wm-nb-out-img';
-        img.src = `data:${mime};base64,${b64}`;
-        img.alt = 'Notebook output image';
-        body.append(img);
-        rendered = true;
-        break;
-      }
-    }
-
-    if (!rendered && data['image/svg+xml']) {
-      const svgText = joinSource(data['image/svg+xml']);
-      const img = document.createElement('img');
-      img.className = 'wm-nb-out-img';
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
-      img.alt = 'Notebook SVG output';
-      body.append(img);
-      rendered = true;
-    }
-
-    if (!rendered && data['text/html']) {
-      const html = joinSource(data['text/html']);
-      const frame = document.createElement('iframe');
-      frame.className = 'wm-nb-out-html';
-      frame.setAttribute('sandbox', '');
-      frame.setAttribute('title', 'Notebook HTML output');
-      frame.srcdoc = `<!doctype html><html><head><style>body{margin:6px;font:13px/1.45 -apple-system,system-ui,sans-serif;color:#111;background:#fff;overflow-x:auto;}table{border-collapse:collapse;}th,td{border:1px solid #d0d0d0;padding:4px 8px;text-align:left;}</style></head><body>${html}</body></html>`;
-      body.append(frame);
-      rendered = true;
-    }
-
-    if (!rendered && data['application/json'] !== undefined) {
-      const pre = document.createElement('pre');
-      pre.className = 'wm-nb-out-text';
-      let txt = '';
-      try {
-        txt = JSON.stringify(data['application/json'], null, 2);
-      } catch {
-        txt = String(data['application/json']);
-      }
-      pre.innerHTML = `<code>${highlightCode(txt, 'json')}</code>`;
-      body.append(pre);
-      rendered = true;
-    }
-
-    if (!rendered && data['text/plain'] !== undefined) {
-      const pre = document.createElement('pre');
-      pre.className = 'wm-nb-out-text';
-      pre.textContent = stripAnsi(joinSource(data['text/plain']));
-      body.append(pre);
-      rendered = true;
-    }
-
-    if (!rendered) return null;
-    holder.append(body);
-    return holder;
-  }
-
-  return null;
+function wireCopyButtons(container) {
+  container.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('.nb-md-copy');
+    if (!btn) return;
+    const code = btn.closest('.nb-md-code')?.querySelector('pre code');
+    if (!code) return;
+    if (navigator.clipboard) navigator.clipboard.writeText(code.textContent || '').catch(() => {});
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
+  });
 }
 
 export function createNotebookPreview({ content, name, size = 0, downloadSrc = '' }) {
@@ -144,11 +56,14 @@ export function createNotebookPreview({ content, name, size = 0, downloadSrc = '
   const meta = nb.metadata && typeof nb.metadata === 'object' ? nb.metadata : {};
   const kernelLabel = meta.kernelspec?.display_name || meta.kernelspec?.name || meta.language_info?.name || 'python';
   const lang = String(meta.language_info?.name || meta.kernelspec?.language || 'python').toLowerCase();
+  const langVersion = meta.language_info?.version ? ` ${meta.language_info.version}` : '';
   const codeCount = nb.cells.filter((c) => c?.cell_type === 'code').length;
   const mdCount = nb.cells.filter((c) => c?.cell_type === 'markdown').length;
+  const nbFmt = nb.nbformat ? `nbformat v${nb.nbformat}${nb.nbformat_minor != null ? `.${nb.nbformat_minor}` : ''}` : '';
 
   const bar = document.createElement('div');
-  bar.className = 'wm-media-bar';
+  bar.className = 'wm-media-bar wm-nb-header';
+
   const left = document.createElement('div');
   left.className = 'wm-media-meta';
   const badge = document.createElement('span');
@@ -168,10 +83,26 @@ export function createNotebookPreview({ content, name, size = 0, downloadSrc = '
 
   const controls = document.createElement('div');
   controls.className = 'wm-media-controls';
+
   const kernelPill = document.createElement('span');
   kernelPill.className = 'wm-nb-kernel';
-  kernelPill.textContent = kernelLabel;
+  kernelPill.textContent = `${kernelLabel}${langVersion && !String(kernelLabel).includes(langVersion.trim()) ? langVersion : ''}`;
+  if (nbFmt) kernelPill.title = nbFmt;
   controls.append(kernelPill);
+
+  let showOutputs = true;
+  const outToggle = document.createElement('button');
+  outToggle.type = 'button';
+  outToggle.className = 'wm-media-btn active';
+  outToggle.textContent = 'Outputs';
+  outToggle.title = 'Toggle all cell outputs';
+  outToggle.addEventListener('click', () => {
+    showOutputs = !showOutputs;
+    outToggle.classList.toggle('active', showOutputs);
+    wrap.classList.toggle('hide-outputs', !showOutputs);
+  });
+  controls.append(outToggle);
+
   if (downloadSrc) {
     const dl = document.createElement('a');
     dl.className = 'wm-media-btn wm-media-link';
@@ -182,14 +113,18 @@ export function createNotebookPreview({ content, name, size = 0, downloadSrc = '
   }
   bar.append(left, controls);
 
-  const list = document.createElement('div');
-  list.className = 'wm-nb-cells';
+  const scroller = document.createElement('div');
+  scroller.className = 'wm-nb-scroll';
+
+  const paper = document.createElement('article');
+  paper.className = 'wm-nb-paper';
+  wireCopyButtons(paper);
 
   if (nb.cells.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'wm-empty-pane';
     empty.textContent = 'This notebook has no cells.';
-    list.append(empty);
+    paper.append(empty);
   }
 
   nb.cells.forEach((cell, idx) => {
@@ -199,23 +134,36 @@ export function createNotebookPreview({ content, name, size = 0, downloadSrc = '
 
     const cellEl = document.createElement('section');
     cellEl.className = `wm-nb-cell is-${type}`;
+    cellEl.dataset.cellIndex = String(idx);
 
     if (type === 'markdown') {
       const md = document.createElement('div');
-      md.className = 'wm-nb-md msg-text';
-      md.innerHTML = renderMarkdown(srcText);
+      md.className = 'wm-nb-md';
+      md.innerHTML = renderNotebookMarkdown(srcText, cell.attachments || null);
       cellEl.append(md);
     } else if (type === 'code') {
-      const codeRow = document.createElement('div');
-      codeRow.className = 'wm-nb-code-row';
+      const hasOutputs = Array.isArray(cell.outputs) && cell.outputs.length > 0;
+      const execLabel = cell.execution_count != null ? `In [${cell.execution_count}]:` : 'In [ ]:';
+      const dur = getExecDurationLabel(cell);
+
+      const inputRow = document.createElement('div');
+      inputRow.className = 'wm-nb-input-row';
 
       const gutter = document.createElement('div');
       gutter.className = 'wm-nb-gutter';
-      gutter.textContent = cell.execution_count != null ? `[${cell.execution_count}]` : '[ ]';
+      gutter.textContent = execLabel;
 
-      const codeWrap = document.createElement('div');
-      codeWrap.className = 'wm-nb-code-wrap';
+      const card = document.createElement('div');
+      card.className = 'wm-nb-code-card';
 
+      const cardMeta = document.createElement('div');
+      cardMeta.className = 'wm-nb-code-meta';
+      const metaLeft = document.createElement('span');
+      metaLeft.className = 'wm-nb-code-lang';
+      metaLeft.textContent = `${lang}${dur ? ` · ${dur}` : ''}`;
+      const mobileIn = document.createElement('span');
+      mobileIn.className = 'wm-nb-mobile-in';
+      mobileIn.textContent = execLabel;
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'wm-nb-copy-btn';
@@ -225,35 +173,42 @@ export function createNotebookPreview({ content, name, size = 0, downloadSrc = '
         copyBtn.textContent = 'Copied';
         setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200);
       });
+      cardMeta.append(mobileIn, metaLeft, copyBtn);
 
       const pre = document.createElement('pre');
       pre.className = 'wm-nb-code-pre';
       pre.innerHTML = `<code>${highlightCode(srcText, lang)}</code>`;
 
-      codeWrap.append(copyBtn, pre);
-      codeRow.append(gutter, codeWrap);
-      cellEl.append(codeRow);
+      card.append(cardMeta, pre);
+      inputRow.append(gutter, card);
+      cellEl.append(inputRow);
 
-      if (Array.isArray(cell.outputs) && cell.outputs.length > 0) {
+      if (hasOutputs) {
         const outsWrap = document.createElement('div');
         outsWrap.className = 'wm-nb-outputs';
         for (const out of cell.outputs) {
-          const outEl = renderOutput(out);
+          const outEl = renderNotebookOutput(out);
           if (outEl) outsWrap.append(outEl);
         }
         if (outsWrap.childElementCount > 0) cellEl.append(outsWrap);
       }
     } else {
+      const rawCard = document.createElement('div');
+      rawCard.className = 'wm-nb-raw-card';
+      const lbl = document.createElement('div');
+      lbl.className = 'wm-nb-raw-label';
+      lbl.textContent = 'RAW';
       const pre = document.createElement('pre');
       pre.className = 'wm-nb-raw-pre';
       pre.textContent = srcText;
-      cellEl.append(pre);
+      rawCard.append(lbl, pre);
+      cellEl.append(rawCard);
     }
 
-    cellEl.dataset.cellIndex = String(idx);
-    list.append(cellEl);
+    paper.append(cellEl);
   });
 
-  wrap.append(bar, list);
+  scroller.append(paper);
+  wrap.append(bar, scroller);
   return wrap;
 }

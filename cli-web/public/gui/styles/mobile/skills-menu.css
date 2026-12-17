@@ -1,0 +1,13 @@
+/* Mobile overrides for /skill autocomplete menu and chips (<= 860px) */
+
+.sk-list {
+  max-height: 215px;
+}
+
+.sk-item {
+  padding: 9px 10px;
+}
+
+.sk-search-row {
+  padding: 11px 14px;
+}

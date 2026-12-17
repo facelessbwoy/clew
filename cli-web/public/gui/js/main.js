@@ -66,8 +66,9 @@ function drainQueuedMessages() {
   const drained = messageQueue.drainBatch();
   if (!drained) return;
   const hasAtt = Array.isArray(drained.attachments) && drained.attachments.length > 0;
-  if (!drained.combinedText.trim() && !hasAtt) return;
-  sendPrompt(drained.combinedText, drained.attachments || []);
+  const hasSkills = Array.isArray(drained.skills) && drained.skills.length > 0;
+  if (!drained.combinedText.trim() && !hasAtt && !hasSkills) return;
+  sendPrompt(drained.combinedText, drained.attachments || [], drained.skills || []);
 }
 
 const mapper = createEventMapper(store, {
@@ -141,6 +142,7 @@ const pluginsManager = mountPluginsManager(pluginsRoot, {
   },
   onPluginsChanged: () => {
     if (transport.isOpen()) transport.reloadPlugins();
+    void composer.refreshSkills();
   },
   onCreateWithClaude: () => {
     pluginsManager.setOpen(false);
@@ -269,16 +271,18 @@ const sidebar = mountSidebar(sidebarEl, {
   onDeleteChat: deleteChat,
 });
 
-function sendPrompt(text, attachments = []) {
+function sendPrompt(text, attachments = [], skills = []) {
   const atts = Array.isArray(attachments) ? attachments.filter((a) => a && a.id) : [];
-  if (!text && atts.length === 0) return;
+  const sks = Array.isArray(skills) ? skills.filter((s) => s && s.name) : [];
+  if (!text && atts.length === 0 && sks.length === 0) return;
   if (!transport.isOpen()) {
     if (atts.length > 0) composer.restoreAttachments(atts);
+    if (sks.length > 0) composer.restoreSkills(sks);
     store.pushItem({ kind: 'notice', level: 'error', text: 'Not connected to /ws/stdio. Open title menu → New chat to reconnect.' });
     return;
   }
-  store.pushItem({ kind: 'user', text, attachments: atts });
-  const titleSeed = text || (atts[0] ? atts[0].name : 'Uploaded file');
+  store.pushItem({ kind: 'user', text, attachments: atts, skills: sks });
+  const titleSeed = text || (sks[0] ? `/${sks[0].name}` : (atts[0] ? atts[0].name : 'Uploaded file'));
   store.update((s) => ({
     ...s,
     busy: true,
@@ -287,7 +291,9 @@ function sendPrompt(text, attachments = []) {
     activeTitle: s.activeTitle === 'New chat' ? deriveTitle([{ kind: 'user', text: titleSeed }]) : s.activeTitle,
   }));
   persistCurrentChat();
-  transport.sendUserMessage(text, atts.map((a) => a.id));
+  const slashPrefix = sks.map((s) => `/${s.name}`).join(' ');
+  const wirePrompt = [slashPrefix, text].filter((p) => Boolean(p && p.trim())).join(' ');
+  transport.sendUserMessage(wirePrompt, atts.map((a) => a.id));
 }
 
 function popQueuedToComposer(currentInput = '') {
@@ -295,19 +301,20 @@ function popQueuedToComposer(currentInput = '') {
   if (popped) {
     composer.setValue(popped.text);
     if (popped.attachments?.length) composer.restoreAttachments(popped.attachments);
+    if (popped.skills?.length) composer.restoreSkills(popped.skills);
   }
 }
 
 const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
-  onSend: (text, attachments = []) => {
+  onSend: (text, attachments = [], skills = []) => {
     if (store.getState().busy) {
-      messageQueue.enqueue({ value: text, attachments, mode: 'prompt', priority: 'next' });
+      messageQueue.enqueue({ value: text, attachments, skills, mode: 'prompt', priority: 'next' });
       return;
     }
-    sendPrompt(text, attachments);
+    sendPrompt(text, attachments, skills);
   },
-  onQueue: (text, attachments = []) => {
-    messageQueue.enqueue({ value: text, attachments, mode: 'prompt', priority: 'next' });
+  onQueue: (text, attachments = [], skills = []) => {
+    messageQueue.enqueue({ value: text, attachments, skills, mode: 'prompt', priority: 'next' });
   },
   onStop: () => {
     transport.interrupt();

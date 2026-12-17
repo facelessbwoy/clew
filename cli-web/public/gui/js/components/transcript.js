@@ -14,6 +14,7 @@ import { SPINNER_FRAMES } from './spinner-verbs.js';
 import { renderThinkingCard } from './thinking-card.js';
 import { renderToolCard } from './tool-card.js';
 import { renderMessageAttachments } from '../../modules/fileUploads/messageDisplay.js';
+import { renderMessageSkills } from '../../modules/skillsMenu/chipView.js';
 
 const STARTERS = [
   'Summarize this repository layout',
@@ -267,16 +268,20 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
         if (item.kind === 'user') {
           const wrap = document.createElement('div');
           wrap.className = 'msg-user-wrap';
-          const bubble = document.createElement('div');
-          bubble.className = 'msg-user';
 
+          // Render attachments cleanly outside (above) the user text bubble (Manus style)
           const attsEl = renderMessageAttachments(item.attachments);
-          if (attsEl) bubble.append(attsEl);
+          if (attsEl) wrap.append(attsEl);
 
+          const skillsEl = renderMessageSkills(item.skills);
           const userText = String(item.text || '');
           const isLong = shouldTruncateUserText(userText);
           const itemKey = item.id || userText.slice(0, 48);
           const expanded = expandedUserIds.has(itemKey);
+
+          const bubble = document.createElement('div');
+          bubble.className = 'msg-user';
+          if (skillsEl) bubble.append(skillsEl);
 
           const body = document.createElement('div');
           body.className = `msg-user-body${isLong && !expanded ? ' clamped' : ''}`;
@@ -307,6 +312,8 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
             bubble.append(toggle);
           }
 
+          const hasBubbleContent = Boolean(skillsEl || userText);
+
           const acts = document.createElement('div');
           acts.className = 'msg-actions';
           const editBtn = document.createElement('button');
@@ -324,7 +331,8 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           copyBtn.innerHTML = ICONS.copy;
           copyBtn.addEventListener('click', () => copyText(userText, copyBtn));
           acts.append(editBtn, copyBtn);
-          wrap.append(bubble, acts);
+          if (hasBubbleContent) wrap.append(bubble);
+          wrap.append(acts);
           inner.append(wrap);
         } else if (item.kind === 'notice') {
           const el = document.createElement('div');

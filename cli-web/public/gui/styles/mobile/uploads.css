@@ -1,32 +1,34 @@
 /* Mobile file upload layout overrides (<= 860px) */
 
-.upl-chip-strip {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  padding: 8px 10px 4px;
+.upl-img-tile {
+  width: 60px;
+  height: 60px;
+  flex: 0 0 60px;
+  border-radius: 13px;
 }
 
-.upl-chip-strip::-webkit-scrollbar {
-  display: none;
+.upl-file-card {
+  min-width: 210px;
+  max-width: 270px;
 }
 
-.upl-chip {
-  flex: 0 0 auto;
-  max-width: 210px;
-}
-
-.upl-chip-rm {
-  width: 26px;
-  height: 26px;
-}
-
-.msg-att-pill {
-  max-width: 100%;
-}
-
-.msg-att-thumb {
+.upl-card-rm {
   width: 24px;
   height: 24px;
+  flex: 0 0 24px;
+}
+
+.msg-att-images.is-single .msg-att-photo {
+  max-width: 220px;
+  max-height: 200px;
+}
+
+.msg-att-images.is-multi .msg-att-photo {
+  width: 104px;
+  height: 104px;
+}
+
+.msg-file-card {
+  min-width: 210px;
+  max-width: 92%;
 }

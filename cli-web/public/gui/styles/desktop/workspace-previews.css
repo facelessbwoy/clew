@@ -1,4 +1,4 @@
-/* Desktop overrides for Workspace media/PDF/notebook previews (>= 861px) */
+/* Desktop overrides for Workspace media/PDF/GitHub-notebook previews (>= 861px) */
 
 .wm-media-bar {
   flex-wrap: nowrap;
@@ -12,6 +12,11 @@
   padding: 20px;
 }
 
-.wm-nb-cells {
-  padding: 20px 28px;
+.wm-nb-paper {
+  padding: 24px 28px;
+  gap: 16px;
+}
+
+.wm-nb-raw-card {
+  margin-left: 78px;
 }

@@ -1828,7 +1828,61 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     }
   }
 
-  return { handleRequest };
+  function getInstalledSkillEntries() {
+    try {
+      const local = readLocalState();
+      const out = [];
+      for (const [pluginId, info] of local.installedMap.entries()) {
+        if (!info || info.enabled === false) continue;
+        const manifest = info.installPath
+          ? safeReadJson(path.join(info.installPath, '.claude-plugin', 'plugin.json'), null)
+          : null;
+        const shortName = (manifest && manifest.name) || String(pluginId).split('@')[0] || pluginId;
+        const authorName = manifest && manifest.author && manifest.author.name
+          ? String(manifest.author.name).trim()
+          : '';
+        const authorUrl = manifest && manifest.author && manifest.author.url
+          ? String(manifest.author.url).trim()
+          : '';
+        const repoStr = manifest && manifest.repository
+          ? String(typeof manifest.repository === 'string' ? manifest.repository : manifest.repository.url || '')
+          : '';
+        const repoMatch = repoStr.match(/github\.com\/([^/\s]+\/[^/\s#?.]+)/i);
+        const isAnthropicAuthor = /^anthropic/i.test(authorName);
+        const iconUrls = [];
+        const rawIcon = manifest && (manifest.icon || manifest.logo);
+        if (typeof rawIcon === 'string' && /^https:\/\//i.test(rawIcon.trim())) {
+          iconUrls.push(rawIcon.trim());
+        }
+        if (!isAnthropicAuthor) {
+          const derived = resolveBrandIcons(
+            { ...(manifest || {}), homepage: (manifest && manifest.homepage) || '' },
+            { repo: repoMatch ? repoMatch[1].replace(/\.git$/i, '') : '', sourceType: 'url', subPath: '' },
+            authorUrl,
+            '',
+          );
+          for (const u of derived) {
+            if (!iconUrls.includes(u)) iconUrls.push(u);
+          }
+        }
+        out.push({
+          pluginId,
+          pluginName: shortName,
+          installPath: info.installPath || '',
+          description: (manifest && manifest.description) || '',
+          iconUrls,
+          iconKey: (manifest && typeof manifest.icon === 'string' && /^[a-z0-9-]+$/i.test(manifest.icon.trim()))
+            ? manifest.icon.trim().toLowerCase()
+            : '',
+        });
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  return { handleRequest, getInstalledSkillEntries };
 }
 
 module.exports = { createPluginsApi };
