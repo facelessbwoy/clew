@@ -16,6 +16,19 @@ export function bindUploadInputs({ dropTarget, acceptAttr, onFiles }) {
     if (files.length > 0) onFiles(files);
   });
 
+  const cameraInput = document.createElement('input');
+  cameraInput.type = 'file';
+  cameraInput.className = 'upl-file-input';
+  cameraInput.accept = 'image/png,image/jpeg,image/webp,image/gif';
+  cameraInput.setAttribute('capture', 'environment');
+  cameraInput.tabIndex = -1;
+  cameraInput.setAttribute('aria-hidden', 'true');
+  cameraInput.addEventListener('change', () => {
+    const files = Array.from(cameraInput.files || []);
+    cameraInput.value = '';
+    if (files.length > 0) onFiles(files);
+  });
+
   let dragDepth = 0;
 
   const hasFiles = (dt) => {
@@ -80,10 +93,12 @@ export function bindUploadInputs({ dropTarget, acceptAttr, onFiles }) {
 
   return {
     inputEl: input,
+    cameraInputEl: cameraInput,
     setAccept: (val) => {
       if (typeof val === 'string' && val.trim()) input.accept = val;
     },
     openPicker: () => input.click(),
+    openCamera: () => cameraInput.click(),
     destroy: () => {
       if (dropTarget) {
         dropTarget.removeEventListener('dragenter', onDragEnter);

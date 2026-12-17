@@ -68,6 +68,11 @@ function createUploadRoutes({ store, sendJson }) {
       return true;
     }
 
+    if (pathname === '/api/uploads' && req.method === 'GET') {
+      sendJson(res, 200, { ok: true, files: store.list() });
+      return true;
+    }
+
     if (pathname === '/api/uploads' && req.method === 'POST') {
       const rawName = decodeHeaderFilename(req.headers['x-file-name'], url.searchParams.get('name'));
       const contentLengthHeader = Number(req.headers['content-length']);

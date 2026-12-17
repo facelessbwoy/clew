@@ -49,7 +49,7 @@ export function createFileTree({ onOpenFile, onToggleDir, onCopyPath, onDownload
       ic.innerHTML = ICONS.folder;
       main.append(chev, ic);
     } else {
-      const badge = getFileBadge(entry.path);
+      const badge = getFileBadge(entry.isUpload ? entry.name : entry.path);
       const ic = document.createElement('span');
       ic.className = 'wm-file-badge';
       ic.style.color = badge.color;
@@ -59,8 +59,17 @@ export function createFileTree({ onOpenFile, onToggleDir, onCopyPath, onDownload
 
     const name = document.createElement('span');
     name.className = 'wm-row-name';
-    name.textContent = state.query ? entry.path : entry.name;
+    name.textContent = state.query
+      ? (entry.isUpload ? `Uploads/${entry.name}` : entry.path)
+      : entry.name;
     main.append(name);
+
+    if (entry.isUploadsRoot && Number(entry.count) > 0) {
+      const cnt = document.createElement('span');
+      cnt.className = 'wm-upload-count';
+      cnt.textContent = String(entry.count);
+      main.append(cnt);
+    }
 
     if (touched) {
       const dot = document.createElement('span');
@@ -96,7 +105,7 @@ export function createFileTree({ onOpenFile, onToggleDir, onCopyPath, onDownload
         menu.append(b);
       };
       addAct('Open', '', () => onOpenFile(entry.path));
-      addAct('Copy path', '', () => onCopyPath(entry.path));
+      addAct('Copy path', '', () => onCopyPath(entry.isUpload ? `Uploads/${entry.name}` : entry.path));
       addAct('Download', '', () => onDownload(entry.path));
       if (entry.size) {
         const sz = document.createElement('div');
