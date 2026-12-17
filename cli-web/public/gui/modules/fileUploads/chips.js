@@ -1,10 +1,14 @@
 /**
- * Pending attachment chip strip & inline validation notice rendered inside the composer.
+ * Manus-style pending attachment strip inside the composer:
+ * - Images: compact rounded square thumbnail tile with floating circular × badge
+ * - Files: sleek rounded card with solid color-coded icon tile, filename, and
+ *   "Category · Size" subtitle (or upload % / Failed status)
+ * Single horizontal scrollable row with hidden scrollbar on mobile & desktop.
  */
-import { formatBytes, shortKindBadge } from './validator.js';
+import { formatBytes } from './validator.js';
+import { getFileVisual, openImageLightbox } from './fileCardIcons.js';
 
-const X_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
-const FILE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+const X_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
 export function createChipsView({ onRemove, onDismissError }) {
   const stripEl = document.createElement('div');
@@ -46,49 +50,8 @@ export function createChipsView({ onRemove, onDismissError }) {
     stripEl.hidden = false;
 
     for (const item of items) {
-      const chip = document.createElement('div');
-      chip.className = `upl-chip kind-${item.kind}${item.status === 'error' ? ' is-error' : ''}${item.status === 'uploading' ? ' is-uploading' : ''}`;
-      chip.title = item.error || `${item.name} (${formatBytes(item.size)})`;
-
-      const thumb = document.createElement('div');
-      thumb.className = 'upl-chip-thumb';
-      if (item.kind === 'image' && (item.thumbUrl || item.previewUrl)) {
-        const img = document.createElement('img');
-        img.src = item.thumbUrl || item.previewUrl;
-        img.alt = item.name;
-        img.loading = 'lazy';
-        thumb.append(img);
-      } else {
-        const kb = shortKindBadge(item.name, item.kind);
-        if (kb) {
-          const badge = document.createElement('span');
-          badge.className = `upl-kind-badge ${kb.cls}`;
-          badge.textContent = kb.label;
-          thumb.append(badge);
-        } else {
-          thumb.innerHTML = FILE_ICON;
-        }
-      }
-
-      const meta = document.createElement('div');
-      meta.className = 'upl-chip-meta';
-      const nameEl = document.createElement('span');
-      nameEl.className = 'upl-chip-name';
-      nameEl.textContent = item.name;
-      const subEl = document.createElement('span');
-      subEl.className = 'upl-chip-sub';
-      if (item.status === 'uploading') {
-        subEl.textContent = item.progress > 0 ? `Uploading ${item.progress}%` : 'Uploading…';
-      } else if (item.status === 'error') {
-        subEl.textContent = 'Failed';
-      } else {
-        subEl.textContent = formatBytes(item.size);
-      }
-      meta.append(nameEl, subEl);
-
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
-      rmBtn.className = 'upl-chip-rm';
       rmBtn.setAttribute('aria-label', `Remove ${item.name}`);
       rmBtn.innerHTML = X_ICON;
       rmBtn.addEventListener('click', (e) => {
@@ -96,7 +59,65 @@ export function createChipsView({ onRemove, onDismissError }) {
         onRemove(item.localId);
       });
 
-      chip.append(thumb, meta, rmBtn);
+      // Image thumbnail tile (Manus style: square rounded photo + corner × badge)
+      if (item.kind === 'image' && (item.thumbUrl || item.previewUrl)) {
+        const tile = document.createElement('div');
+        tile.className = `upl-img-tile${item.status === 'error' ? ' is-error' : ''}${item.status === 'uploading' ? ' is-uploading' : ''}`;
+        tile.title = item.error || `${item.name} (${formatBytes(item.size)})`;
+
+        const img = document.createElement('img');
+        img.src = item.thumbUrl || item.previewUrl;
+        img.alt = item.name;
+        img.loading = 'lazy';
+        img.addEventListener('click', () => openImageLightbox(item.thumbUrl || item.previewUrl, item.name));
+        tile.append(img);
+
+        if (item.status === 'uploading') {
+          const ov = document.createElement('div');
+          ov.className = 'upl-img-overlay';
+          ov.textContent = item.progress > 0 ? `${item.progress}%` : '…';
+          tile.append(ov);
+        } else if (item.status === 'error') {
+          const ov = document.createElement('div');
+          ov.className = 'upl-img-overlay is-err';
+          ov.textContent = '!';
+          tile.append(ov);
+        }
+
+        rmBtn.className = 'upl-img-rm';
+        tile.append(rmBtn);
+        stripEl.append(tile);
+        continue;
+      }
+
+      // Non-image file card (Manus style: solid icon tile + filename + Category · Size)
+      const vis = getFileVisual(item.name, item.kind);
+      const card = document.createElement('div');
+      card.className = `upl-file-card kind-${item.kind}${item.status === 'error' ? ' is-error' : ''}${item.status === 'uploading' ? ' is-uploading' : ''}`;
+      card.title = item.error || `${item.name} (${formatBytes(item.size)})`;
+
+      const iconTile = document.createElement('div');
+      iconTile.className = `upl-icon-tile ${vis.cls}`;
+      iconTile.innerHTML = vis.svg;
+
+      const meta = document.createElement('div');
+      meta.className = 'upl-card-meta';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'upl-card-name';
+      nameEl.textContent = item.name;
+      const subEl = document.createElement('span');
+      subEl.className = 'upl-card-sub';
+      if (item.status === 'uploading') {
+        subEl.textContent = item.progress > 0 ? `Uploading · ${item.progress}%` : 'Uploading…';
+      } else if (item.status === 'error') {
+        subEl.textContent = `${vis.category} · Failed`;
+      } else {
+        subEl.textContent = `${vis.category} · ${formatBytes(item.size)}`;
+      }
+      meta.append(nameEl, subEl);
+
+      rmBtn.className = 'upl-card-rm';
+      card.append(iconTile, meta, rmBtn);
 
       if (item.status === 'uploading') {
         const bar = document.createElement('div');
@@ -105,10 +126,10 @@ export function createChipsView({ onRemove, onDismissError }) {
         fill.className = 'upl-chip-progress-fill';
         fill.style.width = `${Math.max(8, item.progress || 0)}%`;
         bar.append(fill);
-        chip.append(bar);
+        card.append(bar);
       }
 
-      stripEl.append(chip);
+      stripEl.append(card);
     }
   }
 

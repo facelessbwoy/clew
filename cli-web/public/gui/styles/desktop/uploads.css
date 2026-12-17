@@ -1,19 +1,27 @@
 /* Desktop file upload layout overrides (>= 861px) */
 
-.upl-chip-strip {
-  flex-wrap: wrap;
+.upl-img-tile {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 68px;
 }
 
-.upl-chip {
-  flex: 0 1 auto;
-  max-width: 240px;
+.upl-file-card {
+  min-width: 230px;
+  max-width: 310px;
 }
 
-.upl-chip-rm {
-  width: 22px;
-  height: 22px;
-}
-
-.msg-att-pill {
+.msg-att-images.is-single .msg-att-photo {
   max-width: 280px;
+  max-height: 240px;
+}
+
+.msg-att-images.is-multi .msg-att-photo {
+  width: 132px;
+  height: 132px;
+}
+
+.msg-file-card {
+  min-width: 240px;
+  max-width: 340px;
 }
