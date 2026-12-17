@@ -173,6 +173,24 @@ html[data-theme="light"] .upl-error-bar {
   background: rgba(220, 76, 62, 0.1);
 }
 
+.upl-file-card.is-clickable,
+.msg-file-card.is-clickable {
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.upl-file-card.is-clickable:hover,
+.msg-file-card.is-clickable:hover {
+  border-color: var(--rule-hover, rgba(255, 255, 255, 0.28));
+  background: var(--surface-press, rgba(255, 255, 255, 0.08));
+}
+
+.upl-file-card.is-clickable:focus-visible,
+.msg-file-card.is-clickable:focus-visible {
+  outline: 2px solid var(--accent, #d97757);
+  outline-offset: 2px;
+}
+
 /* Solid color-coded rounded-square file icon tile */
 .upl-icon-tile {
   width: 38px;

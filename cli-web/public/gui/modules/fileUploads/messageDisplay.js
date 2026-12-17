@@ -10,16 +10,25 @@
 import { formatBytes } from './validator.js';
 import { getFileVisual, openImageLightbox } from './fileCardIcons.js';
 
-function createSentFileCard(att, { expired = false } = {}) {
+function createSentFileCard(att, { expired = false, onOpenFile = null } = {}) {
   const vis = getFileVisual(att.name, att.kind);
   const isLinkable = !expired && typeof att.previewUrl === 'string' && att.previewUrl.startsWith('/api/uploads/');
   const card = document.createElement(isLinkable ? 'a' : 'div');
-  card.className = `msg-file-card${expired ? ' is-expired' : ''}`;
-  card.title = `${att.name}${att.size ? ` (${formatBytes(att.size)})` : ''}`;
+  card.className = `msg-file-card${expired ? ' is-expired' : ''}${isLinkable && onOpenFile ? ' is-clickable' : ''}`;
+  card.title = expired
+    ? `${att.name} (unavailable)`
+    : `${onOpenFile ? 'Open in Workspace Viewer · ' : ''}${att.name}${att.size ? ` (${formatBytes(att.size)})` : ''}`;
   if (isLinkable) {
     card.href = att.previewUrl;
     card.target = '_blank';
     card.rel = 'noopener noreferrer';
+    if (typeof onOpenFile === 'function') {
+      card.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        onOpenFile(att);
+      });
+    }
   }
 
   const tile = document.createElement('div');
@@ -42,7 +51,7 @@ function createSentFileCard(att, { expired = false } = {}) {
   return card;
 }
 
-export function renderMessageAttachments(attachments) {
+export function renderMessageAttachments(attachments, { onOpenFile = null } = {}) {
   if (!Array.isArray(attachments) || attachments.length === 0) return null;
 
   const images = [];
@@ -91,7 +100,7 @@ export function renderMessageAttachments(attachments) {
     const fileCol = document.createElement('div');
     fileCol.className = 'msg-att-files';
     for (const att of files) {
-      fileCol.append(createSentFileCard(att));
+      fileCol.append(createSentFileCard(att, { onOpenFile }));
     }
     wrap.append(fileCol);
   }

@@ -5,6 +5,11 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Added (Open File Cards in Workspace Manager Viewer — PR #42)
+- Added `workspaceManager.openUpload(att)` in `cli-web/public/gui/modules/workspaceManager/index.js`: resolves the upload ID from `att.id` or `att.previewUrl`, opens Workspace Manager (full-screen on mobile `<= 860px`, sidebar open on desktop `>= 861px`), refreshes `Uploads/`, and routes the file into the matching in-app viewer (`pdfjs-dist` canvas for `.pdf`, GitHub-style viewer for `.ipynb`, rendered Markdown/HTML/JSON preview, image preview, syntax-highlighted Source view for text/code, or document/archive card for `.docx`/`.xlsx`/`.pptx`/`.epub`/`.odt`/`.ods`/`.odp`/`.zip`).
+- Wired `onOpenAttachment` through `main.js`, `composer.js`, `transcript.js`, `fileUploads/index.js`, `fileUploads/chips.js`, and `fileUploads/messageDisplay.js` so clicking any ready composer file card or sent chat file card opens it inside Workspace Manager instead of immediately downloading (while preserving Ctrl/Cmd/middle-click native `/api/uploads/:id` fallback and keyboard `Enter`/`Space` activation on composer cards).
+- Added `.is-clickable` cursor, hover, and focus-visible styling in `uploads.css` and bumped `index.html` (`uploads.css?v=6`, `main.js?v=44`).
+
 ### Fixed (Sent File Cards Single-Row Horizontal Scroll — Follow-up after PR #41)
 - Changed `.msg-att-files` in `cli-web/public/gui/styles/uploads.css` from a vertical column to a single horizontally scrollable row (`flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none` + `::-webkit-scrollbar { display: none }`) with `min-width: 0; max-width: 100%;` so multiple sent file cards stay cleanly on one row without overflowing the chat transcript.
 - Set `flex: 0 0 auto` and compact uniform widths on `.msg-file-card` (`196px–240px` on mobile, `220px–280px` on desktop) so the next card peeks horizontally while single cards stay right-aligned above the user bubble.
