@@ -5,6 +5,16 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Added (Firecrawl Backup Provider + Round-Robin Search Rotation — PR #51)
+- **Why:** Tavily keyless/Researcher free tiers are rate-limited; a single provider becomes a single point of throttling. Firecrawl's free plan gives **1,000 credits/month** (refreshed monthly, no card; search = 2 credits per 10 results, 10 req/min, plus capped keyless access) — ideal as a backup that "refills" every month.
+- **`cli-web/proxy/web-search.js`:**
+  - Added `executeFirecrawlSearch()` calling `POST {baseUrl}/v2/search` with `{ query, limit, sources:[{type:'web'}], includeDomains, excludeDomains }` (camelCase filters), mapping `data.web[]` → Anthropic hits/snippets. Auth: `Authorization: Bearer <key>` when `FIRECRAWL_API_KEY`/RAM key `'firecrawl'` is set; **keyless omits the header entirely** (an empty Bearer returns 401 per Firecrawl docs).
+  - Added `executeSearchRotating()` — **round-robin** across providers (`tavily,firecrawl` by default; configurable via `WEB_SEARCH_PROVIDERS`) with automatic **failover**: if the chosen provider errors (429/5xx/timeout), the next one is tried; `invalid_input`/abort short-circuit. The cursor advances every request so load spreads evenly across free tiers.
+  - New env vars: `FIRECRAWL_API_KEY`, `FIRECRAWL_API_URL` (default `https://api.firecrawl.dev`), `FIRECRAWL_MAX_RESULTS` (1..10, default 8), `WEB_SEARCH_PROVIDERS` (default `tavily,firecrawl`).
+- **`cli-web/proxy/router.js`:** search logs now include `via=<provider>` and `tries=[...]` when failover occurred.
+- **`render.yaml`:** added optional `FIRECRAWL_API_KEY` (`sync: false`).
+- **Tests (`cli-web/proxy/test/web-search.test.js`):** now **16 tests** — added Firecrawl payload mapping, keyless (no `Authorization`) + runtime-key auth, 429 mapping, round-robin order rotation, `WEB_SEARCH_PROVIDERS` override, Tavily-429→Firecrawl failover, and a full router loopback test proving request 1 → Tavily, request 2 → Firecrawl.
+
 ### Added & Fixed (Real-Time `WebSearch` via Tavily Proxy Module & `WebFetch` Preflight Bypass — PR #50)
 - **Root cause:**
   - `WebSearchTool` in `clew-code/src/tools/WebSearchTool/WebSearchTool.ts` wraps Anthropic's server-side hosted tool (`type: 'web_search_20250305'`). On non-Anthropic providers (such as NVIDIA NIM), `cli-web/proxy/schema.js` silently stripped server tools without an `input_schema`, so searches returned no results.

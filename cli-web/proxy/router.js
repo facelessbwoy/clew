@@ -221,10 +221,14 @@ function createProxyHandler({ proxyToken }) {
             anthropicReq: body,
             searchTool,
             signal: abortCtrl.signal,
-            onDoneLog: ({ status, query, hits, mode, errorCode }) => {
+            onDoneLog: ({ status, query, hits, mode, provider: viaProvider, attempts, errorCode }) => {
               const ms = Date.now() - startedAt;
+              const via = viaProvider ? ` via=${viaProvider}` : '';
+              const retried = Array.isArray(attempts) && attempts.length > 1
+                ? ` tries=[${attempts.map((a) => `${a.provider}:${a.status}`).join(' -> ')}]`
+                : '';
               console.log(
-                `[proxy/${provider.id}/web-search] ${reqId} mode=${mode} status=${status} ${ms}ms hits=${hits} query=${JSON.stringify(String(query || '').slice(0, 80))}${errorCode ? ` err=${errorCode}` : ''}`
+                `[proxy/${provider.id}/web-search] ${reqId} mode=${mode}${via}${retried} status=${status} ${ms}ms hits=${hits} query=${JSON.stringify(String(query || '').slice(0, 80))}${errorCode ? ` err=${errorCode}` : ''}`
               );
             },
           });

@@ -19,5 +19,7 @@ services:
         sync: false
       - key: TAVILY_API_KEY
         sync: false
+      - key: FIRECRAWL_API_KEY
+        sync: false
       - key: NIM_DEFAULT_MODEL
         value: nvidia/nemotron-3.5-super-vl-120b-a12b
