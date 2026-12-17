@@ -5,6 +5,12 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Added & Improved (Queue UI Actions & Busy Split Send Button — PR #47)
+- Added modular `cli-web/public/gui/modules/queueUi/index.js` and split styles `styles/{,mobile/,desktop/}queue.css` while preserving Clew's compact inline queue row above the composer (under the Buddy strip).
+- Upgraded queued row display & actions: queue-list arrow SVG icon, compact `/skill` & `N files` badges, **`↑ Send`** button (interrupts active turn and sends that item immediately without dropping other queued items), and **`⋯`** overflow popover with **Edit** (pulls only that single item back into the composer) and danger-styled **Delete**.
+- Added Manus-style busy split send pill **`[ ↑ | ▾ ]`** next to the Stop button when typing while Claude is working: left half queues fast; caret opens **Interrupt and send** and **Add to queue**.
+- Wired safe `interruptAndSend()` in `main.js` (flushes on `onTurnComplete` regardless of `isError`, with `650ms` fallback), updated `composer.js`, bumped `index.html` (`queue.css?v=1`, `mobile/queue.css?v=1`, `desktop/queue.css?v=1`, `main.js?v=49`).
+
 ### Added (Content-Length Counter & Auto Text-to-File Conversion — PR #46)
 - Added `cli-web/public/gui/modules/fileUploads/textToFile.js` (`TEXT_LIMIT = 3000`, `countTextLength`, `buildTextFilename`, `createTextFileFromContent`, `shouldAutoConvertPaste`, `createTextLimitBar`) modeled on Manus screenshots (`Screenshot_20261217-145841.jpg`, `145818.jpg`).
 - Automatically converts pasted plain text exceeding `3000` chars into a collision-safe `pasted_content.txt` (or `pasted_content_2.txt`, …) uploaded via `/api/uploads` (so users can preview/edit it in Workspace Manager), keeping any short prompt already in the textarea.

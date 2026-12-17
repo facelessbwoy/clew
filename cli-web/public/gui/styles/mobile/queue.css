@@ -1,0 +1,32 @@
+/* Mobile queue UI overrides (<= 860px) */
+
+.queue-ghost-actions {
+  gap: 6px;
+}
+
+.q-send-btn {
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+.q-more-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.q-split-pill {
+  height: 28px;
+}
+
+.q-split-main {
+  width: 30px;
+}
+
+.q-split-caret {
+  width: 24px;
+}
+
+.q-popover-item {
+  padding: 10px 12px;
+  font-size: 13.5px;
+}
