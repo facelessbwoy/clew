@@ -18,6 +18,7 @@ import { createInitialState, createStore } from './state/store.js';
 import { createMessageQueue } from './state/messageQueue.js';
 import { mountSettingsPanel } from './views/settings-panel.js';
 import { mountWorkspaceManager } from '../modules/workspaceManager/index.js';
+import { mountPluginsManager } from '../modules/pluginsManager/index.js';
 
 let prefs = loadPrefs();
 applyTheme(prefs.theme);
@@ -34,6 +35,7 @@ const scrim = document.getElementById('gui-scrim');
 const settingsRoot = document.getElementById('gui-settings-root');
 const inspectorRoot = document.getElementById('gui-inspector-root');
 const workspaceRoot = document.getElementById('gui-workspace-root');
+const pluginsRoot = document.getElementById('gui-plugins-root');
 
 const store = createStore(createInitialState(prefs));
 
@@ -107,6 +109,18 @@ function setSidebarOpen(open) {
 scrim.addEventListener('click', () => setSidebarOpen(false));
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (pluginsManager.isOpen() && pluginsManager.hasSubView()) {
+    pluginsManager.closeTop();
+    return;
+  }
+  if (store.getState().sidebarOpen && settingsRoot.hidden) {
+    setSidebarOpen(false);
+    return;
+  }
+  if (pluginsManager.isOpen()) {
+    pluginsManager.setOpen(false);
+    return;
+  }
   if (!workspaceRoot.hidden) {
     workspaceManager.setOpen(false);
     return;
@@ -115,9 +129,20 @@ document.addEventListener('keydown', (e) => {
     inspector.setOpen(false);
     return;
   }
-  if (settingsRoot.hidden && store.getState().sidebarOpen) {
-    setSidebarOpen(false);
-  }
+});
+
+const pluginsManager = mountPluginsManager(pluginsRoot, {
+  onClose: () => pluginsManager.setOpen(false),
+  onOpenChange: (open) => {
+    shell.classList.toggle('plugins-open', Boolean(open));
+  },
+  onPluginsChanged: () => {
+    if (transport.isOpen()) transport.reloadPlugins();
+  },
+  onCreateWithClaude: () => {
+    pluginsManager.setOpen(false);
+    composer.setValue('Help me create and validate a custom Claude Code plugin (plugin.json + skill/command/hook/MCP connector). Start by asking what it should do.');
+  },
 });
 
 const workspaceManager = mountWorkspaceManager(workspaceRoot, {
@@ -162,6 +187,7 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
 function startNewChat() {
   persistCurrentChat();
   messageQueue.clear();
+  pluginsManager.setOpen(false);
   setSidebarOpen(false);
   store.resetConversation(prefs);
   transport.connect();
@@ -200,6 +226,7 @@ function selectChat(id) {
   if (!target) return;
   persistCurrentChat();
   messageQueue.clear();
+  pluginsManager.setOpen(false);
   setSidebarOpen(false);
   store.resetConversation(prefs, target);
   transport.connect();
@@ -218,6 +245,10 @@ const sidebar = mountSidebar(sidebarEl, {
   onNewChat: startNewChat,
   onToggleSearch: () => store.update((s) => ({ ...s, searchOpen: !s.searchOpen, searchQuery: s.searchOpen ? '' : s.searchQuery })),
   onSearchChange: (q) => store.update((s) => ({ ...s, searchQuery: q })),
+  onOpenPlugins: () => {
+    setSidebarOpen(false);
+    pluginsManager.setOpen(true);
+  },
   onOpenInspector: () => {
     if (window.innerWidth <= 860) setSidebarOpen(false);
     inspector.setOpen(true);

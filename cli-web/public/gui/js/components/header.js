@@ -99,7 +99,7 @@ export function mountHeader(root, { onToggleSidebar, onOpenInspector, onOpenSett
 
   const folderBtn = document.createElement('button');
   folderBtn.type = 'button';
-  folderBtn.className = 'hdr-icon-btn';
+  folderBtn.className = 'hdr-icon-btn hdr-folder-btn';
   folderBtn.setAttribute('aria-label', 'Workspace & tools');
   folderBtn.title = 'Workspace & tools';
   folderBtn.innerHTML = ICONS.folder;

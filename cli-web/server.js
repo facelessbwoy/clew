@@ -11,6 +11,7 @@ const { createProxyHandler } = require('./proxy/router');
 const { getProxyProvider, listProvidersSafe } = require('./proxy/providers');
 const { probeProvider } = require('./proxy/openai-engine');
 const { setRuntimeKey, clearRuntimeKey, getRuntimeKey, getKeyInfo } = require('./proxy/key-store');
+const { createPluginsApi } = require('./plugins-api');
 
 const PORT = Number(process.env.PORT || 3000);
 const ACCESS_PASSWORD = String(process.env.CLEW_ACCESS_PASSWORD || '').trim();
@@ -1118,6 +1119,14 @@ function ensureIsolatedClaudeConfig(apiKeyOverride) {
   return dir;
 }
 
+const pluginsApi = createPluginsApi({
+  distEntry: DIST_ENTRY,
+  workspaceRoot: WORKSPACE_ROOT,
+  resolveConfigDir: () => ensureIsolatedClaudeConfig(null),
+  sendJson,
+  readJsonBody,
+});
+
 function validateBaseUrl(raw) {
   const s = String(raw || '').trim();
   if (!s) return null;
@@ -1259,6 +1268,11 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/providers' && req.method === 'GET') {
       return sendJson(res, 200, { providers: listProvidersSafe() });
+    }
+
+    if (pathname.startsWith('/api/plugins')) {
+      const handled = await pluginsApi.handleRequest(req, res, pathname, url);
+      if (handled) return;
     }
 
     if (pathname === '/api/buddy' && req.method === 'GET') {
