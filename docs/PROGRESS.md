@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#55**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#56**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -79,7 +79,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#52** | `70a75ee` | Hard-cap Firecrawl searches at **5 results/query** (`FIRECRAWL_MAX_LIMIT = 5`) to stretch the 2-credits-per-10-results free-tier billing (2 queries ≈ 2 credits). |
 | **#53** | `6b0ff39` | GUI tool-card makeover: `Query:`/`Url:`/`Prompt:` labeled inputs, favicon search-style WebSearch results, markdown-rendered WebFetch output, app-wide markdown via vendored markdown-it (no CDN). |
 | **#54** | `086edea` | Search-result display polish: one-line ellipsized titles/URLs, sanitization of malformed extracted markdown in WebSearch snippets/prose, scrollable rounded-corner tables with hidden scrollbars on mobile. |
-| **#55** | _this PR_ | Claude.ai-style Settings sheet: sectioned rows (Appearance/Model/Notifications/API access), instant apply for every setting (no reload), browser notifications for finished responses + permission prompts, RAM-only key badge. |
+| **#55** | `a65c5d5` | Claude.ai-style Settings sheet: sectioned rows (Appearance/Model/Notifications/API access), instant apply for every setting (no reload), browser notifications for finished responses + permission prompts, RAM-only key badge. |
+| **#56** | _this PR_ | Typography settings (text scale + font stack, live), notifications module (one file per category, tags + fire-time gating), Memory dialog with exact claude.ai import/export flow and Codex `AGENTS.md` ↔ `CLAUDE.md` mapping (+ `/api/workspace/read`). | |
 
 ---
 
@@ -323,3 +324,40 @@ Follow-up on the live Render screenshots (mobile, `Screenshot_20261217-2005*`/`2
 - `settings-panel.test.js` **3/3** (DOM stub): sections/rows/badge present, no Account, no Apply footer, instant switch apply (granted), permission requested once on default→granted, denied → nothing saved + error status, theme seg → `onThemePreview`, Escape → close.
 - Full suites: **29/29** (`gui-markdown` 7 + `web-search` 19 + `settings-panel` 3) + `proxy.test.js` + `node --check` on `main.js`/`settings-panel.js`/`mapper.js`/`prefs.js`/`server.js`.
 - Live server: `controls.css?v=10`, `mobile/base.css?v=3`, `main.js?v=54` served; `.set-switch`/`.set-section-title` present in served assets.
+
+---
+
+## 10. Typography, Notification Modules & Memory System (PR #56)
+
+### 10.1 Typography (Settings → Typography)
+- **Text size** (`textSize`: `sm|auto|lg|xl` → scale `0.92|1|1.14|1.28`) → `applyTypography()` sets `--text-scale` on `<html>`; `messages.css` uses `calc(13.5px * var(--text-scale))` for `.msg-text` and `calc(13px * …)` for `.msg-user`.
+- **Font** (`uiFont`: `anthropic|system|mono`) → `data-font` attribute; `tokens.css` (v6) appends `:root[data-font=…]` overrides for `--sans`/`--serif` (mono mode routes `--serif` → `--mono`).
+- Applied at boot (`main.js` next to `applyTheme`) and inside `onPrefsChange` — instant, no reload. Raw CLI view's own `fontSize` pref (px values consumed by `live.js`) intentionally untouched — it has its own in-page control.
+
+### 10.2 Notifications module (`gui/modules/notifications/`)
+- `index.js` — `createNotifier({ getPrefs })` → `{ fire, permissionState, requestPermission, categories }`; registry maps ids → category modules; `fire()` requires pref ON **and** `Notification.permission === 'granted'` checked at fire time; `new Notification(title, {body, tag, icon})` with `onclick → window.focus()`; constructor throws swallowed; `isSupported()` for UI.
+- `finished.js` — tag `clew-finished`, body `Response finished.` (fired from `onTurnComplete` success path).
+- `permission.js` — tag `clew-perm-<requestId>` (dedupe), body `Waiting for permission: <displayName|title|toolName>`; mapper passes `requestId` + names (fired after the auto-approve early-return — only prompts that surface).
+- Settings switches (PR #55) remain the one-time permission requester; module only gates at fire time.
+
+### 10.3 Memory system (`gui/modules/memory/`)
+- **Files:** `CLAUDE.md` = clew-code memory (context loader injects it as durable user instructions every session); `AGENTS.md` = Codex's instructions/memory file (clew-code `/init` already lists them as equivalents). Both plain Markdown → mapping = provenance headers + verbatim content.
+- **Dialog** (`index.js`, `#gui-memory-root`, opened from Settings → Memory row):
+  - **Import tab** = exact claude.ai screenshot flow: ① `EXPORT_PROMPT` copy box, ② paste → `appendToMemory()` (appends `## Imported memory — <date>`; empty file seeded with `# CLAUDE.md`), ③ **Import AGENTS.md** button → `codexToClaude()` + append under `## Imported from Codex AGENTS.md`.
+  - **Export tab**: `CLAUDE.md` preview (truncated 4,000 chars), Copy memory / Copy export prompt, and Codex hand-off: **Copy as AGENTS.md** (`claudeToCodex()` — `<!-- Exported from Clew memory … -->` + H1 normalization) / **Save AGENTS.md** → `POST /api/workspace/save`.
+  - Status line mirrors settings; Escape/scrim/back close; `navigator.clipboard` with `execCommand` fallback.
+- **`codex.js`** — pure mapping layer + `MEMORY_FILE`/`CODEX_FILE`/`EXPORT_PROMPT` constants; unit-tested for content preservation, provenance stamps, empty-input behavior, append semantics.
+- **Server:** `GET /api/workspace/read?path=` (inline beside list/save/delete/download, same guard set: resolve-in-root, realpath, `.git` forbidden, file-only, 1 MB, `{content:'',missing:true}` when absent).
+
+### 10.4 Verification (PR #56)
+- **37/37** across `gui-markdown` (7) + `web-search` (19) + `settings-panel` (3, extended with Typography/Memory rows + `onOpenMemory`) + `notifications` (3) + `memory-codex` (5); `proxy.test.js` pass; `node --check` on `server.js`/`main.js`/`settings-panel.js`/`prefs.js`.
+- Live: `/api/workspace/read` README 200 + traversal/`.git` 403 + missing→`missing:true`; `index.html` serves `v=6/12/11/55` + `#gui-memory-root`; modules import clean in Node.
+- Server restarted (`clew-gui-web-server-9a8edc5d`, PID 50438) to load the new endpoint.
+
+### 10.5 Custom system instructions — feasibility notes (NOT built)
+Research only, per request:
+- `clew-code/src/QueryEngine.ts` builds the prompt as `asSystemPrompt([customPrompt || defaultSystemPrompt, memoryMechanicsPrompt?, appendSystemPrompt?])` — an **`appendSystemPrompt` extension point already exists**.
+- `clew-code/src/cli/print.ts:4413-4418` applies **`systemPrompt`/`appendSystemPrompt` from the stdin request** (explicitly to avoid ARG_MAX limits) — i.e. the stdio bridge can inject per-session appended instructions **without touching the core loop**: `cli-web`'s ws/stdio payload writer (`server.js` `stdin.write(payload)`) would add the field, fed by a Settings → "Custom instructions" textarea (RAM or persisted via `settings.json` passthrough or a server-side file).
+- The **zero-core-change alternative** is the memory system we already shipped: custom instructions are exactly what `CLAUDE.md` injects, so a dedicated section/file managed through the Memory dialog covers most of the need.
+- `.claude/settings.json` (`utils/settings/types.ts`) has **no** system-prompt key (`.passthrough()` allows adding one only if clew-code reads it — it doesn't today).
+- Full `systemPrompt` (replace, not append) is also injectable via stdin but would strip the built-in tool/permission guidance — only sensible as an expert override.

@@ -12,16 +12,19 @@ import { mountTranscript } from './components/transcript.js';
 import { pickSpinnerVerb, SPINNER_FRAMES } from './components/spinner-verbs.js';
 import { createEventMapper } from './protocol/mapper.js';
 import { createStdioTransport } from './protocol/transport.js';
-import { applyTheme, loadPrefs, savePrefs } from './state/prefs.js';
+import { applyTheme, applyTypography, loadPrefs, savePrefs } from './state/prefs.js';
 import { deriveTitle, saveSessions, upsertSession } from './state/sessions.js';
 import { createInitialState, createStore } from './state/store.js';
 import { createMessageQueue } from './state/messageQueue.js';
 import { mountSettingsPanel } from './views/settings-panel.js';
 import { mountWorkspaceManager } from '../modules/workspaceManager/index.js';
 import { mountPluginsManager } from '../modules/pluginsManager/index.js';
+import { createNotifier } from '../modules/notifications/index.js';
+import { mountMemoryDialog } from '../modules/memory/index.js';
 
 let prefs = loadPrefs();
 applyTheme(prefs.theme);
+applyTypography(prefs.textSize, prefs.uiFont);
 
 if (window.matchMedia) {
   window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
@@ -145,19 +148,11 @@ function drainQueuedMessages() {
 }
 
 /**
- * Browser notification gate: only fires when the pref is on AND the browser
- * granted permission (checked at fire time so revocation in browser settings
- * takes effect without touching the app).
+ * Browser notification gate via the notifications module (one file per
+ * category under modules/notifications/). Gating happens at fire time:
+ * pref on AND browser permission granted — revocation needs no reload.
  */
-function fireNotification(body) {
-  try {
-    if (typeof Notification === 'undefined') return;
-    if (Notification.permission !== 'granted') return;
-    new Notification('Clew', { body, icon: '/gui/assets/clue-corey.svg' });
-  } catch {
-    // Notification constructor can throw in some private-browsing modes
-  }
-}
+const notifier = createNotifier({ getPrefs: () => prefs });
 
 const mapper = createEventMapper(store, {
   getPermissionMode: () => prefs.permissionMode,
@@ -165,9 +160,7 @@ const mapper = createEventMapper(store, {
     transport.sendPermissionResponse(requestId, payload);
   },
   onPermissionRequest: (info) => {
-    if (!prefs.notifyPermission) return;
-    const what = (info && (info.displayName || info.title || info.toolName)) || 'a request';
-    fireNotification(`Waiting for permission: ${what}`);
+    notifier.fire('permission', info);
   },
   onTurnComplete: (info) => {
     interruptInFlight = false;
@@ -177,7 +170,7 @@ const mapper = createEventMapper(store, {
       return;
     }
     if (!info || (!info.isError && !info.interrupted)) {
-      if (prefs.notifyFinished) fireNotification('Response finished.');
+      notifier.fire('finished');
       queueMicrotask(drainQueuedMessages);
     }
   },
@@ -290,6 +283,7 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
     prefs = { ...prefs, ...patch };
     savePrefs(prefs);
     applyTheme(prefs.theme);
+    applyTypography(prefs.textSize, prefs.uiFont);
     // Connection-affecting changes reconnect the websocket transparently —
     // the settings sheet stays open, no page reload.
     if (opts.reconnect) {
@@ -301,8 +295,12 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
     }
   },
   onModeChange: (mode) => setOrchestratorMode(mode),
+  onOpenMemory: () => memoryDialog.setOpen(true),
   onClose: () => settingsPanel.setOpen(false),
 });
+
+const memoryRoot = document.getElementById('gui-memory-root');
+const memoryDialog = mountMemoryDialog(memoryRoot);
 
 function startNewChat() {
   persistCurrentChat();

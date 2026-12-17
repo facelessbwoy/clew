@@ -73,7 +73,7 @@
   background: var(--user-bubble);
   border: 1px solid var(--user-bubble-border);
   border-radius: 16px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale, 1));
   line-height: 1.48;
   color: var(--fg);
   white-space: pre-wrap;
@@ -336,7 +336,7 @@
 
 /* Assistant prose markdown */
 .msg-text {
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--text-scale, 1));
   line-height: 1.58;
   color: var(--fg);
   word-break: break-word;

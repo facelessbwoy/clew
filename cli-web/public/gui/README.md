@@ -47,7 +47,11 @@ cli-web/public/gui/
     │   └── helpers/             # uploadsFolder, imagePreview, pdfPreview (local pdfjs-dist),
     │                            # notebookPreview (.ipynb), documentCard, fileIcons, api,
     │                            # touchedFiles, miniBrowser/
-    └── pluginsManager/          # Plugins, Marketplaces & MCP Connectors UI
+    ├── pluginsManager/          # Plugins, Marketplaces & MCP Connectors UI
+    ├── notifications/           # Browser notification manager — one file per category
+    │                            # (finished.js, permission.js) + fire-time gating/index
+    ├── memory/                  # Memory dialog (import/export) + codex.js AGENTS.md ↔ CLAUDE.md
+    └── buddy/                   # Living companion state, rename, sprites
 ```
 
 ## Theme Tokens

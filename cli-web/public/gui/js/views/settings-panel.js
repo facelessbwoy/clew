@@ -11,7 +11,7 @@
 import { closeAllCustomSelects, createCustomSelect } from '../components/custom-select.js';
 import { ICONS } from '../components/icons.js';
 
-export function mountSettingsPanel(root, { getPrefs, onThemePreview, onPrefsChange, onModeChange, onClose }) {
+export function mountSettingsPanel(root, { getPrefs, onThemePreview, onPrefsChange, onModeChange, onOpenMemory, onClose }) {
   let open = false;
   let prefs = { ...getPrefs() };
 
@@ -193,6 +193,47 @@ export function mountSettingsPanel(root, { getPrefs, onThemePreview, onPrefsChan
       control: themeSeg,
     }));
 
+    /* ---------- Typography ---------- */
+    const secType = section('Typography');
+    const textSizeSelect = createCustomSelect({
+      label: 'Text size',
+      value: prefs.textSize || 'auto',
+      options: [
+        { value: 'sm', label: 'Small', hint: 'Compact transcript text' },
+        { value: 'auto', label: 'Default', hint: 'Claude-style standard size' },
+        { value: 'lg', label: 'Large', hint: 'Bigger, easier reading' },
+        { value: 'xl', label: 'Extra large', hint: 'Maximum size' },
+      ],
+      onChange: (val) => {
+        commit({ textSize: val });
+        setStatus('', 'Text size updated.');
+      },
+    });
+    secType.append(row({
+      label: 'Text size',
+      desc: 'Scales chat messages instantly.',
+      control: textSizeSelect.el,
+    }));
+
+    const fontSelect = createCustomSelect({
+      label: 'Font',
+      value: prefs.uiFont || 'anthropic',
+      options: [
+        { value: 'anthropic', label: 'Anthropic', hint: 'Anthropic Sans + Serif headings' },
+        { value: 'system', label: 'System', hint: 'Device UI font' },
+        { value: 'mono', label: 'Monospace', hint: 'Code-style everywhere' },
+      ],
+      onChange: (val) => {
+        commit({ uiFont: val });
+        setStatus('', 'Font updated.');
+      },
+    });
+    secType.append(row({
+      label: 'Font',
+      desc: 'Typeface stack for the whole interface.',
+      control: fontSelect.el,
+    }));
+
     /* ---------- Model ---------- */
     const secModel = section('Model');
     const provSelect = createCustomSelect({
@@ -329,6 +370,21 @@ export function mountSettingsPanel(root, { getPrefs, onThemePreview, onPrefsChan
     }));
     secNotif.append(permNote);
 
+    /* ---------- Memory ---------- */
+    const secMem = section('Memory');
+    const openMemBtn = document.createElement('button');
+    openMemBtn.type = 'button';
+    openMemBtn.className = 'btn-flat';
+    openMemBtn.textContent = 'Open memory manager';
+    openMemBtn.addEventListener('click', () => {
+      if (onOpenMemory) onOpenMemory();
+    });
+    secMem.append(row({
+      label: 'Memory (CLAUDE.md)',
+      desc: 'Import memories from other assistants — including Codex’s AGENTS.md, mapped automatically — or export this workspace’s memory.',
+      control: openMemBtn,
+    }));
+
     /* ---------- API access ---------- */
     const secKey = section('API access');
     const keyInput = document.createElement('input');
@@ -419,7 +475,7 @@ export function mountSettingsPanel(root, { getPrefs, onThemePreview, onPrefsChan
 
     syncProviderFields();
 
-    body.append(secApp, secModel, secNotif, secKey, status);
+    body.append(secApp, secType, secModel, secNotif, secMem, secKey, status);
     dialog.append(head, body);
     root.append(dialog);
   }
