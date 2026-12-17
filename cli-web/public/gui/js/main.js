@@ -18,6 +18,7 @@ import { createInitialState, createStore } from './state/store.js';
 import { createMessageQueue } from './state/messageQueue.js';
 import { mountSettingsPanel } from './views/settings-panel.js';
 import { mountWorkspaceManager } from '../modules/workspaceManager/index.js';
+import { mountPluginsManager } from '../modules/pluginsManager/index.js';
 
 let prefs = loadPrefs();
 applyTheme(prefs.theme);
@@ -34,6 +35,7 @@ const scrim = document.getElementById('gui-scrim');
 const settingsRoot = document.getElementById('gui-settings-root');
 const inspectorRoot = document.getElementById('gui-inspector-root');
 const workspaceRoot = document.getElementById('gui-workspace-root');
+const pluginsRoot = document.getElementById('gui-plugins-root');
 
 const store = createStore(createInitialState(prefs));
 
@@ -107,6 +109,10 @@ function setSidebarOpen(open) {
 scrim.addEventListener('click', () => setSidebarOpen(false));
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (pluginsManager.isOpen()) {
+    if (!pluginsManager.closeTop()) pluginsManager.setOpen(false);
+    return;
+  }
   if (!workspaceRoot.hidden) {
     workspaceManager.setOpen(false);
     return;
@@ -118,6 +124,16 @@ document.addEventListener('keydown', (e) => {
   if (settingsRoot.hidden && store.getState().sidebarOpen) {
     setSidebarOpen(false);
   }
+});
+
+const pluginsManager = mountPluginsManager(pluginsRoot, {
+  onClose: () => pluginsManager.setOpen(false),
+  onPluginsChanged: () => {
+    if (transport.isOpen()) transport.reloadPlugins();
+  },
+  onCreateWithClaude: () => {
+    composer.setValue('Help me create and validate a custom Claude Code plugin (plugin.json + skill/command/hook/MCP connector). Start by asking what it should do.');
+  },
 });
 
 const workspaceManager = mountWorkspaceManager(workspaceRoot, {
@@ -218,6 +234,10 @@ const sidebar = mountSidebar(sidebarEl, {
   onNewChat: startNewChat,
   onToggleSearch: () => store.update((s) => ({ ...s, searchOpen: !s.searchOpen, searchQuery: s.searchOpen ? '' : s.searchQuery })),
   onSearchChange: (q) => store.update((s) => ({ ...s, searchQuery: q })),
+  onOpenPlugins: () => {
+    setSidebarOpen(false);
+    pluginsManager.setOpen(true);
+  },
   onOpenInspector: () => {
     if (window.innerWidth <= 860) setSidebarOpen(false);
     inspector.setOpen(true);

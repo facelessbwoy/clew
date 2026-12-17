@@ -223,6 +223,16 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange }) {
         },
       });
     },
+    reloadPlugins() {
+      const reqId = `rplg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      return sendJson({
+        type: 'control_request',
+        request_id: reqId,
+        request: {
+          subtype: 'reload_plugins',
+        },
+      });
+    },
     interrupt() {
       return sendJson({ type: 'signal', signal: 'SIGINT' });
     },

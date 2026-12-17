@@ -1,0 +1,1308 @@
+/**
+ * Real Plugins, Marketplaces & MCP Connectors API for cli-web.
+ *
+ * Mirrors clew-code's exact on-disk schemas (known_marketplaces.json,
+ * installed_plugins.json V2, settings.json enabledPlugins, .claude.json mcpServers)
+ * and uses the real `clew-code/dist/main.js plugin|mcp ...` CLI commands under the
+ * exact same CLAUDE_CONFIG_DIR used by live `/ws/stdio` sessions.
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
+const tls = require('tls');
+const { spawn } = require('child_process');
+
+// Merge system CA bundle with Node's default roots (portable, keeps full TLS verification).
+const EXTRA_CA = (() => {
+  try {
+    const p = process.env.SSL_CERT_FILE || '/etc/ssl/certs/ca-certificates.crt';
+    if (fs.existsSync(p)) {
+      return [...tls.rootCertificates, fs.readFileSync(p)];
+    }
+  } catch {}
+  return undefined;
+})();
+
+const OFFICIAL_MARKETPLACES = [
+  {
+    name: 'claude-plugins-official',
+    repo: 'anthropics/claude-plugins-official',
+    label: 'Anthropic Official',
+    description: 'Official directory of Anthropic-curated skills, hooks, agents, LSPs, and verified partner MCP plugins.',
+  },
+  {
+    name: 'knowledge-work-plugins',
+    repo: 'anthropics/knowledge-work-plugins',
+    label: 'Knowledge Work Plugins',
+    description: 'Role-specific workflow plugins (design, marketing, finance, legal, productivity, small business) from Anthropic.',
+  },
+];
+
+const ALLOWED_OFFICIAL_NAMES = new Set([
+  'claude-code-marketplace',
+  'claude-code-plugins',
+  'claude-plugins-official',
+  'anthropic-marketplace',
+  'anthropic-plugins',
+  'agent-skills',
+  'life-sciences',
+  'knowledge-work-plugins',
+]);
+
+const CATALOG_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const DETAIL_TTL_MS = 60 * 60 * 1000; // 1 hour
+const LOCAL_MKT_NAME = 'clew-local';
+
+function safeReadJson(filePath, fallback) {
+  try {
+    if (!fs.existsSync(filePath)) return fallback;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWriteJson(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, filePath);
+}
+
+function httpsGetText(url, headers = {}, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    const opts = {
+      headers: {
+        'User-Agent': 'clew-code-web/1.0',
+        Accept: 'application/vnd.github+json',
+        ...headers,
+      },
+      timeout: timeoutMs,
+    };
+    if (EXTRA_CA) opts.ca = EXTRA_CA;
+    const req = https.get(url, opts, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        httpsGetText(res.headers.location, headers, timeoutMs).then(resolve, reject);
+        return;
+      }
+      const chunks = [];
+      let total = 0;
+      res.on('data', (c) => {
+        total += c.length;
+        if (total > 12 * 1024 * 1024) {
+          req.destroy(new Error('Response too large'));
+          return;
+        }
+        chunks.push(c);
+      });
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          return reject(new Error(`HTTP ${res.statusCode} from ${url}: ${text.slice(0, 180)}`));
+        }
+        resolve(text);
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error(`Timeout fetching ${url}`)));
+  });
+}
+
+async function httpsGetJson(url, headers = {}, timeoutMs = 15000) {
+  const text = await httpsGetText(url, headers, timeoutMs);
+  return JSON.parse(text);
+}
+
+async function fetchGitHubFileJson(repo, filePath, ref) {
+  const qs = ref ? `?ref=${encodeURIComponent(ref)}` : '';
+  const apiUrl = `https://api.github.com/repos/${repo}/contents/${filePath}${qs}`;
+  const text = await httpsGetText(apiUrl, { Accept: 'application/vnd.github.raw+json' });
+  return JSON.parse(text);
+}
+
+async function fetchGitHubFileText(repo, filePath, ref) {
+  const qs = ref ? `?ref=${encodeURIComponent(ref)}` : '';
+  const apiUrl = `https://api.github.com/repos/${repo}/contents/${filePath}${qs}`;
+  return httpsGetText(apiUrl, { Accept: 'application/vnd.github.raw+json' });
+}
+
+async function fetchGitHubDirNames(repo, dirPath, ref) {
+  const qs = ref ? `?ref=${encodeURIComponent(ref)}` : '';
+  const apiUrl = `https://api.github.com/repos/${repo}/contents/${dirPath}${qs}`;
+  const resp = await httpsGetJson(apiUrl);
+  if (!Array.isArray(resp)) return [];
+  return resp.map((item) => ({ name: item.name, type: item.type }));
+}
+
+function parseGitHubOwnerRepo(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim().replace(/\.git$/i, '').replace(/\/+$/, '');
+  const m1 = trimmed.match(/^https?:\/\/github\.com\/([^/\s]+\/[^/\s]+)$/i);
+  if (m1) return m1[1];
+  const m2 = trimmed.match(/^git@github\.com:([^/\s]+\/[^/\s]+)$/i);
+  if (m2) return m2[1];
+  const m3 = trimmed.match(/^([a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+)$/);
+  if (m3) return m3[1];
+  return null;
+}
+
+function extractSourceInfo(source, marketplaceRepo) {
+  if (typeof source === 'string') {
+    return {
+      sourceType: 'local',
+      repo: marketplaceRepo || null,
+      subPath: source.replace(/^\.\//, ''),
+      ref: null,
+      sourceLabel: marketplaceRepo || source,
+    };
+  }
+  if (!source || typeof source !== 'object') {
+    return { sourceType: 'unknown', repo: null, subPath: null, ref: null, sourceLabel: marketplaceRepo || '' };
+  }
+  if (source.source === 'github') {
+    return {
+      sourceType: 'github',
+      repo: source.repo || null,
+      subPath: '',
+      ref: source.ref || null,
+      sourceLabel: source.repo || '',
+    };
+  }
+  if (source.source === 'url') {
+    const repo = parseGitHubOwnerRepo(source.url);
+    return {
+      sourceType: 'url',
+      repo,
+      subPath: '',
+      ref: source.ref || null,
+      sourceLabel: repo || source.url || '',
+    };
+  }
+  if (source.source === 'git-subdir') {
+    const repo = parseGitHubOwnerRepo(source.url);
+    return {
+      sourceType: 'git-subdir',
+      repo,
+      subPath: String(source.path || '').replace(/^\/+|\/+$/g, ''),
+      ref: source.ref || null,
+      sourceLabel: repo ? `${repo}` : (source.url || ''),
+    };
+  }
+  if (source.source === 'npm') {
+    return { sourceType: 'npm', repo: null, subPath: null, ref: null, sourceLabel: `npm · ${source.package || ''}` };
+  }
+  if (source.source === 'pip') {
+    return { sourceType: 'pip', repo: null, subPath: null, ref: null, sourceLabel: `pip · ${source.package || ''}` };
+  }
+  if (source.source === 'command') {
+    return { sourceType: 'command', repo: null, subPath: null, ref: null, sourceLabel: source.command || 'Local command' };
+  }
+  return { sourceType: String(source.source || 'unknown'), repo: null, subPath: null, ref: null, sourceLabel: marketplaceRepo || '' };
+}
+
+function prettyName(slug) {
+  return String(slug || '')
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((w) => {
+      const lower = w.toLowerCase();
+      if (['api', 'ai', 'ci', 'cd', 'cli', 'db', 'gcp', 'aws', 'lsp', 'mcp', 'pr', 'sdk', 'seo', 'sql', 'ui', 'ux', 'ml'].includes(lower)) {
+        return lower.toUpperCase();
+      }
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    })
+    .join(' ');
+}
+
+function inferKindAndComponents(entry, sourceInfo) {
+  const name = String(entry.name || '').toLowerCase();
+  const desc = String(entry.description || '').toLowerCase();
+  const tags = Array.isArray(entry.tags) ? entry.tags.map((t) => String(t).toLowerCase()) : [];
+  const keywords = Array.isArray(entry.keywords) ? entry.keywords.map((t) => String(t).toLowerCase()) : [];
+  const allTags = new Set([...tags, ...keywords]);
+  const subPath = String(sourceInfo.subPath || '').toLowerCase();
+  const cat = String(entry.category || '').toLowerCase();
+
+  const components = [];
+  const hasMcp = Boolean(entry.mcpServers)
+    || subPath.startsWith('external_plugins/')
+    || name.includes('mcp')
+    || allTags.has('mcp')
+    || allTags.has('connector')
+    || /\bmcp\b|connector|workspace integration|issue tracker|project management/.test(desc);
+  const hasSkill = Boolean(entry.skills)
+    || name.includes('skill')
+    || allTags.has('skill')
+    || allTags.has('skills')
+    || /\bskills?\b|workflow|playbook|checklist|guide/.test(desc);
+  const hasHook = Boolean(entry.hooks) || allTags.has('hook') || allTags.has('hooks') || /\bhooks?\b/.test(desc);
+  const hasLsp = Boolean(entry.lspServers) || name.endsWith('-lsp') || allTags.has('lsp');
+  const hasAgent = Boolean(entry.agents) || allTags.has('agent') || allTags.has('agents');
+  const hasCmd = Boolean(entry.commands) || allTags.has('command') || allTags.has('commands');
+
+  if (hasHook) components.push('Hook');
+  if (hasSkill) components.push('Skill');
+  if (hasAgent) components.push('Agent');
+  if (hasCmd) components.push('Command');
+  if (hasMcp) components.push('Connector');
+  if (hasLsp) components.push('LSP');
+  if (!components.length) {
+    components.push(cat === 'location' || cat === 'database' || cat === 'monitoring' ? 'Connector' : 'Plugin');
+  }
+
+  let kind = 'plugin';
+  if (hasMcp && !hasSkill) kind = 'connector';
+  else if (subPath.startsWith('external_plugins/')) kind = 'connector';
+  else if (hasMcp && (cat === 'database' || cat === 'monitoring' || cat === 'deployment' || /\bmcp server\b/.test(desc))) kind = 'connector';
+  else if (hasSkill || hasHook || hasCmd || hasAgent) kind = 'skill';
+  else if (hasLsp) kind = 'plugin';
+  else if (hasMcp) kind = 'connector';
+
+  return { kind, components };
+}
+
+function normalizeEntry(entry, marketplaceName, marketplaceRepo, isOfficialMkt, installsMap) {
+  const name = String(entry.name || '').trim();
+  if (!name) return null;
+  const pluginId = `${name}@${marketplaceName}`;
+  const sourceInfo = extractSourceInfo(entry.source, marketplaceRepo);
+  const { kind, components } = inferKindAndComponents(entry, sourceInfo);
+  const authorName = entry.author && typeof entry.author === 'object'
+    ? String(entry.author.name || '').trim()
+    : '';
+  const isAnthropicAuthor = /^anthropic/i.test(authorName);
+  const isVerified = Boolean(
+    isOfficialMkt && (
+      isAnthropicAuthor
+      || sourceInfo.sourceType === 'local'
+      || sourceInfo.sourceLabel.startsWith('anthropics/')
+      || installsMap.get(pluginId) >= 50000
+    ),
+  );
+  const installs = installsMap.get(pluginId) || 0;
+
+  return {
+    pluginId,
+    name,
+    displayName: entry.displayName || prettyName(name),
+    description: String(entry.description || '').trim(),
+    authorName: authorName || (sourceInfo.repo ? sourceInfo.repo.split('/')[0] : (isOfficialMkt ? 'Anthropic' : marketplaceName)),
+    authorEmail: entry.author && entry.author.email ? String(entry.author.email) : '',
+    authorUrl: entry.author && entry.author.url ? String(entry.author.url) : '',
+    category: entry.category ? String(entry.category).toLowerCase() : 'general',
+    tags: Array.isArray(entry.tags) ? entry.tags.slice(0, 12) : [],
+    keywords: Array.isArray(entry.keywords) ? entry.keywords.slice(0, 12) : [],
+    version: entry.version ? String(entry.version) : '',
+    license: entry.license ? String(entry.license) : '',
+    homepage: entry.homepage ? String(entry.homepage) : '',
+    repository: entry.repository ? String(entry.repository) : (sourceInfo.repo ? `https://github.com/${sourceInfo.repo}` : ''),
+    marketplaceName,
+    marketplaceOfficial: isOfficialMkt,
+    verified: isVerified,
+    officialAuthor: isAnthropicAuthor,
+    kind,
+    components,
+    sourceType: sourceInfo.sourceType,
+    sourceRepo: sourceInfo.repo,
+    sourceSubPath: sourceInfo.subPath,
+    sourceRef: sourceInfo.ref,
+    sourceLabel: sourceInfo.sourceLabel,
+    installs,
+  };
+}
+
+function maskMcpConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') return {};
+  const out = {
+    type: cfg.type || (cfg.url ? 'http' : 'stdio'),
+  };
+  if (cfg.url) out.url = String(cfg.url);
+  if (cfg.command) out.command = String(cfg.command);
+  if (Array.isArray(cfg.args)) out.args = cfg.args.map(String);
+  const envVarsNeeded = new Set();
+  const extractVars = (str) => {
+    const s = String(str || '');
+    for (const m of s.matchAll(/\$\{([A-Z0-9_]+)(?::-[^}]*)?\}/g)) envVarsNeeded.add(m[1]);
+  };
+  if (cfg.url) extractVars(cfg.url);
+  if (cfg.headers && typeof cfg.headers === 'object') {
+    out.headers = {};
+    for (const [k, v] of Object.entries(cfg.headers)) {
+      const sv = String(v ?? '');
+      extractVars(sv);
+      if (/\$\{[A-Z0-9_]+/.test(sv)) {
+        out.headers[k] = sv;
+      } else if (/authorization|token|key|secret|bearer|password/i.test(k)) {
+        out.headers[k] = '••••••••';
+      } else {
+        out.headers[k] = sv;
+      }
+    }
+  }
+  if (cfg.env && typeof cfg.env === 'object') {
+    out.env = {};
+    for (const [k, v] of Object.entries(cfg.env)) {
+      const sv = String(v ?? '');
+      extractVars(sv);
+      out.env[k] = /\$\{[A-Z0-9_]+/.test(sv) ? sv : '••••••••';
+    }
+  }
+  out.envVarsNeeded = [...envVarsNeeded];
+  return out;
+}
+
+function sanitizeSlug(raw) {
+  const slug = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  if (!slug || slug === '.' || slug === '..') return '';
+  return slug;
+}
+
+function validateSafeRelPath(rel) {
+  if (typeof rel !== 'string' || !rel.trim()) return null;
+  const cleaned = rel.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!cleaned || cleaned.includes('\0')) return null;
+  const parts = cleaned.split('/');
+  for (const part of parts) {
+    if (!part || part === '.' || part === '..') return null;
+  }
+  return parts.join('/');
+}
+
+function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson, readJsonBody }) {
+  const detailCache = new Map(); // pluginId -> { ts, data }
+  let inflightCatalog = null;
+
+  function getConfigDir() {
+    return resolveConfigDir() || path.join(require('os').homedir(), '.claude');
+  }
+
+  function getPluginsDir() {
+    return path.join(getConfigDir(), 'plugins');
+  }
+
+  function getCatalogCachePath() {
+    return path.join(getPluginsDir(), 'web-catalog-cache.json');
+  }
+
+  function runCli(args, timeoutMs = 120000) {
+    return new Promise((resolve, reject) => {
+      if (!fs.existsSync(distEntry)) {
+        return reject(new Error('clew-code/dist/main.js not found'));
+      }
+      const env = {
+        ...process.env,
+        CLAUDE_CONFIG_DIR: getConfigDir(),
+        NO_COLOR: '1',
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+        DISABLE_TELEMETRY: '1',
+        DISABLE_AUTOUPDATER: '1',
+      };
+      const child = spawn(process.execPath, [distEntry, ...args], {
+        cwd: workspaceRoot,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      const timer = setTimeout(() => {
+        try { child.kill('SIGTERM'); } catch {}
+        reject(new Error(`Command timed out after ${Math.round(timeoutMs / 1000)}s`));
+      }, timeoutMs);
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
+      child.stdout.on('data', (d) => { stdout += d; });
+      child.stderr.on('data', (d) => { stderr += d; });
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        resolve({ code, stdout: stdout.trim(), stderr: stderr.trim() });
+      });
+    });
+  }
+
+  function readLocalState() {
+    const cfgDir = getConfigDir();
+    const pluginsDir = getPluginsDir();
+    const knownMkts = safeReadJson(path.join(pluginsDir, 'known_marketplaces.json'), {});
+    const installedRaw = safeReadJson(path.join(pluginsDir, 'installed_plugins.json'), { version: 2, plugins: {} });
+    const userSettings = safeReadJson(path.join(cfgDir, 'settings.json'), {});
+    const projectSettings = safeReadJson(path.join(workspaceRoot, '.claude', 'settings.json'), {});
+    const localSettings = safeReadJson(path.join(workspaceRoot, '.claude', 'settings.local.json'), {});
+    const claudeJson = safeReadJson(path.join(cfgDir, '.claude.json'), {});
+    const projectMcp = safeReadJson(path.join(workspaceRoot, '.mcp.json'), {});
+
+    const enabledMap = {
+      ...(userSettings.enabledPlugins || {}),
+      ...(projectSettings.enabledPlugins || {}),
+      ...(localSettings.enabledPlugins || {}),
+    };
+
+    const installedMap = new Map();
+    const rawPlugins = (installedRaw && installedRaw.plugins && typeof installedRaw.plugins === 'object')
+      ? installedRaw.plugins
+      : {};
+    for (const [pluginId, val] of Object.entries(rawPlugins)) {
+      const entries = Array.isArray(val) ? val : [val];
+      if (!entries.length) continue;
+      // Pick most specific matching entry for workspace, else user, else first
+      const pick = entries.find((e) => e && e.scope === 'local' && e.projectPath === workspaceRoot)
+        || entries.find((e) => e && e.scope === 'project' && e.projectPath === workspaceRoot)
+        || entries.find((e) => e && e.scope === 'user')
+        || entries[0];
+      if (!pick) continue;
+      installedMap.set(pluginId, {
+        scope: pick.scope || 'user',
+        installPath: pick.installPath || '',
+        version: pick.version || '',
+        installedAt: pick.installedAt || '',
+        lastUpdated: pick.lastUpdated || '',
+        gitCommitSha: pick.gitCommitSha || '',
+        enabled: enabledMap[pluginId] !== false,
+        allScopes: entries.map((e) => e.scope).filter(Boolean),
+      });
+    }
+
+    const mcpServers = [];
+    const seenMcp = new Set();
+    const addMcpDict = (dict, scope) => {
+      if (!dict || typeof dict !== 'object') return;
+      for (const [name, cfg] of Object.entries(dict)) {
+        const key = `${scope}:${name}`;
+        if (seenMcp.has(key)) continue;
+        seenMcp.add(key);
+        mcpServers.push({ name, scope, ...maskMcpConfig(cfg) });
+      }
+    };
+    addMcpDict(claudeJson.mcpServers, 'user');
+    if (claudeJson.projects && claudeJson.projects[workspaceRoot] && claudeJson.projects[workspaceRoot].mcpServers) {
+      addMcpDict(claudeJson.projects[workspaceRoot].mcpServers, 'local');
+    }
+    addMcpDict(projectMcp.mcpServers || projectMcp, 'project');
+
+    const marketplaces = [];
+    if (knownMkts && typeof knownMkts === 'object') {
+      for (const [name, info] of Object.entries(knownMkts)) {
+        if (!info || typeof info !== 'object') continue;
+        const src = info.source || {};
+        const repo = src.source === 'github' ? src.repo : (src.source === 'git' ? parseGitHubOwnerRepo(src.url) : null);
+        const manifestPath = info.installLocation
+          ? path.join(info.installLocation, '.claude-plugin', 'marketplace.json')
+          : null;
+        const manifest = manifestPath ? safeReadJson(manifestPath, null) : null;
+        marketplaces.push({
+          name,
+          source: src,
+          repo: repo || null,
+          installLocation: info.installLocation || '',
+          lastUpdated: info.lastUpdated || '',
+          autoUpdate: info.autoUpdate ?? ALLOWED_OFFICIAL_NAMES.has(name.toLowerCase()),
+          official: ALLOWED_OFFICIAL_NAMES.has(name.toLowerCase()) && (!repo || repo.toLowerCase().startsWith('anthropics/')),
+          pluginCount: manifest && Array.isArray(manifest.plugins) ? manifest.plugins.length : 0,
+        });
+      }
+    }
+
+    return { knownMkts, installedMap, enabledMap, mcpServers, marketplaces };
+  }
+
+  async function fetchRemoteCatalog() {
+    const results = await Promise.allSettled([
+      fetchGitHubFileJson('anthropics/claude-plugins-official', '.claude-plugin/marketplace.json'),
+      fetchGitHubFileJson('anthropics/knowledge-work-plugins', '.claude-plugin/marketplace.json'),
+      fetchGitHubFileJson('anthropics/claude-plugins-official', 'stats/plugin-installs.json', 'stats'),
+    ]);
+
+    const cache = {
+      fetchedAt: Date.now(),
+      sources: {},
+      installs: {},
+      warnings: [],
+    };
+
+    const [officialR, kwpR, statsR] = results;
+    if (officialR.status === 'fulfilled' && officialR.value && Array.isArray(officialR.value.plugins)) {
+      cache.sources['claude-plugins-official'] = {
+        repo: 'anthropics/claude-plugins-official',
+        description: officialR.value.description || '',
+        owner: officialR.value.owner || { name: 'Anthropic' },
+        plugins: officialR.value.plugins,
+      };
+    } else {
+      cache.warnings.push('Could not refresh anthropics/claude-plugins-official.');
+    }
+
+    if (kwpR.status === 'fulfilled' && kwpR.value && Array.isArray(kwpR.value.plugins)) {
+      cache.sources['knowledge-work-plugins'] = {
+        repo: 'anthropics/knowledge-work-plugins',
+        description: kwpR.value.description || '',
+        owner: kwpR.value.owner || { name: 'Anthropic' },
+        plugins: kwpR.value.plugins,
+      };
+    } else {
+      cache.warnings.push('Could not refresh anthropics/knowledge-work-plugins.');
+    }
+
+    if (statsR.status === 'fulfilled' && statsR.value && Array.isArray(statsR.value.plugins)) {
+      for (const row of statsR.value.plugins) {
+        if (row && row.plugin && Number.isFinite(Number(row.unique_installs))) {
+          cache.installs[row.plugin] = Number(row.unique_installs);
+        }
+      }
+    }
+
+    // Only overwrite cache if at least one remote source succeeded
+    if (Object.keys(cache.sources).length > 0) {
+      safeWriteJson(getCatalogCachePath(), cache);
+      return cache;
+    }
+    return null;
+  }
+
+  async function loadCatalogCache(forceRefresh = false) {
+    const cachePath = getCatalogCachePath();
+    const existing = safeReadJson(cachePath, null);
+    const fresh = existing && existing.fetchedAt && (Date.now() - existing.fetchedAt < CATALOG_TTL_MS);
+    if (fresh && !forceRefresh) return existing;
+
+    if (!inflightCatalog) {
+      inflightCatalog = fetchRemoteCatalog().finally(() => { inflightCatalog = null; });
+    }
+    const fetched = await inflightCatalog;
+    if (fetched) return fetched;
+    return existing || { fetchedAt: 0, sources: {}, installs: {}, warnings: ['Offline — showing local marketplaces only.'] };
+  }
+
+  async function buildCatalogResponse(forceRefresh = false) {
+    const [remote, local] = await Promise.all([
+      loadCatalogCache(forceRefresh),
+      Promise.resolve(readLocalState()),
+    ]);
+
+    const installsMap = new Map(Object.entries(remote.installs || {}));
+    const pluginMap = new Map();
+
+    // 1. Official remote catalogs (always browsable even before cloning locally)
+    for (const [mktName, srcData] of Object.entries(remote.sources || {})) {
+      const isOfficial = ALLOWED_OFFICIAL_NAMES.has(mktName.toLowerCase());
+      for (const entry of srcData.plugins || []) {
+        const norm = normalizeEntry(entry, mktName, srcData.repo, isOfficial, installsMap);
+        if (norm) pluginMap.set(norm.pluginId, norm);
+      }
+    }
+
+    // 2. Any locally registered custom (or updated) marketplaces override/extend
+    for (const mkt of local.marketplaces) {
+      if (!mkt.installLocation) continue;
+      const manifest = safeReadJson(path.join(mkt.installLocation, '.claude-plugin', 'marketplace.json'), null);
+      if (!manifest || !Array.isArray(manifest.plugins)) continue;
+      for (const entry of manifest.plugins) {
+        const norm = normalizeEntry(entry, mkt.name, mkt.repo, mkt.official, installsMap);
+        if (norm) pluginMap.set(norm.pluginId, norm);
+      }
+    }
+
+    // 3. Merge installed status (also include installed plugins not in current remote cache)
+    const plugins = [];
+    for (const [pluginId, item] of pluginMap.entries()) {
+      const inst = local.installedMap.get(pluginId);
+      plugins.push({
+        ...item,
+        installed: Boolean(inst),
+        enabled: inst ? inst.enabled : false,
+        scope: inst ? inst.scope : null,
+        installPath: inst ? inst.installPath : '',
+        installedVersion: inst ? inst.version : '',
+        installedAt: inst ? inst.installedAt : '',
+        allScopes: inst ? inst.allScopes : [],
+      });
+    }
+    for (const [pluginId, inst] of local.installedMap.entries()) {
+      if (pluginMap.has(pluginId)) continue;
+      const [name, mktName] = pluginId.split('@');
+      const manifest = inst.installPath
+        ? safeReadJson(path.join(inst.installPath, '.claude-plugin', 'plugin.json'), {})
+        : {};
+      const norm = normalizeEntry(
+        {
+          name: manifest.name || name,
+          description: manifest.description || '',
+          version: manifest.version || inst.version || '',
+          author: manifest.author,
+          license: manifest.license,
+          homepage: manifest.homepage,
+          repository: manifest.repository,
+          keywords: manifest.keywords,
+          source: './',
+        },
+        mktName || 'local',
+        null,
+        ALLOWED_OFFICIAL_NAMES.has(String(mktName || '').toLowerCase()),
+        installsMap,
+      );
+      if (norm) {
+        plugins.push({
+          ...norm,
+          installed: true,
+          enabled: inst.enabled,
+          scope: inst.scope,
+          installPath: inst.installPath,
+          installedVersion: inst.version,
+          installedAt: inst.installedAt,
+          allScopes: inst.allScopes,
+        });
+      }
+    }
+
+    // Collect real categories sorted by count
+    const catCounts = new Map();
+    for (const p of plugins) {
+      if (p.category && p.category !== 'general') {
+        catCounts.set(p.category, (catCounts.get(p.category) || 0) + 1);
+      }
+    }
+    const categories = [...catCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count]) => ({ name, label: prettyName(name), count }));
+
+    // Real marketplace status list enriched with official source options
+    const installedMktNames = new Set(local.marketplaces.map((m) => m.name));
+    const officialSources = OFFICIAL_MARKETPLACES.map((s) => ({
+      ...s,
+      added: installedMktNames.has(s.name),
+      pluginCount: remote.sources && remote.sources[s.name]
+        ? (remote.sources[s.name].plugins || []).length
+        : 0,
+    }));
+
+    return {
+      fetchedAt: remote.fetchedAt || 0,
+      warnings: remote.warnings || [],
+      totalPlugins: plugins.length,
+      installedCount: local.installedMap.size,
+      categories,
+      plugins,
+      marketplaces: local.marketplaces,
+      officialSources,
+      mcpServers: local.mcpServers,
+    };
+  }
+
+  function inspectLocalPluginDir(dir) {
+    const out = {
+      manifest: safeReadJson(path.join(dir, '.claude-plugin', 'plugin.json'), null),
+      mcpServers: [],
+      skills: [],
+      commands: [],
+      agents: [],
+      hooks: null,
+      readme: '',
+      connectorsDoc: '',
+      source: 'local',
+    };
+    const mcpRaw = safeReadJson(path.join(dir, '.mcp.json'), null);
+    if (mcpRaw && typeof mcpRaw === 'object') {
+      const dict = mcpRaw.mcpServers && typeof mcpRaw.mcpServers === 'object' ? mcpRaw.mcpServers : mcpRaw;
+      for (const [name, cfg] of Object.entries(dict)) {
+        if (cfg && typeof cfg === 'object') {
+          out.mcpServers.push({ name, ...maskMcpConfig(cfg) });
+        }
+      }
+    }
+    const readDirNames = (sub, onlyMd = false) => {
+      const p = path.join(dir, sub);
+      try {
+        if (!fs.existsSync(p)) return [];
+        return fs.readdirSync(p, { withFileTypes: true })
+          .filter((d) => onlyMd ? d.isFile() && d.name.endsWith('.md') : !d.name.startsWith('.'))
+          .map((d) => d.name.replace(/\.md$/i, ''));
+      } catch {
+        return [];
+      }
+    };
+    out.skills = readDirNames('skills');
+    out.commands = readDirNames('commands', true);
+    out.agents = readDirNames('agents', true);
+    const hooksRaw = safeReadJson(path.join(dir, 'hooks', 'hooks.json'), null);
+    if (hooksRaw && hooksRaw.hooks && typeof hooksRaw.hooks === 'object') {
+      out.hooks = {
+        description: hooksRaw.description || '',
+        events: Object.keys(hooksRaw.hooks),
+      };
+    }
+    for (const [file, key] of [['README.md', 'readme'], ['CONNECTORS.md', 'connectorsDoc']]) {
+      try {
+        const fp = path.join(dir, file);
+        if (fs.existsSync(fp)) {
+          out[key] = fs.readFileSync(fp, 'utf8').slice(0, 8000);
+        }
+      } catch {}
+    }
+    return out;
+  }
+
+  async function inspectRemotePlugin(entry) {
+    const repo = entry.sourceRepo;
+    if (!repo) return null;
+    const prefix = entry.sourceSubPath ? `${entry.sourceSubPath.replace(/^\/+|\/+$/g, '')}/` : '';
+    const ref = entry.sourceRef || undefined;
+    const out = {
+      manifest: null,
+      mcpServers: [],
+      skills: [],
+      commands: [],
+      agents: [],
+      hooks: null,
+      readme: '',
+      connectorsDoc: '',
+      source: 'github',
+    };
+
+    const [rootListR, manifestR, mcpR, readmeR, connR, hooksR] = await Promise.allSettled([
+      fetchGitHubDirNames(repo, prefix.replace(/\/$/, '') || '', ref),
+      fetchGitHubFileJson(repo, `${prefix}.claude-plugin/plugin.json`, ref),
+      fetchGitHubFileJson(repo, `${prefix}.mcp.json`, ref),
+      fetchGitHubFileText(repo, `${prefix}README.md`, ref),
+      fetchGitHubFileText(repo, `${prefix}CONNECTORS.md`, ref),
+      fetchGitHubFileJson(repo, `${prefix}hooks/hooks.json`, ref),
+    ]);
+
+    if (manifestR.status === 'fulfilled') out.manifest = manifestR.value;
+    if (mcpR.status === 'fulfilled' && mcpR.value && typeof mcpR.value === 'object') {
+      const dict = mcpR.value.mcpServers && typeof mcpR.value.mcpServers === 'object'
+        ? mcpR.value.mcpServers
+        : mcpR.value;
+      for (const [name, cfg] of Object.entries(dict)) {
+        if (cfg && typeof cfg === 'object') {
+          out.mcpServers.push({ name, ...maskMcpConfig(cfg) });
+        }
+      }
+    }
+    if (readmeR.status === 'fulfilled' && readmeR.value) out.readme = readmeR.value.slice(0, 8000);
+    if (connR.status === 'fulfilled' && connR.value) out.connectorsDoc = connR.value.slice(0, 6000);
+    if (hooksR.status === 'fulfilled' && hooksR.value && hooksR.value.hooks) {
+      out.hooks = {
+        description: hooksR.value.description || '',
+        events: Object.keys(hooksR.value.hooks),
+      };
+    }
+
+    if (rootListR.status === 'fulfilled') {
+      const names = new Set(rootListR.value.map((x) => x.name));
+      const listJobs = [];
+      if (names.has('skills')) listJobs.push(fetchGitHubDirNames(repo, `${prefix}skills`, ref).then((items) => { out.skills = items.filter((i) => !i.name.startsWith('.')).map((i) => i.name); }).catch(() => {}));
+      if (names.has('commands')) listJobs.push(fetchGitHubDirNames(repo, `${prefix}commands`, ref).then((items) => { out.commands = items.filter((i) => i.name.endsWith('.md')).map((i) => i.name.replace(/\.md$/i, '')); }).catch(() => {}));
+      if (names.has('agents')) listJobs.push(fetchGitHubDirNames(repo, `${prefix}agents`, ref).then((items) => { out.agents = items.filter((i) => i.name.endsWith('.md')).map((i) => i.name.replace(/\.md$/i, '')); }).catch(() => {}));
+      await Promise.all(listJobs);
+    }
+    return out;
+  }
+
+  async function ensureLocalUploadMarketplace() {
+    const baseDir = path.join(getPluginsDir(), 'local-marketplace');
+    const manifestDir = path.join(baseDir, '.claude-plugin');
+    const manifestPath = path.join(manifestDir, 'marketplace.json');
+    fs.mkdirSync(manifestDir, { recursive: true, mode: 0o700 });
+    if (!fs.existsSync(manifestPath)) {
+      safeWriteJson(manifestPath, {
+        name: LOCAL_MKT_NAME,
+        owner: { name: 'Local Workspace' },
+        metadata: { description: 'User-created and uploaded plugins managed in Claude Code Web.' },
+        plugins: [],
+      });
+    }
+    const local = readLocalState();
+    if (!local.knownMkts || !local.knownMkts[LOCAL_MKT_NAME]) {
+      const res = await runCli(['plugin', 'marketplace', 'add', baseDir, '--scope', 'user']);
+      if (res.code !== 0) {
+        throw new Error(res.stderr || res.stdout || 'Failed to register local plugin marketplace');
+      }
+    }
+    return { baseDir, manifestPath };
+  }
+
+  async function ensureMarketplaceRegistered(marketplaceName) {
+    const local = readLocalState();
+    if (local.knownMkts && local.knownMkts[marketplaceName]) return;
+    const official = OFFICIAL_MARKETPLACES.find((m) => m.name === marketplaceName);
+    if (!official) {
+      throw new Error(`Marketplace "${marketplaceName}" is not configured. Add it first.`);
+    }
+    const res = await runCli(['plugin', 'marketplace', 'add', official.repo, '--scope', 'user'], 180000);
+    if (res.code !== 0) {
+      throw new Error(res.stderr || res.stdout || `Failed to add marketplace ${official.repo}`);
+    }
+  }
+
+  async function handleRequest(req, res, pathname, url) {
+    if (!pathname.startsWith('/api/plugins')) return false;
+
+    try {
+      // GET /api/plugins/catalog
+      if (pathname === '/api/plugins/catalog' && req.method === 'GET') {
+        const forceRefresh = url.searchParams.get('refresh') === '1';
+        const data = await buildCatalogResponse(forceRefresh);
+        sendJson(res, 200, data);
+        return true;
+      }
+
+      // GET /api/plugins/detail?pluginId=...
+      if (pathname === '/api/plugins/detail' && req.method === 'GET') {
+        const pluginId = String(url.searchParams.get('pluginId') || '').trim();
+        if (!pluginId || !pluginId.includes('@')) {
+          sendJson(res, 400, { error: 'Missing or invalid pluginId' });
+          return true;
+        }
+        const catalog = await buildCatalogResponse(false);
+        const entry = catalog.plugins.find((p) => p.pluginId === pluginId);
+        if (!entry) {
+          sendJson(res, 404, { error: `Plugin "${pluginId}" not found` });
+          return true;
+        }
+        const cached = detailCache.get(pluginId);
+        if (entry.installed && entry.installPath && fs.existsSync(entry.installPath)) {
+          const detail = inspectLocalPluginDir(entry.installPath);
+          sendJson(res, 200, { plugin: entry, detail });
+          return true;
+        }
+        if (cached && (Date.now() - cached.ts < DETAIL_TTL_MS)) {
+          sendJson(res, 200, { plugin: entry, detail: cached.data });
+          return true;
+        }
+        const detail = await inspectRemotePlugin(entry).catch(() => null);
+        if (detail) detailCache.set(pluginId, { ts: Date.now(), data: detail });
+        sendJson(res, 200, { plugin: entry, detail });
+        return true;
+      }
+
+      // POST /api/plugins/marketplace/add
+      if (pathname === '/api/plugins/marketplace/add' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const source = String(body.source || '').trim();
+        const scope = ['user', 'project', 'local'].includes(body.scope) ? body.scope : 'user';
+        const autoUpdate = typeof body.autoUpdate === 'boolean' ? body.autoUpdate : null;
+        if (!source || source.length > 300 || source.startsWith('-')) {
+          sendJson(res, 400, { error: 'Enter a valid GitHub owner/repo, Git URL, or local path.' });
+          return true;
+        }
+        const r = await runCli(['plugin', 'marketplace', 'add', source, '--scope', scope], 180000);
+        if (r.code !== 0) {
+          sendJson(res, 400, { error: r.stderr || r.stdout || 'Failed to add marketplace' });
+          return true;
+        }
+        // Apply explicit autoUpdate toggle if requested
+        if (autoUpdate !== null) {
+          const kmPath = path.join(getPluginsDir(), 'known_marketplaces.json');
+          const km = safeReadJson(kmPath, {});
+          const targetRepo = parseGitHubOwnerRepo(source);
+          for (const [k, v] of Object.entries(km)) {
+            if (v && v.source && (
+              (targetRepo && v.source.repo === targetRepo)
+              || v.source.url === source
+              || v.source.path === source
+            )) {
+              v.autoUpdate = autoUpdate;
+              km[k] = v;
+            }
+          }
+          safeWriteJson(kmPath, km);
+        }
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, message: r.stdout || 'Marketplace added', catalog });
+        return true;
+      }
+
+      // POST /api/plugins/marketplace/remove
+      if (pathname === '/api/plugins/marketplace/remove' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const name = String(body.name || '').trim();
+        if (!name || name.startsWith('-')) {
+          sendJson(res, 400, { error: 'Invalid marketplace name' });
+          return true;
+        }
+        const r = await runCli(['plugin', 'marketplace', 'remove', name]);
+        if (r.code !== 0) {
+          sendJson(res, 400, { error: r.stderr || r.stdout || 'Failed to remove marketplace' });
+          return true;
+        }
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, message: r.stdout || 'Marketplace removed', catalog });
+        return true;
+      }
+
+      // POST /api/plugins/marketplace/update
+      if (pathname === '/api/plugins/marketplace/update' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const name = String(body.name || '').trim();
+        const args = ['plugin', 'marketplace', 'update'];
+        if (name) {
+          if (name.startsWith('-')) {
+            sendJson(res, 400, { error: 'Invalid marketplace name' });
+            return true;
+          }
+          args.push(name);
+        }
+        const r = await runCli(args, 180000);
+        if (r.code !== 0) {
+          sendJson(res, 400, { error: r.stderr || r.stdout || 'Failed to update marketplace' });
+          return true;
+        }
+        const catalog = await buildCatalogResponse(true);
+        sendJson(res, 200, { ok: true, message: r.stdout || 'Marketplaces updated', catalog });
+        return true;
+      }
+
+      // POST /api/plugins/marketplace/auto-update
+      if (pathname === '/api/plugins/marketplace/auto-update' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const name = String(body.name || '').trim();
+        const autoUpdate = Boolean(body.autoUpdate);
+        const kmPath = path.join(getPluginsDir(), 'known_marketplaces.json');
+        const km = safeReadJson(kmPath, {});
+        if (!km[name]) {
+          sendJson(res, 404, { error: `Marketplace "${name}" not found` });
+          return true;
+        }
+        km[name].autoUpdate = autoUpdate;
+        safeWriteJson(kmPath, km);
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, catalog });
+        return true;
+      }
+
+      // POST /api/plugins/install
+      if (pathname === '/api/plugins/install' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const pluginId = String(body.pluginId || '').trim();
+        const scope = ['user', 'project', 'local'].includes(body.scope) ? body.scope : 'user';
+        if (!/^[a-z0-9][-a-z0-9._]*@[a-z0-9][-a-z0-9._]*$/i.test(pluginId)) {
+          sendJson(res, 400, { error: 'Plugin ID must be in format plugin@marketplace' });
+          return true;
+        }
+        const [, mktName] = pluginId.split('@');
+        await ensureMarketplaceRegistered(mktName);
+        const r = await runCli(['plugin', 'install', pluginId, '--scope', scope], 180000);
+        if (r.code !== 0) {
+          sendJson(res, 400, { error: r.stderr || r.stdout || `Failed to install ${pluginId}` });
+          return true;
+        }
+        detailCache.delete(pluginId);
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, message: r.stdout || `Installed ${pluginId}`, catalog });
+        return true;
+      }
+
+      // POST /api/plugins/uninstall
+      if (pathname === '/api/plugins/uninstall' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const pluginId = String(body.pluginId || '').trim();
+        const scope = ['user', 'project', 'local'].includes(body.scope) ? body.scope : 'user';
+        if (!/^[a-z0-9][-a-z0-9._]*@[a-z0-9][-a-z0-9._]*$/i.test(pluginId)) {
+          sendJson(res, 400, { error: 'Invalid plugin ID' });
+          return true;
+        }
+        const r = await runCli(['plugin', 'uninstall', pluginId, '--scope', scope]);
+        if (r.code !== 0) {
+          sendJson(res, 400, { error: r.stderr || r.stdout || `Failed to uninstall ${pluginId}` });
+          return true;
+        }
+        detailCache.delete(pluginId);
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, message: r.stdout || `Removed ${pluginId}`, catalog });
+        return true;
+      }
+
+      // POST /api/plugins/toggle
+      if (pathname === '/api/plugins/toggle' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const pluginId = String(body.pluginId || '').trim();
+        const enabled = Boolean(body.enabled);
+        if (!/^[a-z0-9][-a-z0-9._]*@[a-z0-9][-a-z0-9._]*$/i.test(pluginId)) {
+          sendJson(res, 400, { error: 'Invalid plugin ID' });
+          return true;
+        }
+        const cmd = enabled ? 'enable' : 'disable';
+        const r = await runCli(['plugin', cmd, pluginId]);
+        if (r.code !== 0) {
+          sendJson(res, 400, { error: r.stderr || r.stdout || `Failed to ${cmd} ${pluginId}` });
+          return true;
+        }
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, message: r.stdout || `${enabled ? 'Enabled' : 'Disabled'} ${pluginId}`, catalog });
+        return true;
+      }
+
+      // POST /api/plugins/create — scaffold real Claude Code plugin & install locally
+      if (pathname === '/api/plugins/create' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const slug = sanitizeSlug(body.name);
+        const description = String(body.description || '').trim();
+        const kind = ['skill', 'command', 'hook', 'connector'].includes(body.kind) ? body.kind : 'skill';
+        const instructions = String(body.instructions || '').trim();
+        if (!slug) {
+          sendJson(res, 400, { error: 'Enter a plugin name (letters, numbers, hyphens).' });
+          return true;
+        }
+        const { baseDir, manifestPath } = await ensureLocalUploadMarketplace();
+        const pluginDir = path.join(baseDir, 'plugins', slug);
+        fs.mkdirSync(path.join(pluginDir, '.claude-plugin'), { recursive: true, mode: 0o700 });
+
+        const manifest = {
+          name: slug,
+          version: '1.0.0',
+          description: description || `${prettyName(slug)} custom ${kind} plugin.`,
+          author: { name: 'Local User' },
+        };
+        safeWriteJson(path.join(pluginDir, '.claude-plugin', 'plugin.json'), manifest);
+
+        if (kind === 'skill') {
+          const skillDir = path.join(pluginDir, 'skills', slug);
+          fs.mkdirSync(skillDir, { recursive: true });
+          const bodyMd = instructions || `Help the user with ${prettyName(slug)}.`;
+          fs.writeFileSync(
+            path.join(skillDir, 'SKILL.md'),
+            `---\nname: ${slug}\ndescription: ${manifest.description}\n---\n\n${bodyMd}\n`,
+            'utf8',
+          );
+        } else if (kind === 'command') {
+          const cmdDir = path.join(pluginDir, 'commands');
+          fs.mkdirSync(cmdDir, { recursive: true });
+          fs.writeFileSync(
+            path.join(cmdDir, `${slug}.md`),
+            `---\ndescription: ${manifest.description}\n---\n\n${instructions || `Run ${prettyName(slug)}.`}\n`,
+            'utf8',
+          );
+        } else if (kind === 'hook') {
+          const hookEvent = String(body.hookEvent || 'PostToolUse').trim();
+          const hookCmd = String(body.hookCommand || '').trim();
+          if (!hookCmd) {
+            sendJson(res, 400, { error: 'Hook command is required.' });
+            return true;
+          }
+          safeWriteJson(path.join(pluginDir, 'hooks', 'hooks.json'), {
+            description: manifest.description,
+            hooks: {
+              [hookEvent]: [{ matcher: '*', hooks: [{ type: 'command', command: hookCmd }] }],
+            },
+          });
+        } else if (kind === 'connector') {
+          const mcpUrl = String(body.mcpUrl || '').trim();
+          const mcpTransport = body.mcpTransport === 'sse' ? 'sse' : 'http';
+          if (!/^https?:\/\//i.test(mcpUrl)) {
+            sendJson(res, 400, { error: 'Provide a valid http:// or https:// MCP server URL.' });
+            return true;
+          }
+          safeWriteJson(path.join(pluginDir, '.mcp.json'), {
+            [slug]: { type: mcpTransport, url: mcpUrl },
+          });
+        }
+
+        const val = await runCli(['plugin', 'validate', pluginDir]);
+        if (val.code !== 0) {
+          sendJson(res, 400, { error: `Validation failed: ${val.stderr || val.stdout}` });
+          return true;
+        }
+
+        const mktJson = safeReadJson(manifestPath, { name: LOCAL_MKT_NAME, owner: { name: 'Local Workspace' }, plugins: [] });
+        mktJson.plugins = (mktJson.plugins || []).filter((p) => p.name !== slug);
+        mktJson.plugins.push({
+          name: slug,
+          description: manifest.description,
+          version: '1.0.0',
+          source: `./plugins/${slug}`,
+          category: kind === 'connector' ? 'productivity' : 'development',
+        });
+        safeWriteJson(manifestPath, mktJson);
+
+        const pluginId = `${slug}@${LOCAL_MKT_NAME}`;
+        await runCli(['plugin', 'marketplace', 'update', LOCAL_MKT_NAME]);
+        const inst = await runCli(['plugin', 'install', pluginId, '--scope', 'user']);
+        if (inst.code !== 0) {
+          sendJson(res, 400, { error: inst.stderr || inst.stdout || 'Created but failed to install plugin' });
+          return true;
+        }
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, pluginId, message: `Created & installed ${pluginId}`, catalog });
+        return true;
+      }
+
+      // POST /api/plugins/upload — upload plugin JSON/markdown files into local marketplace
+      if (pathname === '/api/plugins/upload' && req.method === 'POST') {
+        const body = await readJsonBody(req, 3 * 1024 * 1024);
+        const files = Array.isArray(body.files) ? body.files : [];
+        if (!files.length || files.length > 50) {
+          sendJson(res, 400, { error: 'Upload between 1 and 50 plugin files.' });
+          return true;
+        }
+        let manifestObj = null;
+        const normalized = [];
+        let totalBytes = 0;
+        for (const f of files) {
+          const safeRel = validateSafeRelPath(f && f.path);
+          if (!safeRel || typeof f.content !== 'string') continue;
+          totalBytes += Buffer.byteLength(f.content, 'utf8');
+          if (totalBytes > 2 * 1024 * 1024) {
+            sendJson(res, 400, { error: 'Uploaded plugin exceeds 2 MB limit.' });
+            return true;
+          }
+          if (safeRel === 'plugin.json' || safeRel === '.claude-plugin/plugin.json') {
+            try { manifestObj = JSON.parse(f.content); } catch {
+              sendJson(res, 400, { error: 'plugin.json is not valid JSON.' });
+              return true;
+            }
+          }
+          normalized.push({ rel: safeRel, content: f.content });
+        }
+        if (!normalized.length) {
+          sendJson(res, 400, { error: 'No valid plugin files received.' });
+          return true;
+        }
+        const slug = sanitizeSlug((manifestObj && manifestObj.name) || body.name);
+        if (!slug) {
+          sendJson(res, 400, { error: 'Provide a plugin name or include plugin.json with a valid "name".' });
+          return true;
+        }
+        const { baseDir, manifestPath } = await ensureLocalUploadMarketplace();
+        const pluginDir = path.join(baseDir, 'plugins', slug);
+        fs.rmSync(pluginDir, { recursive: true, force: true });
+        fs.mkdirSync(path.join(pluginDir, '.claude-plugin'), { recursive: true, mode: 0o700 });
+
+        for (const item of normalized) {
+          const targetRel = item.rel === 'plugin.json' ? '.claude-plugin/plugin.json' : item.rel;
+          const dest = path.join(pluginDir, targetRel);
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.writeFileSync(dest, item.content, 'utf8');
+        }
+        if (!manifestObj) {
+          manifestObj = {
+            name: slug,
+            version: '1.0.0',
+            description: String(body.description || `Uploaded plugin ${prettyName(slug)}`),
+          };
+          safeWriteJson(path.join(pluginDir, '.claude-plugin', 'plugin.json'), manifestObj);
+        }
+
+        const val = await runCli(['plugin', 'validate', pluginDir]);
+        if (val.code !== 0) {
+          sendJson(res, 400, { error: `Validation failed: ${val.stderr || val.stdout}` });
+          return true;
+        }
+        const mktJson = safeReadJson(manifestPath, { name: LOCAL_MKT_NAME, owner: { name: 'Local Workspace' }, plugins: [] });
+        mktJson.plugins = (mktJson.plugins || []).filter((p) => p.name !== slug);
+        mktJson.plugins.push({
+          name: slug,
+          description: manifestObj.description || '',
+          version: manifestObj.version || '1.0.0',
+          source: `./plugins/${slug}`,
+        });
+        safeWriteJson(manifestPath, mktJson);
+
+        const pluginId = `${slug}@${LOCAL_MKT_NAME}`;
+        await runCli(['plugin', 'marketplace', 'update', LOCAL_MKT_NAME]);
+        const inst = await runCli(['plugin', 'install', pluginId, '--scope', 'user']);
+        if (inst.code !== 0) {
+          sendJson(res, 400, { error: inst.stderr || inst.stdout || 'Uploaded but failed to install plugin' });
+          return true;
+        }
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, pluginId, message: `Uploaded & installed ${pluginId}`, catalog });
+        return true;
+      }
+
+      // POST /api/plugins/mcp/add — add custom remote HTTP/SSE or stdio MCP connector
+      if (pathname === '/api/plugins/mcp/add' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const name = sanitizeSlug(body.name);
+        const transport = ['http', 'sse', 'stdio'].includes(body.transport) ? body.transport : 'http';
+        const scope = ['user', 'project', 'local'].includes(body.scope) ? body.scope : 'user';
+        if (!name) {
+          sendJson(res, 400, { error: 'Enter a connector name (letters, numbers, hyphens).' });
+          return true;
+        }
+        const args = ['mcp', 'add', '--scope', scope, '--transport', transport];
+        if (transport === 'stdio') {
+          const cmd = String(body.command || '').trim();
+          if (!cmd || cmd.startsWith('-')) {
+            sendJson(res, 400, { error: 'Command is required for stdio MCP connectors.' });
+            return true;
+          }
+          // Variadic options (-e / --header) must come BEFORE `--`, or positional name first.
+          if (body.env && typeof body.env === 'object') {
+            for (const [k, v] of Object.entries(body.env)) {
+              if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) args.push('-e', `${k}=${String(v ?? '')}`);
+            }
+          }
+          args.push(name, '--', cmd);
+          if (Array.isArray(body.args)) {
+            for (const a of body.args) if (String(a).trim()) args.push(String(a));
+          }
+        } else {
+          const targetUrl = String(body.url || '').trim();
+          if (!/^https?:\/\//i.test(targetUrl)) {
+            sendJson(res, 400, { error: 'Provide a valid http:// or https:// connector URL.' });
+            return true;
+          }
+          // Place positional <name> <url> BEFORE variadic --header/-e so Commander never consumes them!
+          args.push(name, targetUrl);
+          if (body.headers && typeof body.headers === 'object') {
+            for (const [k, v] of Object.entries(body.headers)) {
+              if (k && v) args.push('--header', `${String(k).trim()}: ${String(v).trim()}`);
+            }
+          }
+          if (body.env && typeof body.env === 'object') {
+            for (const [k, v] of Object.entries(body.env)) {
+              if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) args.push('-e', `${k}=${String(v ?? '')}`);
+            }
+          }
+        }
+        const r = await runCli(args);
+        if (r.code !== 0) {
+          sendJson(res, 400, { error: r.stderr || r.stdout || `Failed to add connector ${name}` });
+          return true;
+        }
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, message: r.stdout || `Added connector ${name}`, catalog });
+        return true;
+      }
+
+      // POST /api/plugins/mcp/remove
+      if (pathname === '/api/plugins/mcp/remove' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const name = String(body.name || '').trim();
+        const scope = ['user', 'project', 'local'].includes(body.scope) ? body.scope : 'user';
+        if (!name || name.startsWith('-')) {
+          sendJson(res, 400, { error: 'Invalid connector name' });
+          return true;
+        }
+        const r = await runCli(['mcp', 'remove', '--scope', scope, name]);
+        if (r.code !== 0) {
+          sendJson(res, 400, { error: r.stderr || r.stdout || `Failed to remove connector ${name}` });
+          return true;
+        }
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, message: r.stdout || `Removed connector ${name}`, catalog });
+        return true;
+      }
+
+      sendJson(res, 404, { error: 'Unknown plugins endpoint' });
+      return true;
+    } catch (err) {
+      sendJson(res, 500, { error: err && err.message ? err.message : 'Plugins API error' });
+      return true;
+    }
+  }
+
+  return { handleRequest };
+}
+
+module.exports = { createPluginsApi };

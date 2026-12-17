@@ -1,0 +1,46 @@
+/* Desktop Plugins Manager styles (>= 861px) — centered modal sheet */
+.pl-overlay {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.pl-shell {
+  max-width: 780px;
+  height: min(86vh, 820px);
+  border: 1px solid var(--rule-strong);
+  border-radius: 18px;
+  box-shadow: var(--shadow-pop);
+}
+
+.pl-scroll {
+  padding: 22px 26px 32px;
+}
+
+.pl-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+
+.pl-sheet-backdrop {
+  align-items: center;
+  justify-content: center;
+}
+
+.pl-add-sheet {
+  width: min(320px, calc(100vw - 24px));
+  border: 1px solid var(--rule-strong);
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: var(--shadow-pop);
+}
+
+.pl-sheet-handle {
+  display: none;
+}
+
+.pl-sub-backdrop {
+  align-items: center;
+  justify-content: center;
+}

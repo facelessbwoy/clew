@@ -1,0 +1,20 @@
+/* Mobile Plugins Manager styles (<= 860px) — full-screen sheet & bottom drawer */
+.pl-scroll {
+  padding: 14px 14px 36px;
+}
+
+.pl-sheet-backdrop {
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.pl-add-sheet {
+  border-radius: 20px 20px 0 0;
+  box-shadow: var(--shadow-pop);
+}
+
+.pl-sub-backdrop {
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
