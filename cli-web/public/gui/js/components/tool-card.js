@@ -6,6 +6,8 @@
 import { ICONS } from './icons.js';
 import { computeDiffRows, renderDiffView } from './diff-view.js';
 import { renderAgentCard } from './agent-card.js';
+import { renderMarkdown } from './markdown.js';
+import { buildSearchResults } from './search-results.js';
 
 const TOOL_MAP = {
   Read: { icon: ICONS.file, active: 'Reading…', done: 'Read', fail: 'Read' },
@@ -156,7 +158,17 @@ export function renderToolCard(block, onToggle, opts = {}) {
     const body = document.createElement('div');
     body.className = 'tool-body';
 
-    const input = block.input && typeof block.input === 'object' ? block.input : null;
+    let input = block.input && typeof block.input === 'object' ? block.input : null;
+    // Mid-stream the parsed input may not exist yet — try the accumulated raw JSON
+    // so WebSearch/WebFetch cards already show Query:/Url: rows while streaming.
+    if (!input && (block.name === 'WebSearch' || block.name === 'WebFetch') && block.inputRaw) {
+      try {
+        const parsed = JSON.parse(block.inputRaw);
+        if (parsed && typeof parsed === 'object') input = parsed;
+      } catch {
+        // partial JSON — keep the generic display until it completes
+      }
+    }
     if (block.name === 'Bash' && input && typeof input.command === 'string') {
       const inLabel = document.createElement('div');
       inLabel.className = 'tool-sublabel';
@@ -200,6 +212,46 @@ export function renderToolCard(block, onToggle, opts = {}) {
         }));
       });
       body.append(inLabel, stack);
+    } else if (block.name === 'WebSearch' && input && typeof input.query === 'string') {
+      // Human-readable query row instead of raw JSON
+      const inLabel = document.createElement('div');
+      inLabel.className = 'tool-sublabel';
+      inLabel.textContent = 'Input';
+      const kv = document.createElement('div');
+      kv.className = 'tool-kv';
+      const row = document.createElement('div');
+      row.className = 'tool-kv-row';
+      const k = document.createElement('span');
+      k.className = 'tool-kv-key';
+      k.textContent = 'Query:';
+      const v = document.createElement('span');
+      v.className = 'tool-kv-val';
+      v.textContent = input.query;
+      row.append(k, v);
+      kv.append(row);
+      body.append(inLabel, kv);
+    } else if (block.name === 'WebFetch' && input && typeof input.url === 'string') {
+      // Human-readable Url:/Prompt: rows instead of raw JSON
+      const inLabel = document.createElement('div');
+      inLabel.className = 'tool-sublabel';
+      inLabel.textContent = 'Input';
+      const kv = document.createElement('div');
+      kv.className = 'tool-kv';
+      const addRow = (key, val) => {
+        const row = document.createElement('div');
+        row.className = 'tool-kv-row';
+        const k = document.createElement('span');
+        k.className = 'tool-kv-key';
+        k.textContent = key;
+        const v = document.createElement('span');
+        v.className = 'tool-kv-val';
+        v.textContent = val;
+        row.append(k, v);
+        kv.append(row);
+      };
+      addRow('Url:', input.url);
+      if (typeof input.prompt === 'string' && input.prompt) addRow('Prompt:', input.prompt);
+      body.append(inLabel, kv);
     } else {
       const inLabel = document.createElement('div');
       inLabel.className = 'tool-sublabel';
@@ -216,10 +268,28 @@ export function renderToolCard(block, onToggle, opts = {}) {
       const outLabel = document.createElement('div');
       outLabel.className = 'tool-sublabel';
       outLabel.textContent = block.isError ? 'Error' : 'Result';
-      const outPre = document.createElement('pre');
-      outPre.className = `tool-pre${block.isError ? ' error' : ''}`;
-      outPre.textContent = block.resultText || '(empty output)';
-      body.append(outLabel, outPre);
+      body.append(outLabel);
+
+      if (block.isError) {
+        const outPre = document.createElement('pre');
+        outPre.className = 'tool-pre error';
+        outPre.textContent = block.resultText || '(empty output)';
+        body.append(outPre);
+      } else if (block.name === 'WebSearch' && block.resultText) {
+        // Search-engine style list with favicons — never raw JSON
+        body.append(buildSearchResults(block.resultText));
+      } else if (block.name === 'WebFetch' && block.resultText) {
+        // Fetched pages are markdown — render them properly
+        const mdDiv = document.createElement('div');
+        mdDiv.className = 'tool-md';
+        mdDiv.innerHTML = renderMarkdown(block.resultText);
+        body.append(mdDiv);
+      } else {
+        const outPre = document.createElement('pre');
+        outPre.className = 'tool-pre';
+        outPre.textContent = block.resultText || '(empty output)';
+        body.append(outPre);
+      }
     }
     card.append(body);
   }

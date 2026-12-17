@@ -477,6 +477,202 @@
   border-color: var(--err);
 }
 
+/* Structured input rows (WebSearch Query: / WebFetch Url:/Prompt:) */
+.tool-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  background: var(--code-bg);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+}
+
+.tool-kv-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tool-kv-key {
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-dim);
+}
+
+.tool-kv-val {
+  color: var(--fg);
+  word-break: break-word;
+  min-width: 0;
+}
+
+/* WebSearch results: search-engine style list with favicons */
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.search-results-caption {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--fg-dim);
+  margin-bottom: 4px;
+}
+
+.search-result-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  color: inherit;
+  border: 1px solid transparent;
+}
+
+.search-result-row:hover {
+  background: var(--surface-press);
+  border-color: var(--rule);
+}
+
+.search-result-favicon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: var(--code-bg);
+  border: 1px solid var(--rule);
+  overflow: hidden;
+}
+
+.search-result-favicon img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  display: block;
+}
+
+.search-result-fallback {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--fg-muted);
+  line-height: 1;
+}
+
+.search-result-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.search-result-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--accent);
+}
+
+.search-result-url {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+  word-break: break-all;
+}
+
+.search-results-prose {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--fg);
+  padding: 4px 10px 2px;
+}
+
+.search-results-prose p { margin: 0 0 7px; }
+.search-results-prose p:last-child { margin-bottom: 0; }
+.search-results-prose ul { margin: 4px 0 8px 17px; padding: 0; }
+.search-results-prose li { margin: 3px 0; }
+.search-results-prose a { color: var(--accent); }
+
+/* Markdown body inside tool cards (WebFetch output) */
+.tool-md {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--fg);
+  padding: 2px 2px;
+  word-break: break-word;
+}
+
+.tool-md p { margin: 0 0 8px; }
+.tool-md p:last-child { margin-bottom: 0; }
+.tool-md h1, .tool-md h2, .tool-md h3, .tool-md h4 {
+  font-family: var(--serif);
+  font-weight: 500;
+  margin: 12px 0 5px;
+  line-height: 1.3;
+}
+.tool-md h1 { font-size: 16px; }
+.tool-md h2 { font-size: 14.5px; }
+.tool-md h3 { font-size: 13.5px; }
+.tool-md h4 { font-size: 13px; }
+.tool-md ul, .tool-md ol { margin: 5px 0 9px 18px; padding: 0; }
+.tool-md li { margin: 3px 0; }
+.tool-md strong { font-weight: 600; }
+.tool-md a { color: var(--accent); }
+.tool-md blockquote {
+  margin: 7px 0;
+  padding: 2px 9px;
+  border-left: 2px solid var(--accent);
+  color: var(--fg-muted);
+}
+.tool-md code {
+  font-family: var(--mono);
+  font-size: 11px;
+  background: var(--code-bg);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.tool-md pre {
+  margin: 8px 0;
+  padding: 9px 11px;
+  background: var(--code-bg);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+  max-height: 260px;
+}
+.tool-md pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.tool-md table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 12px;
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+.tool-md th, .tool-md td {
+  border: 1px solid var(--rule);
+  padding: 4px 9px;
+  text-align: left;
+}
+.tool-md th { background: var(--surface-subtle); font-weight: 600; }
+.tool-md img { max-width: 100%; border-radius: var(--radius-sm); }
+.tool-md hr { border: none; border-top: 1px solid var(--rule); margin: 10px 0; }
+
 /* Interactive dynamic permission card with diffs, suggestions, amend, and deny feedback */
 .perm-card {
   background: var(--surface);

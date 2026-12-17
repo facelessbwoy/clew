@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#52**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#53**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -76,7 +76,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#49** | `7d4009b` | Send queued messages individually (`messageQueue.dequeue()` instead of `drainBatch()`) and wire graceful resumable `control_request` `{ subtype: 'interrupt' }` interrupts to `clew-code`. |
 | **#50** | `e805dd4` | Enable real-time `WebSearch` (Tavily proxy interceptor in `cli-web/proxy/web-search.js`, API key + keyless mode) and `WebFetch` (`skipWebFetchPreflight: true` in isolated `settings.json`). |
 | **#51** | `ffe9521` | Add Firecrawl as backup search provider (1,000 free credits/mo, keyless fallback) with round-robin rotation + failover across Tavily ↔ Firecrawl (`WEB_SEARCH_PROVIDERS`). |
-| **#52** | _this PR_ | Hard-cap Firecrawl searches at **5 results/query** (`FIRECRAWL_MAX_LIMIT = 5`) to stretch the 2-credits-per-10-results free-tier billing (2 queries ≈ 2 credits). |
+| **#52** | `70a75ee` | Hard-cap Firecrawl searches at **5 results/query** (`FIRECRAWL_MAX_LIMIT = 5`) to stretch the 2-credits-per-10-results free-tier billing (2 queries ≈ 2 credits). |
+| **#53** | _this PR_ | GUI tool-card makeover: `Query:`/`Url:`/`Prompt:` labeled inputs, favicon search-style WebSearch results, markdown-rendered WebFetch output, app-wide markdown via vendored markdown-it (no CDN). |
 
 ---
 
@@ -227,3 +228,58 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 ### 7.6 Next Steps / Optional Follow-Ups
 - Expose an optional RAM-only Tavily API key input in the Settings panel (using the existing `key-store.js` `'tavily'` slot that `web-search.js` already reads).
 - Consider optional fallback providers (Brave Search / Serper) if desired alongside Tavily.
+
+---
+
+## 8. GUI Tool-Card Makeover & App-Wide Markdown (PR #53)
+
+### 8.1 Why
+Tool cards showed raw JSON for WebSearch/WebFetch inputs and raw text (including `Links: [{…}]` JSON arrays and a model-facing `REMINDER:` line) for results, and the assistant-prose renderer was a homegrown line-based converter that only handled `p/h1–h3/ul/strong/blockquote/code` — no links, ordered lists, tables, images, hr, or h4+ headings. Screenshots (`/tmp/arena-coding-uploads/Screenshot_20261217-184820.jpg`, `…-184512.jpg`) captured both problems.
+
+### 8.2 Vendored Markdown Library (No CDN)
+- **`cli-web/public/gui/vendor/markdown-it.min.mjs`** — markdown-it **15.1.0** ESM browser build (126,595 B, MIT) + `markdown-it.LICENSE.txt`, vendored from `npm pack markdown-it@latest`.
+- Served by the existing `PUBLIC_DIR` static handler at `/gui/vendor/markdown-it.min.mjs` (`MIME_TYPES['.mjs']` already registered) — **no server.js, package.json, or Dockerfile changes**; nothing loads from a CDN.
+- Config: `html:false` (raw HTML in model output is escaped → XSS-safe), `linkify:true`, `breaks:true` (chat-style single-newline `<br>`), `typographer:false`.
+
+### 8.3 `js/components/markdown.js` (rewritten)
+- Uses vendored markdown-it; default export is a factory (`markdownit({...})`, no `new`).
+- Custom `fence` / `code_block` renderer rules keep Clew's code chrome: `.md-code-wrap` → `.md-code-head` (language badge + optional `N lines`) + `.md-copy-btn` (`data-copy-code="1"`, matches `transcript.js` delegation at :175/:199) + `highlightCode` from `syntax.js`.
+- `link_open` rule forces `target="_blank" rel="noopener noreferrer"` on every link.
+- Export contract unchanged: `renderMarkdown(source) → html` — call sites `transcript.js:370` and `agent-card.js:249/:287` needed no edits.
+
+### 8.4 `js/components/search-results.js` (new)
+- `parseWebSearchResult(raw)` → `{ query, links, prose }`:
+  - Reads the query from `Web search results for query: "…"` header.
+  - Extracts **every** `Links: [...]` payload via bracket matching with string/escape awareness (titles containing `]` do not truncate; multiple `Links:` segments accumulate).
+  - `JSON.parse` failures tolerated (partial/malformed output → `links: []`); only `http(s):` URLs accepted (blocks `javascript:` etc.).
+  - Prose = header/Links payloads/`REMINDER:`/`No links found.` stripped, whitespace-normalized.
+- `buildSearchResults(raw)` → DocumentFragment:
+  - **Search-engine-style list** `.search-results`: caption `Results for “…”`, rows `.search-result-row` (`<a target="_blank" rel="noopener noreferrer">`) with `.search-result-favicon` (`https://www.google.com/s2/favicons?domain=<host>&sz=64`, `onerror` → letter-badge fallback `.search-result-fallback`), `.search-result-title` (accent), `.search-result-url` (breadcrumb, `www.` stripped, path kept).
+  - Leftover prose rendered as markdown in `.search-results-prose`.
+
+### 8.5 `js/components/tool-card.js` (input/output branches)
+- Input rows (`.tool-kv` / `.tool-kv-row` / `.tool-kv-key` / `.tool-kv-val`, modeled on `.perm-kv`):
+  - **WebSearch → `Query:`** + query text.
+  - **WebFetch → `Url:`** + url and **`Prompt:`** + prompt (omitted when empty).
+  - Mid-stream tolerance: if `block.input` isn't parsed yet, lazily `JSON.parse(block.inputRaw)` for these two tools; partial JSON falls back to the generic display until complete.
+- Output branches (only when `!isError`):
+  - **WebSearch → `buildSearchResults(resultText)`** — favicon list, never raw JSON.
+  - **WebFetch → `.tool-md` + `renderMarkdown(resultText)`** — real markdown body.
+  - Errors keep `pre.tool-pre.error`; all other tools keep the existing generic `<pre>` JSON display (Bash `$ command`, Write content, etc. unchanged).
+
+### 8.6 CSS
+- **`styles/cards.css`** (`.tool-kv*`, `.search-results*`, `.tool-md` — full markdown body styling incl. tables/code/img/hr; hover on result rows uses `--surface-subtle`/`--rule`).
+- **`styles/messages.css`** (`.msg-text`): added `a` (accent + underline + hover), `ol`/nested lists, `h4–h6`, `em`, `del`, `table/th/td` (bordered, `display:block; overflow-x:auto`), `img`, `hr`.
+- Mobile/desktop card stylesheets needed no changes (new classes are layout-agnostic flex blocks).
+- **`index.html` cache-busts:** `messages.css?v=10`, `cards.css?v=14`, `main.js?v=52`.
+
+### 8.7 Verification (PR #53)
+- **`cli-web/proxy/test/gui-markdown.test.js` — 5/5:** renderer (h1/strong/link + linkify + `target=_blank`, `<br>` breaks, table, ol/ul, XSS `<script>`/`<img onerror>` escaped, fence → `.md-copy-btn` + `tok-kw` highlighting, `javascript:` never emitted as `href`); parser (query/3-links extraction incl. `]`-in-title, REMINDER/header/Links stripping, malformed JSON tolerance, http(s)-only); `renderToolCard` DOM-stub e2e (WebSearch `Query:` + 1 result row + no `{` in any `.tool-pre`; WebFetch `Url:`/`Prompt:` + `.tool-md` with `<h2>`/`<table>`; error path keeps `.tool-pre.error`; Bash `$ ls -la` unchanged).
+- **Full suite green:** `21/21` (`gui-markdown` 5 + `web-search` 16) + `proxy.test.js` pass + `node --check server.js`.
+- **Live server checks (`:3000`):** `/gui/vendor/markdown-it.min.mjs` → `200 application/javascript 126595 B`; all GUI modules `200`; `/gui` serves the new `?v=`s.
+- **Runtime import smoke:** `markdown.js`, `search-results.js`, `tool-card.js` all import cleanly in Node (module-syntax detection).
+
+### 8.8 Notes & Follow-Ups
+- Favicon source is Google's s2 favicon service with a graceful letter-badge fallback — swap for a self-hosted/favicon proxy if a privacy preference comes up.
+- `permission-card.js` (permission prompts) already renders generic key/value rows; left as-is — it was never showing tool results.
+- Raw JSON fallback remains for any other tool name (deliberate: Bash/Write/etc. have dedicated displays already).
