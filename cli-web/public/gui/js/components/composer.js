@@ -4,6 +4,7 @@
  * Bottom row: '+' quick menu | compact model/provider pill ▾ | circular ↑ send / ■ stop.
  */
 import { createBuddyBadge } from './buddy-badge.js';
+import { isBuddyTriggerText, parseBuddyCommand } from '../../modules/buddy/commandHandler.js';
 import { ICONS } from './icons.js';
 import { createFileUploads } from '../../modules/fileUploads/index.js';
 import { createSkillsMenu } from '../../modules/skillsMenu/index.js';
@@ -438,11 +439,20 @@ export function mountComposer(root, {
   const autoResize = () => {
     input.style.height = 'auto';
     input.style.height = `${Math.min(170, input.scrollHeight)}px`;
+    const isBuddyTrigger = isBuddyTriggerText(input.value);
+    box.classList.toggle('buddy-rainbow-active', isBuddyTrigger);
+    buddy.setInputText(input.value);
     syncSendVisual();
   };
 
   const submit = () => {
     const text = input.value.trim();
+    if (text && parseBuddyCommand(text) && !uploads.hasReady() && !skillsMenu.hasSkills()) {
+      input.value = '';
+      autoResize();
+      void buddy.handleCommand(text).catch(() => {});
+      return;
+    }
     if (isBusy) {
       if (!text && !uploads.hasReady() && !skillsMenu.hasSkills()) {
         onStop();
@@ -453,6 +463,7 @@ export function mountComposer(root, {
       const chosenSkills = skillsMenu.hasSkills() ? skillsMenu.takeSkills() : [];
       input.value = '';
       autoResize();
+      if (text) buddy.handleUserMessage(text);
       if (onQueue) onQueue(text, attachments, chosenSkills);
       else onSend(text, attachments, chosenSkills);
       return;
@@ -463,6 +474,7 @@ export function mountComposer(root, {
     if (!text && attachments.length === 0 && chosenSkills.length === 0) return;
     input.value = '';
     autoResize();
+    if (text) buddy.handleUserMessage(text);
     onSend(text, attachments, chosenSkills);
   };
 
@@ -496,6 +508,7 @@ export function mountComposer(root, {
     restoreAttachments: (list) => uploads.restoreAttachments(list),
     restoreSkills: (list) => skillsMenu.restoreSkills(list),
     refreshSkills: () => skillsMenu.refreshSkills(),
+    openBuddy: () => buddy.openSheet(),
     clearAttachments: (opts) => uploads.clear(opts),
     setSkillsCount: (n) => {
       if (!skillsBadgeEl) return;

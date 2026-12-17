@@ -5,6 +5,17 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Added (Living Interactive `/buddy` Companion — PR #44)
+- **Modular backend (`cli-web/server-modules/buddy/{sprites,engine,routes}.js`), mounted from `cli-web/server.js`:**
+  - Ported all 18 deterministic species, 3 fidget frames each, 8 hats, 6 eye styles, 5 weighted rarities (`common` 60%, `uncommon` 25%, `rare` 10%, `epic` 4%, `legendary` 1%), 1% shiny variant, and 5 stats (`DEBUGGING`, `PATIENCE`, `CHAOS`, `WISDOM`, `SNARK`) from `clew-code/src/buddy/`.
+  - Added endpoints: `GET /api/buddy`, `POST /api/buddy/pet`, `POST /api/buddy/mute`, `POST /api/buddy/rename`, `POST /api/buddy/reroll`, and `POST /api/buddy/seed` (preview & adopt), persisting atomically in `.claude.json`.
+- **Modular frontend (`cli-web/public/gui/modules/buddy/{api,spriteAnimator,buddySheet,commandHandler,index}.js`) & split CSS (`styles/{,mobile/,desktop/}buddy.css`):**
+  - Animated 500 ms face/sprite life loop with periodic blinking, idle fidgets, and fast excited frames while speaking or petting.
+  - Tap the buddy pill to **pet** immediately (2.5s floating `♥` particle burst + `navigator.vibrate(25)` haptics + bounce animation + happy quip persisted via `POST /api/buddy/pet`).
+  - Long-press (`450 ms`) or tap the chevron button to open the mobile-first **Buddy Bottom Sheet** (centered modal on desktop) with full animated 5-line ASCII sprite stage, shiny badge, rarity stars/color pill, personality bio, hatch date, pet counter, 5 animated stat bars, **Pet / Mute / Rename / Reroll** buttons, and **Seed Preview / Adopt** input.
+  - Floating reaction speech bubble above the composer strip (`10s` display, smooth fade during last `3s`), direct name mention detection (`hey <name>`, `@<name>`), muted `"Show buddy"` chip, rainbow `/buddy` glow when typing `/buddy`, and local interception of `/buddy`, `/buddy pet`, `/buddy mute|off`, `/buddy unmute|on`, `/buddy rename <name>`, `/buddy reroll`, and `/buddy seed <word>` in `composer.js`.
+  - Updated `buddy-badge.js` to re-export `modules/buddy/index.js`, removed duplicate `fetch('/api/buddy')` from `main.js`, and bumped `index.html` (`buddy.css?v=1`, `mobile/buddy.css?v=1`, `desktop/buddy.css?v=1`, `main.js?v=46`).
+
 ### Fixed (Mixed Images + Files Single-Row Strip — PR #43)
 - Unified sent images and non-image files in `cli-web/public/gui/modules/fileUploads/messageDisplay.js` into **one** `.msg-user-atts` horizontally scrollable row (preserving attachment order, scrollbar hidden on mobile & desktop) instead of two stacked sub-rows (`.msg-att-images` above `.msg-att-files`).
 - Added mode classes on `.msg-user-atts`: `is-single-image` (hero photo card), `is-images-only` (square `104px`/`132px` tiles), `is-files-only` (file cards), and `is-mixed` (compact `58px`/`62px` square image tiles aligned to the height of file cards). Expired image `onerror` fallbacks transition cleanly inline into `is-mixed` without breaking the single row.
