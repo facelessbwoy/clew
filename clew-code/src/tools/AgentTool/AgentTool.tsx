@@ -849,6 +849,18 @@ export const AgentTool = buildTool({
             ...runAgentParams.override,
             agentId: syncAgentId
           },
+          onStreamEvent: onProgress
+            ? (ev: unknown) => {
+                onProgress({
+                  toolUseID: `agent_${assistantMessage.message.id}`,
+                  data: {
+                    type: 'agent_stream_event',
+                    event: ev,
+                    agentId: syncAgentId
+                  } as Parameters<typeof onProgress>[0]['data']
+                });
+              }
+            : undefined,
           onCacheSafeParams: summaryTaskId && getSdkAgentProgressSummariesEnabled() ? (params: CacheSafeParams) => {
             const {
               stop
@@ -1102,25 +1114,24 @@ export const AgentTool = buildTool({
             }
             const normalizedNew = normalizeMessages([message]);
             for (const m of normalizedNew) {
-              for (const content of m.message.content) {
-                if (content.type !== 'tool_use' && content.type !== 'tool_result') {
-                  continue;
-                }
-
-                // Forward progress updates
-                if (onProgress) {
-                  onProgress({
-                    toolUseID: `agent_${assistantMessage.message.id}`,
-                    data: {
-                      message: m,
-                      type: 'agent_progress',
-                      // prompt only needed on first progress message (UI.tsx:624
-                      // reads progressMessages[0]). Omit here to avoid duplication.
-                      prompt: '',
-                      agentId: syncAgentId
-                    }
-                  });
-                }
+              if (!Array.isArray(m.message.content) || m.message.content.length === 0) {
+                continue;
+              }
+              // Forward ALL subagent content blocks (text, thinking, tool_use,
+              // tool_result) once per message so live subagent UIs render full
+              // prose and tool activity instead of dropping text/thinking.
+              if (onProgress) {
+                onProgress({
+                  toolUseID: `agent_${assistantMessage.message.id}`,
+                  data: {
+                    message: m,
+                    type: 'agent_progress',
+                    // prompt only needed on first progress message (UI.tsx:624
+                    // reads progressMessages[0]). Omit here to avoid duplication.
+                    prompt: '',
+                    agentId: syncAgentId
+                  }
+                });
               }
             }
           }

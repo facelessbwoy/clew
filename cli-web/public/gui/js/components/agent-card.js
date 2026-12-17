@@ -215,14 +215,14 @@ export function renderAgentCard(block, onToggle, onToggleSubBlock) {
     }
   }
 
-  // Live progress row if agent is running (especially when task_progress arrives before snapshots)
+  // Live progress row if agent is running (skip generic placeholder once live blocks stream)
   if (block.status === 'running') {
     const prog = block.subProgress;
+    const isActivelyStreaming = subBlocks.some((sb) => sb.streaming);
     const progText = prog?.summary
       || (prog?.lastToolName ? `Running ${prog.lastToolName}…` : '')
-      || prog?.description
-      || (!subBlocks.length ? 'Subagent is working…' : '');
-    if (progText) {
+      || (!subBlocks.length ? (prog?.description || 'Subagent is working…') : '');
+    if (progText && !isActivelyStreaming) {
       const progRow = document.createElement('div');
       progRow.className = 'agent-progress-row';
       const dot = document.createElement('span');

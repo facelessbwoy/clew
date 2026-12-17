@@ -220,6 +220,10 @@
   background: var(--surface-press);
   border-radius: 999px;
   padding: 1px 6px;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 

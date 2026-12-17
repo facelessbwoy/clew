@@ -267,6 +267,7 @@ export async function* runAgent({
   description,
   transcriptSubdir,
   onQueryProgress,
+  onStreamEvent,
 }: {
   agentDefinition: AgentDefinition
   promptMessages: Message[]
@@ -326,6 +327,10 @@ export async function* runAgent({
    * during long single-block streams (e.g. thinking) where no assistant
    * message is yielded for >60s. */
   onQueryProgress?: () => void
+  /** Optional callback receiving raw stream_event payloads emitted inside the
+   * subagent query loop so structured UIs can render live subagent text,
+   * thinking, and tool calls. */
+  onStreamEvent?: (event: unknown) => void
 }): AsyncGenerator<Message, void> {
   // Track subagent usage for feature discovery
 
@@ -756,6 +761,9 @@ export async function* runAgent({
       maxTurns: maxTurns ?? agentDefinition.maxTurns,
     })) {
       onQueryProgress?.()
+      if (message.type === 'stream_event') {
+        onStreamEvent?.(message.event)
+      }
       // Forward subagent API request starts to parent's metrics display
       // so TTFT/OTPS update during subagent execution.
       if (
