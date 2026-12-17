@@ -11,6 +11,7 @@
  */
 import { ICONS } from '../../js/components/icons.js';
 import { createSkillChip } from './chipView.js';
+import { createSkillIconEl } from './skillIcons.js';
 
 const SLASH_TOKEN_RE = /(?:^|\s)\/([a-zA-Z0-9:_-]*)$/;
 
@@ -130,9 +131,7 @@ export function createSkillsMenu({ inputEl, onChange, onOpenPlugins } = {}) {
       btn.setAttribute('role', 'option');
       btn.setAttribute('aria-selected', String(idx === activeIdx));
 
-      const ic = document.createElement('span');
-      ic.className = 'sk-item-ic';
-      ic.innerHTML = ICONS.skillDoc;
+      const ic = createSkillIconEl(sk, { className: 'sk-item-ic', size: 17 });
 
       const body = document.createElement('div');
       body.className = 'sk-item-body';
@@ -210,6 +209,8 @@ export function createSkillsMenu({ inputEl, onChange, onOpenPlugins } = {}) {
         name: skill.name,
         label: skill.label || skill.name,
         description: skill.description || '',
+        iconKey: skill.iconKey || '',
+        iconUrls: Array.isArray(skill.iconUrls) ? skill.iconUrls : [],
       });
       renderChips();
     }
@@ -377,7 +378,13 @@ export function createSkillsMenu({ inputEl, onChange, onOpenPlugins } = {}) {
       for (const sk of list) {
         if (!sk || !sk.name) continue;
         if (!selected.some((x) => x.name.toLowerCase() === sk.name.toLowerCase())) {
-          selected.push({ name: sk.name, label: sk.label || sk.name, description: sk.description || '' });
+          selected.push({
+            name: sk.name,
+            label: sk.label || sk.name,
+            description: sk.description || '',
+            iconKey: sk.iconKey || '',
+            iconUrls: Array.isArray(sk.iconUrls) ? sk.iconUrls : [],
+          });
         }
       }
       renderChips();

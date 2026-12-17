@@ -1,10 +1,14 @@
 /**
  * Slash-skill catalog aggregator for GET /api/skills.
  * Combines:
- * 1. Installed & enabled plugin skills/commands on disk (from pluginsApi)
+ * 1. Installed & enabled plugin skills/commands on disk (from pluginsApi, with brand iconUrls)
  * 2. Workspace `.claude/skills/<name>/SKILL.md` & `.claude/commands/*.md`
  * 3. Config-dir `~/.claude/skills/<name>/SKILL.md` & `commands/*.md`
  * 4. Built-in `clew-code` bundled slash skills (mirrored from clew-code/src/skills/bundled/)
+ *
+ * Also assigns a distinct semantic `iconKey` per skill (since Anthropic's SKILL.md
+ * frontmatter schema does not define a built-in `icon` field) while honoring an
+ * optional `icon` field if a custom skill or plugin manifest supplies one.
  */
 'use strict';
 
@@ -20,6 +24,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'layers',
   },
   {
     name: 'claude-api',
@@ -28,6 +33,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'code',
   },
   {
     name: 'claude-in-chrome',
@@ -36,6 +42,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'globe',
   },
   {
     name: 'debug',
@@ -44,6 +51,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'bug',
   },
   {
     name: 'keybindings-help',
@@ -52,6 +60,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'keyboard',
   },
   {
     name: 'loop',
@@ -60,6 +69,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'repeat',
   },
   {
     name: 'remember',
@@ -68,6 +78,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'bookmark',
   },
   {
     name: 'schedule',
@@ -76,6 +87,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'clock',
   },
   {
     name: 'simplify',
@@ -84,6 +96,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'sparkles',
   },
   {
     name: 'skillify',
@@ -92,6 +105,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'puzzle',
   },
   {
     name: 'update-config',
@@ -100,6 +114,7 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'sliders',
   },
   {
     name: 'verify',
@@ -108,8 +123,44 @@ const BUNDLED_SKILLS = [
     source: 'built-in',
     verified: true,
     kind: 'skill',
+    iconKey: 'check',
   },
 ];
+
+function inferIconKey({ name, description = '', kind = 'skill', explicitIcon = '' }) {
+  const exp = String(explicitIcon || '').trim().toLowerCase();
+  const known = new Set([
+    'layers', 'code', 'globe', 'bug', 'keyboard', 'repeat', 'bookmark', 'clock',
+    'sparkles', 'puzzle', 'sliders', 'check', 'palette', 'server', 'database',
+    'terminal', 'doc', 'table', 'slides', 'git', 'lock', 'cloud', 'zap',
+  ]);
+  if (known.has(exp)) return exp;
+
+  const pick = (text) => {
+    if (/\b(pptx|ppt|slide|slides|presentation|deck|keynote)\b/.test(text)) return 'slides';
+    if (/\b(xlsx|xls|csv|spreadsheet|excel|sheet|table)\b/.test(text)) return 'table';
+    if (/\b(pdf|docx|word|doc|document|report|epub|markdown|readme)\b/.test(text)) return 'doc';
+    if (/\b(postgres|postgresql|mysql|sqlite|database|redis|key-value|sql|db|storage|disk|disks)\b/.test(text)) return 'database';
+    if (/\b(cron|schedule|timer|periodic|interval)\b/.test(text)) return 'clock';
+    if (/\b(debug|log|logs|error|crash|troubleshoot|diagnose)\b/.test(text)) return 'bug';
+    if (/\b(design|frontend|ui|ux|css|theme|canvas|brand|color|typography|style|art)\b/.test(text)) return 'palette';
+    if (/\b(docker|container|kubernetes|deploy|server|worker|blueprint|service|host|cloud|render)\b/.test(text)) return 'server';
+    if (/\b(git|branch|commit|pull request|pr|merge|diff|review)\b/.test(text)) return 'git';
+    if (/\b(auth|oauth|security|secret|token|key|password|env-var)\b/.test(text)) return 'lock';
+    if (/\b(chrome|browser|web|http|url|fetch|scrape|api|sdk)\b/.test(text)) return 'globe';
+    if (/\b(cli|terminal|bash|shell|script|command|ssh)\b/.test(text)) return 'terminal';
+    if (/\b(test|verify|check|status|monitor|lint|audit)\b/.test(text)) return 'check';
+    if (/\b(loop|repeat|sync|retry|watch)\b/.test(text)) return 'repeat';
+    if (/\b(config|setting|settings|preference|flag|option)\b/.test(text)) return 'sliders';
+    if (/\b(memory|remember|note|notes|bookmark)\b/.test(text)) return 'bookmark';
+    if (/\b(batch|parallel|multi|workflow|pipeline)\b/.test(text)) return 'layers';
+    if (/\b(simplify|refactor|polish|clean|optimize|enhance)\b/.test(text)) return 'sparkles';
+    return '';
+  };
+  return pick(String(name || '').toLowerCase())
+    || pick(String(description || '').toLowerCase())
+    || (kind === 'command' ? 'terminal' : kind === 'plugin' ? 'puzzle' : 'zap');
+}
 
 function prettyLabel(slug) {
   const clean = String(slug || '').replace(/[:_/-]+/g, ' ').trim();
@@ -138,7 +189,24 @@ function parseFrontmatter(mdText) {
   return out;
 }
 
-function scanSkillsDir(skillsDir, sourceLabel, verified) {
+function buildIconFields(fm, fallback = {}) {
+  const iconUrls = [];
+  if (fm.icon && /^https:\/\//i.test(fm.icon)) iconUrls.push(fm.icon);
+  if (Array.isArray(fallback.iconUrls)) {
+    for (const u of fallback.iconUrls) {
+      if (u && !iconUrls.includes(u)) iconUrls.push(u);
+    }
+  }
+  const iconKey = inferIconKey({
+    name: fallback.name || fm.name,
+    description: fallback.description || fm.description,
+    kind: fallback.kind || 'skill',
+    explicitIcon: (fm.icon && !/^https:\/\//i.test(fm.icon) ? fm.icon : '') || fallback.iconKey || '',
+  });
+  return { iconKey, iconUrls };
+}
+
+function scanSkillsDir(skillsDir, sourceLabel, verified, pluginMeta = null) {
   const list = [];
   if (!skillsDir || !fs.existsSync(skillsDir)) return list;
   let entries;
@@ -155,6 +223,13 @@ function scanSkillsDir(skillsDir, sourceLabel, verified) {
       const fm = parseFrontmatter(fs.readFileSync(mdPath, 'utf8'));
       const name = String(fm.name || ent.name).trim();
       if (!name) continue;
+      const { iconKey, iconUrls } = buildIconFields(fm, {
+        name,
+        description: fm.description || '',
+        kind: 'skill',
+        iconUrls: pluginMeta?.iconUrls || [],
+        iconKey: pluginMeta?.iconKey || '',
+      });
       list.push({
         name,
         label: prettyLabel(name),
@@ -162,6 +237,8 @@ function scanSkillsDir(skillsDir, sourceLabel, verified) {
         source: sourceLabel,
         verified: Boolean(verified),
         kind: 'skill',
+        iconKey,
+        iconUrls,
       });
     } catch {
       // skip unreadable skill
@@ -170,7 +247,7 @@ function scanSkillsDir(skillsDir, sourceLabel, verified) {
   return list;
 }
 
-function scanCommandsDir(cmdDir, sourceLabel, verified) {
+function scanCommandsDir(cmdDir, sourceLabel, verified, pluginMeta = null) {
   const list = [];
   if (!cmdDir || !fs.existsSync(cmdDir)) return list;
   let entries;
@@ -186,6 +263,13 @@ function scanCommandsDir(cmdDir, sourceLabel, verified) {
     try {
       const fm = parseFrontmatter(fs.readFileSync(path.join(cmdDir, ent.name), 'utf8'));
       const name = String(fm.name || slug).trim();
+      const { iconKey, iconUrls } = buildIconFields(fm, {
+        name,
+        description: fm.description || '',
+        kind: 'command',
+        iconUrls: pluginMeta?.iconUrls || [],
+        iconKey: pluginMeta?.iconKey || '',
+      });
       list.push({
         name,
         label: prettyLabel(name),
@@ -193,6 +277,8 @@ function scanCommandsDir(cmdDir, sourceLabel, verified) {
         source: sourceLabel,
         verified: Boolean(verified),
         kind: 'command',
+        iconKey,
+        iconUrls,
       });
     } catch {
       // skip unreadable command
@@ -221,14 +307,13 @@ function createSkillsService({ workspaceRoot, resolveConfigDir, pluginsApi, send
         for (const p of pluginsApi.getInstalledSkillEntries()) {
           const isOfficial = /claude-plugins-official|knowledge-work-plugins/i.test(String(p.pluginId || ''));
           if (p.installPath) {
-            for (const s of scanSkillsDir(path.join(p.installPath, 'skills'), p.pluginName || 'plugin', isOfficial)) {
+            for (const s of scanSkillsDir(path.join(p.installPath, 'skills'), p.pluginName || 'plugin', isOfficial, p)) {
               add(s);
             }
-            for (const c of scanCommandsDir(path.join(p.installPath, 'commands'), p.pluginName || 'plugin', isOfficial)) {
+            for (const c of scanCommandsDir(path.join(p.installPath, 'commands'), p.pluginName || 'plugin', isOfficial, p)) {
               add(c);
             }
           }
-          // Ensure plugins without SKILL.md subdirectories remain selectable if installed
           if (p.pluginName && !byKey.has(String(p.pluginName).toLowerCase())) {
             add({
               name: p.pluginName,
@@ -237,6 +322,8 @@ function createSkillsService({ workspaceRoot, resolveConfigDir, pluginsApi, send
               source: 'plugin',
               verified: isOfficial,
               kind: 'plugin',
+              iconKey: inferIconKey({ name: p.pluginName, description: p.description, kind: 'plugin', explicitIcon: p.iconKey }),
+              iconUrls: Array.isArray(p.iconUrls) ? p.iconUrls : [],
             });
           }
         }
@@ -254,7 +341,7 @@ function createSkillsService({ workspaceRoot, resolveConfigDir, pluginsApi, send
     }
 
     // 4. Built-in bundled clew-code slash skills
-    for (const b of BUNDLED_SKILLS) add(b);
+    for (const b of BUNDLED_SKILLS) add({ ...b, iconUrls: [] });
 
     return Array.from(byKey.values()).sort((a, b) => {
       const rank = (x) => (x.source === 'workspace' ? 0 : x.source !== 'built-in' ? 1 : 2);
@@ -275,4 +362,4 @@ function createSkillsService({ workspaceRoot, resolveConfigDir, pluginsApi, send
   return { listAllSkills, handleRequest };
 }
 
-module.exports = { createSkillsService, parseFrontmatter };
+module.exports = { createSkillsService, parseFrontmatter, inferIconKey };

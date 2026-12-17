@@ -1,20 +1,19 @@
 /**
  * Compact skill chip renderer shared by the composer strip and sent user bubbles.
- * Matches the pill layout: soft green doc icon + skill name (+ optional × button).
+ * Uses per-skill brand logos (when available) or distinct semantic SVG icons.
  */
-import { ICONS } from '../../js/components/icons.js';
+import { createSkillIconEl } from './skillIcons.js';
 
 const X_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
 export function createSkillChip(skill, { removable = false, onRemove } = {}) {
-  const name = typeof skill === 'string' ? skill : (skill?.name || '');
+  const obj = typeof skill === 'string' ? { name: skill } : (skill || {});
+  const name = obj.name || '';
   const chip = document.createElement('span');
   chip.className = `sk-chip${removable ? ' is-removable' : ' is-sent'}`;
-  chip.title = skill?.description ? `/${name} — ${skill.description}` : `/${name}`;
+  chip.title = obj.description ? `/${name} — ${obj.description}` : `/${name}`;
 
-  const ic = document.createElement('span');
-  ic.className = 'sk-chip-ic';
-  ic.innerHTML = ICONS.skillDoc;
+  const ic = createSkillIconEl(obj, { className: 'sk-chip-ic', size: 15 });
 
   const lbl = document.createElement('span');
   lbl.className = 'sk-chip-name';

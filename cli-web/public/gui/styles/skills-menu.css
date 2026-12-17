@@ -10,32 +10,51 @@
   display: none;
 }
 
-/* Composer chip strip */
+/* Composer chip strip: single horizontal row, hidden scrollbar */
 .sk-chip-strip {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 1px 0;
+}
+
+.sk-chip-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .sk-chip-strip[hidden] {
   display: none;
 }
 
-/* Sent message bubble skill row */
+/* Sent message bubble skill row: single horizontal row, hidden scrollbar */
 .sk-msg-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 5px;
   margin-bottom: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sk-msg-row::-webkit-scrollbar {
+  display: none;
 }
 
 .sk-msg-row:last-child {
   margin-bottom: 0;
 }
 
-/* Compact skill pill (soft green doc icon + slug + optional ×) */
+/* Compact skill pill (per-skill icon + slug + optional ×) */
 .sk-chip {
   display: inline-flex;
   align-items: center;
@@ -48,7 +67,8 @@
   font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
-  max-width: 100%;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .sk-chip.is-sent {
@@ -69,9 +89,38 @@ html[data-theme="light"] .sk-chip.is-sent {
   flex-shrink: 0;
 }
 
-html[data-theme="light"] .sk-chip-ic {
-  color: #2f7d47;
+.sk-brand-img {
+  display: block;
+  border-radius: 4px;
+  object-fit: contain;
 }
+
+/* Semantic per-skill icon color tones (dark & light) */
+.sk-chip-ic.tone-green, .sk-item-ic.tone-green { color: #8cc99b; }
+.sk-chip-ic.tone-orange, .sk-item-ic.tone-orange { color: #e89a72; }
+.sk-chip-ic.tone-blue, .sk-item-ic.tone-blue { color: #7cb7ff; }
+.sk-chip-ic.tone-teal, .sk-item-ic.tone-teal { color: #6ecbc4; }
+.sk-chip-ic.tone-purple, .sk-item-ic.tone-purple { color: #c7a0ee; }
+.sk-chip-ic.tone-amber, .sk-item-ic.tone-amber { color: #e6c27a; }
+.sk-chip-ic.tone-red, .sk-item-ic.tone-red { color: #f08a7e; }
+.sk-chip-ic.tone-slate, .sk-item-ic.tone-slate { color: #b0aea5; }
+
+html[data-theme="light"] .sk-chip-ic.tone-green,
+html[data-theme="light"] .sk-item-ic.tone-green { color: #2f7d47; }
+html[data-theme="light"] .sk-chip-ic.tone-orange,
+html[data-theme="light"] .sk-item-ic.tone-orange { color: #b84c24; }
+html[data-theme="light"] .sk-chip-ic.tone-blue,
+html[data-theme="light"] .sk-item-ic.tone-blue { color: #1c65b8; }
+html[data-theme="light"] .sk-chip-ic.tone-teal,
+html[data-theme="light"] .sk-item-ic.tone-teal { color: #177870; }
+html[data-theme="light"] .sk-chip-ic.tone-purple,
+html[data-theme="light"] .sk-item-ic.tone-purple { color: #7848b3; }
+html[data-theme="light"] .sk-chip-ic.tone-amber,
+html[data-theme="light"] .sk-item-ic.tone-amber { color: #9c6a12; }
+html[data-theme="light"] .sk-chip-ic.tone-red,
+html[data-theme="light"] .sk-item-ic.tone-red { color: #b33228; }
+html[data-theme="light"] .sk-chip-ic.tone-slate,
+html[data-theme="light"] .sk-item-ic.tone-slate { color: #5f5d57; }
 
 .sk-chip-name {
   white-space: nowrap;
