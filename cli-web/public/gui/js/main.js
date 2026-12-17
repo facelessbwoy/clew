@@ -64,8 +64,10 @@ function drainQueuedMessages() {
   const cur = store.getState();
   if (cur.busy || cur.connection !== 'live' || !messageQueue.hasItems()) return;
   const drained = messageQueue.drainBatch();
-  if (!drained || !drained.combinedText.trim()) return;
-  sendPrompt(drained.combinedText);
+  if (!drained) return;
+  const hasAtt = Array.isArray(drained.attachments) && drained.attachments.length > 0;
+  if (!drained.combinedText.trim() && !hasAtt) return;
+  sendPrompt(drained.combinedText, drained.attachments || []);
 }
 
 const mapper = createEventMapper(store, {
@@ -267,39 +269,45 @@ const sidebar = mountSidebar(sidebarEl, {
   onDeleteChat: deleteChat,
 });
 
-function sendPrompt(text) {
-  if (!text) return;
+function sendPrompt(text, attachments = []) {
+  const atts = Array.isArray(attachments) ? attachments.filter((a) => a && a.id) : [];
+  if (!text && atts.length === 0) return;
   if (!transport.isOpen()) {
+    if (atts.length > 0) composer.restoreAttachments(atts);
     store.pushItem({ kind: 'notice', level: 'error', text: 'Not connected to /ws/stdio. Open title menu → New chat to reconnect.' });
     return;
   }
-  store.pushItem({ kind: 'user', text });
+  store.pushItem({ kind: 'user', text, attachments: atts });
+  const titleSeed = text || (atts[0] ? atts[0].name : 'Uploaded file');
   store.update((s) => ({
     ...s,
     busy: true,
     activeTurnStartedAt: 0, // starts when LLM begins streaming or invoking tools
     thinkingVerb: pickSpinnerVerb(s.thinkingVerb),
-    activeTitle: s.activeTitle === 'New chat' ? deriveTitle([{ kind: 'user', text }]) : s.activeTitle,
+    activeTitle: s.activeTitle === 'New chat' ? deriveTitle([{ kind: 'user', text: titleSeed }]) : s.activeTitle,
   }));
   persistCurrentChat();
-  transport.sendUserMessage(text);
+  transport.sendUserMessage(text, atts.map((a) => a.id));
 }
 
 function popQueuedToComposer(currentInput = '') {
   const popped = messageQueue.popAllEditable(currentInput);
-  if (popped) composer.setValue(popped.text);
+  if (popped) {
+    composer.setValue(popped.text);
+    if (popped.attachments?.length) composer.restoreAttachments(popped.attachments);
+  }
 }
 
 const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
-  onSend: (text) => {
+  onSend: (text, attachments = []) => {
     if (store.getState().busy) {
-      messageQueue.enqueue({ value: text, mode: 'prompt', priority: 'next' });
+      messageQueue.enqueue({ value: text, attachments, mode: 'prompt', priority: 'next' });
       return;
     }
-    sendPrompt(text);
+    sendPrompt(text, attachments);
   },
-  onQueue: (text) => {
-    messageQueue.enqueue({ value: text, mode: 'prompt', priority: 'next' });
+  onQueue: (text, attachments = []) => {
+    messageQueue.enqueue({ value: text, attachments, mode: 'prompt', priority: 'next' });
   },
   onStop: () => {
     transport.interrupt();

@@ -12,6 +12,7 @@ const { getProxyProvider, listProvidersSafe } = require('./proxy/providers');
 const { probeProvider } = require('./proxy/openai-engine');
 const { setRuntimeKey, clearRuntimeKey, getRuntimeKey, getKeyInfo } = require('./proxy/key-store');
 const { createPluginsApi } = require('./plugins-api');
+const { createUploadService } = require('./server-modules/uploads');
 
 const PORT = Number(process.env.PORT || 3000);
 const ACCESS_PASSWORD = String(process.env.CLEW_ACCESS_PASSWORD || '').trim();
@@ -1204,6 +1205,8 @@ const pluginsApi = createPluginsApi({
   readJsonBody,
 });
 
+const uploadsService = createUploadService({ sendJson });
+
 function validateBaseUrl(raw) {
   const s = String(raw || '').trim();
   if (!s) return null;
@@ -1473,6 +1476,11 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname.startsWith('/api/plugins')) {
       const handled = await pluginsApi.handleRequest(req, res, pathname, url);
+      if (handled) return;
+    }
+
+    if (pathname.startsWith('/api/uploads')) {
+      const handled = await uploadsService.handleRequest(req, res, pathname, url);
       if (handled) return;
     }
 
@@ -2635,7 +2643,9 @@ function attachStdioSession(ws, url) {
     }
     const rawLine = msg && msg.type === 'stdin' ? String(msg.data ?? '') : text;
     if (!rawLine) return;
-    const outLine = rawLine.endsWith('\n') ? rawLine : rawLine + '\n';
+    const enrichedLine = uploadsService.buildUserMessageLine(rawLine, { providerId });
+    if (!enrichedLine) return;
+    const outLine = enrichedLine.endsWith('\n') ? enrichedLine : enrichedLine + '\n';
     bytesIn += Buffer.byteLength(outLine, 'utf8');
     proc.stdin.write(outLine);
   });

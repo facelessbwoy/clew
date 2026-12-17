@@ -1,0 +1,37 @@
+/* Mobile file upload layout overrides (<= 860px) */
+
+.upl-chip-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 8px 10px 4px;
+}
+
+.upl-chip-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.upl-chip {
+  flex: 0 0 auto;
+  max-width: 210px;
+}
+
+.upl-chip-rm {
+  width: 26px;
+  height: 26px;
+}
+
+.composer-attach-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.msg-att-pill {
+  max-width: 100%;
+}
+
+.msg-att-thumb {
+  width: 24px;
+  height: 24px;
+}

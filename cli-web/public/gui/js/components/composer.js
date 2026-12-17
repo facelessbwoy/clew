@@ -5,6 +5,7 @@
  */
 import { createBuddyBadge } from './buddy-badge.js';
 import { ICONS } from './icons.js';
+import { createFileUploads } from '../../modules/fileUploads/index.js';
 
 const ORCHESTRATOR_MODES = [
   { value: 'auto', label: 'Auto mode', desc: 'Run actions automatically' },
@@ -83,6 +84,7 @@ export function mountComposer(root, {
     });
     pop.append(b);
   };
+  addPopItem('Upload files', '≤10MB', () => uploads.openPicker());
   addPopItem('New chat', '', onNewChat);
   addPopItem('Workspace & tools', '', onOpenInspector);
   addPopItem('Settings', '', onOpenSettings);
@@ -109,7 +111,15 @@ export function mountComposer(root, {
     }
   });
 
-  left.append(plusBtn);
+  const attachBtn = document.createElement('button');
+  attachBtn.type = 'button';
+  attachBtn.className = 'composer-attach-btn';
+  attachBtn.setAttribute('aria-label', 'Attach files (max 10 MB, up to 10)');
+  attachBtn.title = 'Attach files (PNG, JPG, GIF, WebP, PDF, text/code · max 10 MB)';
+  attachBtn.innerHTML = ICONS.paperclip;
+  attachBtn.addEventListener('click', () => uploads.openPicker());
+
+  left.append(plusBtn, attachBtn);
 
   const right = document.createElement('div');
   right.className = 'composer-bar-right';
@@ -213,9 +223,14 @@ export function mountComposer(root, {
   sendBtn.setAttribute('aria-label', 'Send message');
   sendBtn.innerHTML = ICONS.arrowUp;
 
+  const uploads = createFileUploads({
+    dropTarget: box,
+    onChange: () => syncSendVisual(),
+  });
+
   right.append(modeWrap, stopInlineBtn, sendBtn);
   bar.append(left, right);
-  box.append(input, bar, pop);
+  box.append(uploads.chipStripEl, uploads.errorEl, input, bar, pop, uploads.fileInputEl);
 
   inner.append(strip, queueStrip, box);
   root.innerHTML = '';
@@ -256,8 +271,11 @@ export function mountComposer(root, {
 
       const text = document.createElement('span');
       text.className = 'queue-ghost-text';
-      text.textContent = item.value;
-      text.title = item.value;
+      const attCount = Array.isArray(item.attachments) ? item.attachments.length : 0;
+      const attPrefix = attCount > 0 ? `[${attCount} file${attCount === 1 ? '' : 's'}] ` : '';
+      const displayVal = `${attPrefix}${item.value || ''}`.trim();
+      text.textContent = displayVal;
+      text.title = displayVal;
 
       const actions = document.createElement('div');
       actions.className = 'queue-ghost-actions';
@@ -330,7 +348,10 @@ export function mountComposer(root, {
 
   const syncSendVisual = () => {
     const hasText = Boolean(input.value.trim());
-    if (isBusy && !hasText) {
+    const hasReadyAtt = uploads.hasReady();
+    const isUploading = uploads.hasUploading();
+    const hasContent = hasText || hasReadyAtt;
+    if (isBusy && !hasContent) {
       // Nothing typed while running: keep single Stop button.
       stopInlineBtn.hidden = true;
       sendBtn.className = 'composer-send stop';
@@ -338,22 +359,22 @@ export function mountComposer(root, {
       sendBtn.title = 'Stop current task';
       sendBtn.innerHTML = ICONS.stop;
       sendBtn.disabled = false;
-    } else if (isBusy && hasText) {
+    } else if (isBusy && hasContent) {
       // Typing while running: primary action becomes Queue (does NOT stop current task),
       // while keeping a separate Stop button right beside it.
       stopInlineBtn.hidden = false;
-      sendBtn.className = `composer-send${isLive ? ' ready' : ''}`;
-      sendBtn.setAttribute('aria-label', 'Queue message');
-      sendBtn.title = 'Add message to queue (runs after current turn)';
+      sendBtn.className = `composer-send${isLive && !isUploading ? ' ready' : ''}`;
+      sendBtn.setAttribute('aria-label', isUploading ? 'Uploading files…' : 'Queue message');
+      sendBtn.title = isUploading ? 'Wait for uploads to finish' : 'Add message to queue (runs after current turn)';
       sendBtn.innerHTML = ICONS.arrowUp;
-      sendBtn.disabled = false;
+      sendBtn.disabled = isUploading;
     } else {
       stopInlineBtn.hidden = true;
-      sendBtn.className = `composer-send${hasText && isLive ? ' ready' : ''}`;
-      sendBtn.setAttribute('aria-label', 'Send message');
-      sendBtn.title = 'Send message';
+      sendBtn.className = `composer-send${hasContent && isLive && !isUploading ? ' ready' : ''}`;
+      sendBtn.setAttribute('aria-label', isUploading ? 'Uploading files…' : 'Send message');
+      sendBtn.title = isUploading ? 'Wait for uploads to finish' : 'Send message';
       sendBtn.innerHTML = ICONS.arrowUp;
-      sendBtn.disabled = !isLive;
+      sendBtn.disabled = !isLive || isUploading;
     }
     input.placeholder = isBusy ? 'Queue next message…' : 'Message Claude Code…';
   };
@@ -367,20 +388,24 @@ export function mountComposer(root, {
   const submit = () => {
     const text = input.value.trim();
     if (isBusy) {
-      if (!text) {
+      if (!text && !uploads.hasReady()) {
         onStop();
         return;
       }
+      if (uploads.hasUploading()) return;
+      const attachments = uploads.hasReady() ? uploads.takeReadyAttachments() : [];
       input.value = '';
       autoResize();
-      if (onQueue) onQueue(text);
-      else onSend(text);
+      if (onQueue) onQueue(text, attachments);
+      else onSend(text, attachments);
       return;
     }
-    if (!text) return;
+    if (uploads.hasUploading()) return;
+    const attachments = uploads.hasReady() ? uploads.takeReadyAttachments() : [];
+    if (!text && attachments.length === 0) return;
     input.value = '';
     autoResize();
-    onSend(text);
+    onSend(text, attachments);
   };
 
   input.addEventListener('input', autoResize);
@@ -406,6 +431,8 @@ export function mountComposer(root, {
       autoResize();
       input.focus();
     },
+    restoreAttachments: (list) => uploads.restoreAttachments(list),
+    clearAttachments: (opts) => uploads.clear(opts),
     setQueue: (items) => {
       queuedItems = Array.isArray(items) ? items : [];
       renderQueue();
