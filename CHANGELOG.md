@@ -5,6 +5,12 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Added (Content-Length Counter & Auto Text-to-File Conversion — PR #46)
+- Added `cli-web/public/gui/modules/fileUploads/textToFile.js` (`TEXT_LIMIT = 3000`, `countTextLength`, `buildTextFilename`, `createTextFileFromContent`, `shouldAutoConvertPaste`, `createTextLimitBar`) modeled on Manus screenshots (`Screenshot_20261217-145841.jpg`, `145818.jpg`).
+- Automatically converts pasted plain text exceeding `3000` chars into a collision-safe `pasted_content.txt` (or `pasted_content_2.txt`, …) uploaded via `/api/uploads` (so users can preview/edit it in Workspace Manager), keeping any short prompt already in the textarea.
+- Displays an inline counter (`5795/3000 • Convert text to file` when exceeded; subtle counter above `80%`) below the composer textarea and also converts automatically on Send if manually typed past `3000` chars.
+- Styled `.txt` cards with the blue document tile (`Text · size`) matching `pasted_content.txt`, updated empty-composer placeholder with files attached to `Tell Claude what to do with the file`, added `getNames()` / `canAddMore()` on `fileUploads/index.js`, and bumped `index.html` (`uploads.css?v=8`, `main.js?v=48`).
+
 ### Fixed (`/buddy` Inline Rename Form & Left `>` Chevron — PR #45)
 - Replaced native browser `window.prompt()` in `cli-web/public/gui/modules/buddy/buddySheet.js` with an in-app inline rename form (`buddy-rename-row`: prefilled auto-selected input, `Save`/`Cancel`, inline empty-name validation, `Escape` dismisses rename before closing sheet).
 - Updated `cli-web/public/gui/modules/buddy/index.js` and `styles/buddy.css` to use a right chevron (`>`) positioned on the **left** above the composer, keeping buddy face, name, quip, floating heart FX, and speech bubble aligned on the **right**.

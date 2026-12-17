@@ -448,3 +448,52 @@ html[data-theme="light"] .upl-kind-badge.pdf { background: rgba(200, 48, 38, 0.1
 .upl-kind-badge.ppt { background: rgba(232, 122, 74, 0.2); color: #f5a07a; }
 .upl-kind-badge.epub { background: rgba(199, 146, 234, 0.18); color: #d4a8f2; }
 .upl-kind-badge.zip { background: rgba(212, 167, 89, 0.2); color: #e6c27a; }
+
+/* Inline text-length counter & "Convert text to file" bar (Manus style) */
+.upl-text-limit-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--fg-dim, #9a9891);
+}
+
+.upl-text-limit-bar[hidden] {
+  display: none;
+}
+
+.upl-text-limit-bar.is-exceeded .upl-limit-count {
+  color: #e5534b;
+  font-weight: 500;
+}
+
+.upl-limit-dot {
+  opacity: 0.65;
+}
+
+.upl-limit-convert-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 500;
+  color: #4c9aff;
+  cursor: pointer;
+}
+
+.upl-limit-convert-btn:hover {
+  text-decoration: underline;
+}
+
+html[data-theme="light"] .upl-limit-convert-btn {
+  color: #1d63dc;
+}
+
+.upl-limit-notice {
+  font-size: 11.5px;
+  color: var(--fg-muted, #b5b2aa);
+}

@@ -166,6 +166,8 @@ export function createFileUploads({ dropTarget, onChange, onOpenFile = null } = 
     hasUploading: () => items.some((it) => it.status === 'uploading'),
     hasReady: () => items.some((it) => it.status === 'ready' && it.serverId),
     getCount: () => items.length,
+    getNames: () => items.map((it) => it.name),
+    canAddMore: () => items.filter((it) => it.status !== 'error').length < (policy.maxFilesPerMessage || 10),
     takeReadyAttachments() {
       const ready = items.filter((it) => it.status === 'ready' && it.serverId);
       const out = ready.map(toPublicAttachment);

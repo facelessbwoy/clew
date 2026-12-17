@@ -56,6 +56,9 @@ export function getFileVisual(filename, kind = 'text') {
   if (ext === '.md' || ext === '.markdown') {
     return { category: 'Markdown', cls: 'tile-text', svg: ICONS.text };
   }
+  if (ext === '.txt') {
+    return { category: 'Text', cls: 'tile-doc', svg: ICONS.doc };
+  }
   return { category: ext ? ext.slice(1).toUpperCase() : 'File', cls: 'tile-text', svg: ICONS.text };
 }
 

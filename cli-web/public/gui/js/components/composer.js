@@ -7,6 +7,7 @@ import { createBuddyBadge } from './buddy-badge.js';
 import { isBuddyTriggerText, parseBuddyCommand } from '../../modules/buddy/commandHandler.js';
 import { ICONS } from './icons.js';
 import { createFileUploads } from '../../modules/fileUploads/index.js';
+import { countTextLength, createTextFileFromContent, createTextLimitBar, shouldAutoConvertPaste } from '../../modules/fileUploads/textToFile.js';
 import { createSkillsMenu } from '../../modules/skillsMenu/index.js';
 
 const ORCHESTRATOR_MODES = [
@@ -283,7 +284,31 @@ export function mountComposer(root, {
 
   right.append(modeWrap, stopInlineBtn, sendBtn);
   bar.append(left, right);
-  box.append(skillsMenu.menuEl, chipRowWrap, uploads.errorEl, input, bar, pop, uploads.fileInputEl, uploads.cameraInputEl);
+  const convertTextToFile = (textToConvert, { clearInput = true, reason = '' } = {}) => {
+    const content = String(textToConvert || '');
+    if (!content.trim()) return false;
+    if (!uploads.canAddMore()) {
+      textLimitBar.showNotice('Max 10 files attached — remove one before converting text.', 5000);
+      return false;
+    }
+    const file = createTextFileFromContent(content, { existingNames: uploads.getNames() });
+    uploads.addFiles([file]);
+    if (clearInput) {
+      input.value = '';
+      autoResize();
+    } else {
+      syncSendVisual();
+    }
+    const count = content.length.toLocaleString();
+    textLimitBar.showNotice(reason || `Converted ${count} chars to ${file.name}`);
+    return true;
+  };
+
+  const textLimitBar = createTextLimitBar({
+    onConvert: () => convertTextToFile(input.value),
+  });
+
+  box.append(skillsMenu.menuEl, chipRowWrap, uploads.errorEl, input, textLimitBar.el, bar, pop, uploads.fileInputEl, uploads.cameraInputEl);
 
   inner.append(strip, queueStrip, box);
   root.innerHTML = '';
@@ -433,7 +458,15 @@ export function mountComposer(root, {
       sendBtn.innerHTML = ICONS.arrowUp;
       sendBtn.disabled = !isLive || isUploading;
     }
-    input.placeholder = isBusy ? 'Queue next message…' : 'Message Claude Code…';
+    const hasFiles = uploads.getCount() > 0;
+    const textInfo = typeof textLimitBar !== 'undefined' ? textLimitBar.update(input.value) : { exceeded: false };
+    if (textInfo.exceeded && !isBusy) {
+      sendBtn.className = 'composer-send';
+      sendBtn.title = 'Click to convert long text to file';
+    }
+    input.placeholder = isBusy
+      ? 'Queue next message…'
+      : (hasFiles ? 'Tell Claude what to do with the file' : 'Message Claude Code…');
   };
 
   const autoResize = () => {
@@ -451,6 +484,13 @@ export function mountComposer(root, {
       input.value = '';
       autoResize();
       void buddy.handleCommand(text).catch(() => {});
+      return;
+    }
+    if (countTextLength(text).exceeded) {
+      convertTextToFile(text, {
+        clearInput: true,
+        reason: `Long text (${text.length.toLocaleString()} chars) converted to file — review or tap Send.`,
+      });
       return;
     }
     if (isBusy) {
@@ -481,6 +521,15 @@ export function mountComposer(root, {
   input.addEventListener('input', () => {
     autoResize();
     skillsMenu.handleInput();
+  });
+  input.addEventListener('paste', (e) => {
+    const decision = shouldAutoConvertPaste(e.clipboardData, input.value, {
+      selectionStart: input.selectionStart,
+      selectionEnd: input.selectionEnd,
+    });
+    if (!decision.convert) return;
+    e.preventDefault();
+    convertTextToFile(decision.textToConvert, { clearInput: !decision.keepInput });
   });
   input.addEventListener('keydown', (e) => {
     if (skillsMenu.handleKeyDown(e)) return;
