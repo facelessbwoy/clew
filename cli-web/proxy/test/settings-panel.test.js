@@ -115,12 +115,14 @@ test('settings panel renders claude.ai-style sections with live controls', async
     const prefCalls = [];
     const modeCalls = [];
     let closed = 0;
+    let openedMemory = 0;
 
     const panel = mountSettingsPanel(root, {
       getPrefs: () => ({ ...DEFAULT_PREFS }),
       onThemePreview: (t) => themeCalls.push(t),
       onPrefsChange: (patch, opts) => prefCalls.push({ patch, opts: opts || {} }),
       onModeChange: (m) => modeCalls.push(m),
+      onOpenMemory: () => { openedMemory += 1; },
       onClose: () => { closed += 1; },
     });
 
@@ -132,16 +134,22 @@ test('settings panel renders claude.ai-style sections with live controls', async
     const joined = texts.join(' | ');
 
     // Sections (claude.ai layout)
-    for (const sec of ['Appearance', 'Model', 'Notifications', 'API access']) {
+    for (const sec of ['Appearance', 'Typography', 'Model', 'Notifications', 'Memory', 'API access']) {
       assert.ok(joined.includes(sec), `section "${sec}" present — got: ${joined.slice(0, 300)}`);
     }
     // Rows
     for (const label of [
-      'Theme', 'Provider', 'Reasoning effort', 'Permission mode', 'Model override',
-      'Finished responses', 'Permission requests', 'API key',
+      'Theme', 'Text size', 'Font', 'Provider', 'Reasoning effort', 'Permission mode', 'Model override',
+      'Finished responses', 'Permission requests', 'API key', 'Memory (CLAUDE.md)',
     ]) {
       assert.ok(joined.includes(label), `row "${label}" present`);
     }
+
+    // Memory manager button opens the memory dialog
+    const openMem = all.find((e) => e.tagName === 'BUTTON' && e.textContent === 'Open memory manager');
+    assert.ok(openMem, 'memory manager button present');
+    openMem.listeners.click[0]();
+    assert.equal(openedMemory, 1, 'onOpenMemory fired');
     // RAM-only badge + descriptions
     assert.ok(joined.includes('RAM only'), 'RAM only badge present');
     assert.ok(all.some((e) => e.className === 'set-desc'), 'descriptions present');

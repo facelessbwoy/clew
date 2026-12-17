@@ -153,3 +153,18 @@ a {
 [hidden] {
   display: none !important;
 }
+
+/* ---------- Typography (Settings → Typography — PR #56) ---------- */
+:root {
+  --text-scale: 1;
+}
+
+:root[data-font='system'] {
+  --sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --serif: ui-serif, Georgia, Cambria, 'Times New Roman', serif;
+}
+
+:root[data-font='mono'] {
+  --sans: ui-monospace, SFMono-Regular, 'JetBrains Mono Variable', Menlo, Consolas, monospace;
+  --serif: var(--mono);
+}

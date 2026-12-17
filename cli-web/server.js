@@ -1748,6 +1748,29 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { path: rel, bytes: Buffer.byteLength(content, 'utf8') });
     }
 
+    if (pathname === '/api/workspace/read' && req.method === 'GET') {
+      const rawPath = String(url.searchParams.get('path') || '').trim();
+      if (!rawPath) return sendJson(res, 400, { error: 'Missing path' });
+      const rootReal = fs.realpathSync(WORKSPACE_ROOT);
+      const abs = path.isAbsolute(rawPath) ? path.resolve(rawPath) : path.resolve(WORKSPACE_ROOT, rawPath);
+      if (abs === WORKSPACE_ROOT || !abs.startsWith(WORKSPACE_ROOT + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const rel = path.relative(WORKSPACE_ROOT, abs).split(path.sep).join('/');
+      if (rel === '.git' || rel.startsWith('.git/')) {
+        return sendJson(res, 403, { error: 'Access to .git is forbidden' });
+      }
+      if (!fs.existsSync(abs)) return sendJson(res, 200, { path: rel, content: '', missing: true });
+      const real = fs.realpathSync(abs);
+      if (real !== rootReal && !real.startsWith(rootReal + path.sep)) {
+        return sendJson(res, 403, { error: 'Path escapes workspace root' });
+      }
+      const st = fs.statSync(real);
+      if (!st.isFile()) return sendJson(res, 400, { error: 'Not a file' });
+      if (st.size > 1024 * 1024) return sendJson(res, 413, { error: 'File too large (1 MB max)' });
+      return sendJson(res, 200, { path: rel, content: fs.readFileSync(real, 'utf8'), missing: false });
+    }
+
     if (pathname === '/api/workspace/delete' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const rawPath = String(body.path || '').trim();

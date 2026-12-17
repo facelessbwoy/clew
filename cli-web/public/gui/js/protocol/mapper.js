@@ -666,6 +666,7 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
       }
       if (typeof onPermissionRequest === 'function') {
         onPermissionRequest({
+          requestId: obj.request_id,
           toolName: req.tool_name || 'Tool',
           title: req.title || '',
           displayName: req.display_name || '',

@@ -1,9 +1,21 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to its merged pull request on `main` (PR `#1`–`#55`). Dates are in UTC.
+Every entry maps to its merged pull request on `main` (PR `#1`–`#56`). Dates are in UTC.
 
 ## [Unreleased] — 2026-12-17
+
+### Added (Typography, Notification Modules & Codex-Mapped Memory System — PR #56)
+- **Typography settings (Settings → Typography, instant apply):** **Text size** (Small / Default / Large / Extra large) drives a new `--text-scale` CSS variable consumed by transcript text (`.msg-text`, `.msg-user` via `calc(px * var(--text-scale))`); **Font** (Anthropic / System / Monospace) swaps the `--sans`/`--serif` stacks through `[data-font]` overrides appended to `tokens.css`. New prefs `textSize`/`uiFont`, applied at boot and on every prefs change — no reload.
+- **Notification system refactored into a dedicated module** — `modules/notifications/` with **one file per category**: `finished.js` (reply finished), `permission.js` (question/permission prompts, `tag` = request id so re-surfaced prompts replace instead of stacking), and `index.js` (manager: registry, `fire()` gates on pref + `Notification.permission` **at fire time**, click focuses the window, ctor throws swallowed, `permissionState()`/`requestPermission()` helpers). `main.js` routes `onTurnComplete`/`onPermissionRequest` through `notifier.fire(categoryId, payload)`; mapper now passes `requestId` for dedupe tags.
+- **Memory system (exact claude.ai import/export flow + Codex mapping):**
+  - New **Memory dialog** (`modules/memory/`, opened from Settings → Memory) with **Import/Export tabs**:
+    - **Import** mirrors the screenshot: ① copy the export prompt into another AI, ② paste its answer → **appended** to `CLAUDE.md` under a dated `## Imported memory — YYYY-MM-DD` section (existing memory never overwritten), ③ one-tap **Import AGENTS.md** — reads Codex's memory file from the workspace and maps it in.
+    - **Export**: live `CLAUDE.md` preview, **Copy memory** / **Copy export prompt**, and the Codex hand-off — **Copy as AGENTS.md** / **Save AGENTS.md** (writes the mapped file into the workspace for Codex to pick up).
+  - `modules/memory/codex.js`: the mapping layer — `codexToClaude()` (provenance header, content verbatim), `claudeToCodex()` (`<!-- Exported from Clew memory -->` header + H1 normalization), `appendToMemory()`, shared `EXPORT_PROMPT`/`MEMORY_FILE='CLAUDE.md'`/`CODEX_FILE='AGENTS.md'`. Mapping rationale: clew-code's durable memory/instructions file is **`CLAUDE.md`** (context loader injects it every session); OpenAI Codex's equivalent is **`AGENTS.md`** (clew-code `/init` already treats them as equivalents).
+  - New **`GET /api/workspace/read?path=`** endpoint (mirrors `save`'s guards: workspace-root resolve, realpath check, `.git` forbidden, 1 MB cap, `missing:true` for absent files) — added inline beside the existing workspace routes.
+- **Cache-busts:** `tokens.css?v=6`, `messages.css?v=12`, `controls.css?v=11`, `main.js?v=55`; `#gui-memory-root` added to `index.html`.
+- **Tests:** new `notifications.test.js` (3: category files/pref keys/tags, fire-time gating + focus-on-click, denied/unsupported/ctor-throw) and `memory-codex.test.js` (5: codex↔claude mappings, append semantics, export prompt, full dialog DOM flow — add-to-memory preserves existing, codex import maps, export tab saves AGENTS.md). Settings tests extended with Typography/Memory sections. **37/37** green + `proxy.test.js` + live endpoint checks (`README.md` 200, `../etc/passwd` 403, `.git/config` 403, missing → `missing:true`).
 
 ### Added (Claude.ai-Style Settings Sheet with Instant Apply — PR #55)
 - **Full redesign of `settings-panel.js`** modeled on claude.ai's mobile settings screenshots: sheet header (`‹` back | centered serif title | `×` close, Escape also closes), **sectioned rows** — section titles (serif 17px) with hairline-divided rows, each row = label + muted description + control beneath. Sections: **Appearance**, **Model**, **Notifications**, **API access** (no Account section — user management isn't implemented).
