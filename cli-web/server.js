@@ -1200,6 +1200,23 @@ function ensureIsolatedClaudeConfig(apiKeyOverride) {
     };
   }
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+  // Ensure WebFetch skips Anthropic's hardcoded api.anthropic.com/api/web/domain_info
+  // preflight check in isolated Clew sessions so direct URL fetches work on Render
+  // and with non-Anthropic providers (respecting any explicit user override).
+  const settingsPath = path.join(dir, 'settings.json');
+  let settings = {};
+  if (fs.existsSync(settingsPath)) {
+    try {
+      settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    } catch {
+      settings = {};
+    }
+  }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) settings = {};
+  if (settings.skipWebFetchPreflight === undefined) {
+    settings.skipWebFetchPreflight = true;
+    fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), { mode: 0o600 });
+  }
   return dir;
 }
 

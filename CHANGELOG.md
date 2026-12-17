@@ -5,6 +5,20 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Added & Fixed (Real-Time `WebSearch` via Tavily Proxy Module & `WebFetch` Preflight Bypass — PR #50)
+- **Root cause:**
+  - `WebSearchTool` in `clew-code/src/tools/WebSearchTool/WebSearchTool.ts` wraps Anthropic's server-side hosted tool (`type: 'web_search_20250305'`). On non-Anthropic providers (such as NVIDIA NIM), `cli-web/proxy/schema.js` silently stripped server tools without an `input_schema`, so searches returned no results.
+  - `WebFetchTool` in `clew-code/src/tools/WebFetchTool/utils.ts` always called `https://api.anthropic.com/api/web/domain_info?domain=...` before fetching any URL; when unreachable or blocked, it aborted with `DomainCheckFailedError` without trying the actual URL.
+- **Added `cli-web/proxy/web-search.js` (separate modular interceptor, zero `clew-code/src/` changes):**
+  - Detects `web_search_20250305` / `web_search*` server tools in `POST /proxy/<provider>/.../v1/messages` via `cli-web/proxy/router.js` **before** OpenAI tool translation runs.
+  - Executes live searches via **Tavily REST API** (`POST https://api.tavily.com/search`, referencing `tavily.com/agent-setup/SKILL.md` Path B / Path E):
+    - Uses `Authorization: Bearer <key>` when `TAVILY_API_KEY` (env) or RAM-only runtime key (`key-store.js` `'tavily'`) is configured.
+    - Falls back to Tavily **keyless mode** (`X-Tavily-Access-Mode: keyless`, omitting `Authorization`) when no key is set.
+    - Supports `TAVILY_API_URL`, `TAVILY_SEARCH_DEPTH` (`basic`/`advanced`), `TAVILY_MAX_RESULTS` (`1..10`), `allowed_domains` / `blocked_domains` (sent to Tavily and enforced defensively locally including subdomains), timeout & abort propagation.
+  - Returns Anthropic-shaped `server_tool_use` → `web_search_tool_result` → `text` blocks for both streaming SSE (`input_json_delta`, `text_delta`, `usage.server_tool_use.web_search_requests: 1`) and non-streaming JSON responses, mapping `429`/`400`/`5xx` to `too_many_requests`/`invalid_input`/`unavailable`.
+- **Fixed `WebFetch` in `cli-web/server.js`:** `ensureIsolatedClaudeConfig()` now writes `<CLAUDE_CONFIG_DIR>/settings.json` with `skipWebFetchPreflight: true` when unset (preserving any explicit user override), bypassing the `api.anthropic.com/api/web/domain_info` preflight so direct HTTP fetches work on Render.
+- **Config & tests:** Added optional `TAVILY_API_KEY` (`sync: false`) to `render.yaml`, added `cli-web/proxy/test/web-search.test.js` (9 unit + router tests), updated `docs/PROGRESS.md` with full architecture/implementation notes.
+
 ### Fixed (Separate Queued Message Dispatch & Graceful Interrupts — PR #49)
 - **One queued message per turn:** Updated `drainQueuedMessages()` in `cli-web/public/gui/js/main.js` to call `messageQueue.dequeue()` instead of `messageQueue.drainBatch()`, ensuring multiple queued prompts are sent sequentially as separate message bodies and turns (never concatenated into one bubble). Added `enqueueFront()` to `cli-web/public/gui/js/state/messageQueue.js` to preserve superseded interrupt-and-send prompts without dropping them.
 - **Graceful, resumable interrupts connected to `clew-code`'s loop:**
