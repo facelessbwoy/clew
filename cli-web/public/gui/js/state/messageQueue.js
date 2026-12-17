@@ -100,9 +100,31 @@ export function createMessageQueue() {
       return item;
     },
 
+    enqueueFront(command) {
+      const value = typeof command === 'string' ? command : String(command?.value ?? '');
+      const attachments = Array.isArray(command?.attachments) ? command.attachments : [];
+      const skills = Array.isArray(command?.skills) ? command.skills : [];
+      if (!value.trim() && attachments.length === 0 && skills.length === 0) return null;
+      const entry = {
+        id: command?.id || `q_${seq++}`,
+        value,
+        attachments,
+        skills,
+        mode: command?.mode || 'prompt',
+        priority: command?.priority || 'now',
+        isMeta: Boolean(command?.isMeta),
+        origin: command?.origin || null,
+        workload: command?.workload || '',
+        createdAt: Date.now(),
+      };
+      queue.unshift(entry);
+      notify();
+      return entry;
+    },
+
     /**
-     * Mirrors print.ts:drainCommandQueue() — pulls the highest-priority item and
-     * greedily coalesces consecutive prompt-mode followers into a single follow-up turn.
+     * Kept for compatibility; the GUI dispatches strictly one item per turn via dequeue()
+     * so multiple queued user messages are never merged into one message body.
      */
     drainBatch(filter) {
       const head = this.dequeue(filter);

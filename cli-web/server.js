@@ -2639,11 +2639,17 @@ function attachStdioSession(ws, url) {
       return;
     }
     if (msg && msg.type === 'signal' && msg.signal === 'SIGINT') {
-      try {
-        proc.kill('SIGINT');
-      } catch {
-        // ignore
-      }
+      // Never send OS SIGINT to stream-json clew-code: print.ts's sigintHandler calls
+      // gracefulShutdown(0) and exits the session. Translate legacy SIGINT signals into
+      // clew-code's native control_request interrupt so the turn aborts cleanly and the
+      // session stays alive for continuation.
+      const interruptReq = `${JSON.stringify({
+        type: 'control_request',
+        request_id: `sigint-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        request: { subtype: 'interrupt' },
+      })}\n`;
+      bytesIn += Buffer.byteLength(interruptReq, 'utf8');
+      proc.stdin.write(interruptReq);
       return;
     }
     if (
