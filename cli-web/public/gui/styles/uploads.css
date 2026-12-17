@@ -282,71 +282,9 @@ html[data-theme="light"] .upl-error-bar {
 
 /* =========================================================================
    Sent user message attachments (OUTSIDE / above the text bubble, Manus style)
+   Single horizontally scrollable row (hidden scrollbar) for images, files, or mixed
    ========================================================================= */
 .msg-user-atts {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.msg-att-images {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  max-width: 100%;
-}
-
-.msg-att-images.is-multi {
-  justify-content: flex-start;
-  flex-wrap: nowrap;
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  padding: 1px 0;
-}
-
-.msg-att-images.is-multi::-webkit-scrollbar {
-  display: none;
-}
-
-.msg-att-img-btn {
-  appearance: none;
-  padding: 0;
-  border: 1px solid var(--rule-strong, rgba(255, 255, 255, 0.14));
-  border-radius: 16px;
-  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
-  overflow: hidden;
-  cursor: zoom-in;
-  display: block;
-  flex-shrink: 0;
-}
-
-.msg-att-photo {
-  display: block;
-  object-fit: cover;
-}
-
-.msg-att-images.is-single .msg-att-photo {
-  max-width: 240px;
-  max-height: 220px;
-  width: auto;
-  height: auto;
-}
-
-.msg-att-images.is-multi .msg-att-photo {
-  width: 116px;
-  height: 116px;
-}
-
-.msg-att-files {
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
@@ -363,8 +301,46 @@ html[data-theme="light"] .upl-error-bar {
   padding: 1px 0;
 }
 
-.msg-att-files::-webkit-scrollbar {
+.msg-user-atts::-webkit-scrollbar {
   display: none;
+}
+
+.msg-att-img-btn {
+  appearance: none;
+  padding: 0;
+  border: 1px solid var(--rule-strong, rgba(255, 255, 255, 0.14));
+  border-radius: 14px;
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
+  overflow: hidden;
+  cursor: zoom-in;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.msg-user-atts.is-single-image .msg-att-img-btn {
+  border-radius: 16px;
+}
+
+.msg-att-photo {
+  display: block;
+  object-fit: cover;
+}
+
+.msg-user-atts.is-single-image .msg-att-photo {
+  max-width: 240px;
+  max-height: 220px;
+  width: auto;
+  height: auto;
+}
+
+.msg-user-atts.is-images-only .msg-att-photo {
+  width: 116px;
+  height: 116px;
+}
+
+.msg-user-atts.is-mixed .msg-att-photo {
+  width: 60px;
+  height: 60px;
 }
 
 .msg-file-card {

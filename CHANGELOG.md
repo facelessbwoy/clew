@@ -5,6 +5,11 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Fixed (Mixed Images + Files Single-Row Strip — PR #43)
+- Unified sent images and non-image files in `cli-web/public/gui/modules/fileUploads/messageDisplay.js` into **one** `.msg-user-atts` horizontally scrollable row (preserving attachment order, scrollbar hidden on mobile & desktop) instead of two stacked sub-rows (`.msg-att-images` above `.msg-att-files`).
+- Added mode classes on `.msg-user-atts`: `is-single-image` (hero photo card), `is-images-only` (square `104px`/`132px` tiles), `is-files-only` (file cards), and `is-mixed` (compact `58px`/`62px` square image tiles aligned to the height of file cards). Expired image `onerror` fallbacks transition cleanly inline into `is-mixed` without breaking the single row.
+- Bumped `index.html` cache-busts (`uploads.css?v=7`, `mobile/uploads.css?v=5`, `desktop/uploads.css?v=4`, `main.js?v=45`).
+
 ### Added (Open File Cards in Workspace Manager Viewer — PR #42)
 - Added `workspaceManager.openUpload(att)` in `cli-web/public/gui/modules/workspaceManager/index.js`: resolves the upload ID from `att.id` or `att.previewUrl`, opens Workspace Manager (full-screen on mobile `<= 860px`, sidebar open on desktop `>= 861px`), refreshes `Uploads/`, and routes the file into the matching in-app viewer (`pdfjs-dist` canvas for `.pdf`, GitHub-style viewer for `.ipynb`, rendered Markdown/HTML/JSON preview, image preview, syntax-highlighted Source view for text/code, or document/archive card for `.docx`/`.xlsx`/`.pptx`/`.epub`/`.odt`/`.ods`/`.odp`/`.zip`).
 - Wired `onOpenAttachment` through `main.js`, `composer.js`, `transcript.js`, `fileUploads/index.js`, `fileUploads/chips.js`, and `fileUploads/messageDisplay.js` so clicking any ready composer file card or sent chat file card opens it inside Workspace Manager instead of immediately downloading (while preserving Ctrl/Cmd/middle-click native `/api/uploads/:id` fallback and keyboard `Enter`/`Space` activation on composer cards).

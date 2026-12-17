@@ -1,11 +1,14 @@
 /**
  * Manus-style sent attachment renderer displayed OUTSIDE (directly above) the
- * right-aligned user text bubble:
- * - Images: crisp rounded photo card (single) or horizontal scrollable square
- *   thumbnail row (multiple, hidden scrollbar). Tap opens full-size lightbox.
- *   Gracefully degrades to a sleek "Image · Expired" card if 404 after redeploy.
- * - Files: sleek rounded cards with solid color-coded icon tile, filename, and
- *   "Category · Size" subtitle linking to /api/uploads/:id.
+ * right-aligned user text bubble in ONE single horizontally scrollable row
+ * (scrollbar hidden) for images, files, or any mix of both:
+ * - Single image only: crisp rounded photo card.
+ * - Multiple images only: square rounded thumbnail row.
+ * - Mixed images + files (or files): uniform single row pairing compact square
+ *   image tiles (~60px) with solid color-coded file cards.
+ * Tapping an image opens the full-size lightbox (or degrades to an
+ * "Image · Unavailable" card if 404 after redeploy). Tapping a file card opens
+ * it in Workspace Manager Viewer (preserving Ctrl/Cmd/middle-click fallback).
  */
 import { formatBytes } from './validator.js';
 import { getFileVisual, openImageLightbox } from './fileCardIcons.js';
@@ -54,25 +57,29 @@ function createSentFileCard(att, { expired = false, onOpenFile = null } = {}) {
 export function renderMessageAttachments(attachments, { onOpenFile = null } = {}) {
   if (!Array.isArray(attachments) || attachments.length === 0) return null;
 
-  const images = [];
-  const files = [];
+  const items = [];
+  let imageCount = 0;
+  let fileCount = 0;
   for (const att of attachments) {
     if (!att || !att.name) continue;
     const isLinkable = typeof att.previewUrl === 'string' && att.previewUrl.startsWith('/api/uploads/');
-    if (att.kind === 'image' && isLinkable) images.push(att);
-    else files.push(att);
+    const isImage = att.kind === 'image' && isLinkable;
+    if (isImage) imageCount += 1;
+    else fileCount += 1;
+    items.push({ att, isImage });
   }
 
-  if (images.length === 0 && files.length === 0) return null;
+  if (items.length === 0) return null;
 
   const wrap = document.createElement('div');
-  wrap.className = 'msg-user-atts';
+  let modeClass = 'is-mixed';
+  if (imageCount === 1 && fileCount === 0) modeClass = 'is-single-image';
+  else if (imageCount > 1 && fileCount === 0) modeClass = 'is-images-only';
+  else if (imageCount === 0) modeClass = 'is-files-only';
+  wrap.className = `msg-user-atts ${modeClass}`;
 
-  if (images.length > 0) {
-    const imgRow = document.createElement('div');
-    imgRow.className = `msg-att-images${images.length === 1 ? ' is-single' : ' is-multi'}`;
-
-    for (const att of images) {
+  for (const { att, isImage } of items) {
+    if (isImage) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'msg-att-img-btn';
@@ -85,24 +92,17 @@ export function renderMessageAttachments(attachments, { onOpenFile = null } = {}
       img.alt = att.name;
       img.loading = 'lazy';
       img.onerror = () => {
+        wrap.classList.remove('is-single-image', 'is-images-only');
+        wrap.classList.add('is-mixed');
         btn.replaceWith(createSentFileCard(att, { expired: true }));
       };
 
       btn.addEventListener('click', () => openImageLightbox(att.previewUrl, att.name));
       btn.append(img);
-      imgRow.append(btn);
+      wrap.append(btn);
+    } else {
+      wrap.append(createSentFileCard(att, { onOpenFile }));
     }
-
-    wrap.append(imgRow);
-  }
-
-  if (files.length > 0) {
-    const fileCol = document.createElement('div');
-    fileCol.className = 'msg-att-files';
-    for (const att of files) {
-      fileCol.append(createSentFileCard(att, { onOpenFile }));
-    }
-    wrap.append(fileCol);
   }
 
   return wrap;
