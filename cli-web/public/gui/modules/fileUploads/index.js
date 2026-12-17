@@ -11,7 +11,7 @@ import { bindUploadInputs } from './inputs.js';
 
 let localSeq = 1;
 
-export function createFileUploads({ dropTarget, onChange } = {}) {
+export function createFileUploads({ dropTarget, onChange, onOpenFile = null } = {}) {
   let policy = { ...DEFAULT_POLICY };
   let items = [];
   let errorMsg = '';
@@ -56,6 +56,7 @@ export function createFileUploads({ dropTarget, onChange } = {}) {
   const chips = createChipsView({
     onRemove: removeItem,
     onDismissError: () => setError(''),
+    onOpenFile,
   });
 
   async function processSingleFile(file) {

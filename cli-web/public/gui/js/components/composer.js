@@ -33,6 +33,7 @@ export function mountComposer(root, {
   onPromoteQueued,
   onChangePermissionMode,
   onOpenPlugins,
+  onOpenAttachment,
 }) {
   const inner = document.createElement('div');
   inner.className = 'composer-inner';
@@ -265,6 +266,7 @@ export function mountComposer(root, {
   const uploads = createFileUploads({
     dropTarget: box,
     onChange: () => syncSendVisual(),
+    onOpenFile: onOpenAttachment,
   });
 
   const skillsMenu = createSkillsMenu({

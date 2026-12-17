@@ -10,7 +10,7 @@ import { getFileVisual, openImageLightbox } from './fileCardIcons.js';
 
 const X_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
-export function createChipsView({ onRemove, onDismissError }) {
+export function createChipsView({ onRemove, onDismissError, onOpenFile = null }) {
   const stripEl = document.createElement('div');
   stripEl.className = 'upl-chip-strip';
   stripEl.setAttribute('aria-label', 'Attached files');
@@ -92,9 +92,29 @@ export function createChipsView({ onRemove, onDismissError }) {
 
       // Non-image file card (Manus style: solid icon tile + filename + Category · Size)
       const vis = getFileVisual(item.name, item.kind);
+      const canOpen = item.status === 'ready' && Boolean(item.serverId) && typeof onOpenFile === 'function';
       const card = document.createElement('div');
-      card.className = `upl-file-card kind-${item.kind}${item.status === 'error' ? ' is-error' : ''}${item.status === 'uploading' ? ' is-uploading' : ''}`;
-      card.title = item.error || `${item.name} (${formatBytes(item.size)})`;
+      card.className = `upl-file-card kind-${item.kind}${item.status === 'error' ? ' is-error' : ''}${item.status === 'uploading' ? ' is-uploading' : ''}${canOpen ? ' is-clickable' : ''}`;
+      card.title = item.error || `${canOpen ? 'Open in Workspace Viewer · ' : ''}${item.name} (${formatBytes(item.size)})`;
+      if (canOpen) {
+        card.setAttribute('role', 'button');
+        card.tabIndex = 0;
+        const openItem = () => onOpenFile({
+          id: item.serverId,
+          name: item.name,
+          kind: item.kind,
+          mimeType: item.mimeType,
+          size: item.size,
+          previewUrl: item.previewUrl,
+        });
+        card.addEventListener('click', openItem);
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openItem();
+          }
+        });
+      }
 
       const iconTile = document.createElement('div');
       iconTile.className = `upl-icon-tile ${vis.cls}`;

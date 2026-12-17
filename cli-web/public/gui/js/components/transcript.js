@@ -187,7 +187,7 @@ function shouldTruncateUserText(text) {
   return s.length > USER_TRUNCATE_CHARS || s.split('\n').length > USER_TRUNCATE_LINES;
 }
 
-export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked, onToggleBlock, onPermissionDecision }) {
+export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked, onToggleBlock, onPermissionDecision, onOpenAttachment }) {
   const inner = document.createElement('div');
   inner.className = 'tx-inner';
   root.innerHTML = '';
@@ -270,7 +270,7 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           wrap.className = 'msg-user-wrap';
 
           // Render attachments cleanly outside (above) the user text bubble (Manus style)
-          const attsEl = renderMessageAttachments(item.attachments);
+          const attsEl = renderMessageAttachments(item.attachments, { onOpenFile: onOpenAttachment });
           if (attsEl) wrap.append(attsEl);
 
           const skillsEl = renderMessageSkills(item.skills);

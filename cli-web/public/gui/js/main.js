@@ -326,6 +326,7 @@ const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
   onPromoteQueued: (id) => messageQueue.promoteToNow(id),
   onChangePermissionMode: setOrchestratorMode,
   onOpenPlugins: () => pluginsManager.setOpen(true),
+  onOpenAttachment: (att) => workspaceManager.openUpload(att),
 });
 
 fetch('/api/plugins/catalog', { cache: 'no-store' })
@@ -341,6 +342,7 @@ messageQueue.subscribe((items) => composer.setQueue(items));
 const transcript = mountTranscript(document.getElementById('gui-transcript'), {
   onStarter: (prompt) => sendPrompt(prompt),
   onEditPrompt: (text) => composer.setValue(text),
+  onOpenAttachment: (att) => workspaceManager.openUpload(att),
   onToggleWorked: (itemId, segKey, currentOpen) => {
     store.mutateItem(itemId, (it) => {
       if (segKey) {

@@ -679,6 +679,31 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     }
   }
 
+  async function openUpload(att) {
+    if (!att) return;
+    const rawUrl = typeof att.previewUrl === 'string' ? att.previewUrl : '';
+    const uploadId = att.id || (rawUrl.startsWith('/api/uploads/') ? rawUrl.slice('/api/uploads/'.length).split(/[?#]/)[0] : '');
+    wm.open = true;
+    root.hidden = false;
+    wm.error = '';
+    wm.browserOpen = false;
+    wm.lastBrowserFile = '';
+    if (typeof window !== 'undefined') {
+      wm.treeOpen = window.innerWidth >= 861;
+    }
+    if (!uploadId) {
+      flashStatus('Uploaded file not found or expired.', true);
+      render();
+      return;
+    }
+    render();
+    const dirPromise = ensureDir('');
+    await uploadsFolder.refresh();
+    wm.dirCache.set(uploadsFolder.UPLOADS_DIR, uploadsFolder.getFileEntries());
+    await openFile(`${uploadsFolder.UPLOADS_DIR}/${uploadId}`);
+    void dirPromise;
+  }
+
   return {
     setOpen(open) {
       wm.open = Boolean(open);
@@ -696,6 +721,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
       if (wm.open && !wm.activePath && !wm.browserOpen) render();
     },
     openFile,
+    openUpload,
     openBrowser(target = '') {
       wm.open = true;
       root.hidden = false;
