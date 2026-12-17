@@ -316,14 +316,16 @@ test('buildSearchAnthropicMessage surfaces error cleanly on failure', () => {
   assert.match(msg.content[2].text, /Rate limited/);
 });
 
-test('buildFirecrawlPayload maps camelCase domain filters and clamps limit', () => {
+test('buildFirecrawlPayload maps camelCase domain filters and hard-caps limit at 5', () => {
   const payload = buildFirecrawlPayload('kampala news today', {
     max_uses: 25,
     allowed_domains: ['https://www.monitor.co.ug', 'observer.ug'],
     blocked_domains: ['spam.example.com'],
   });
   assert.equal(payload.query, 'kampala news today');
-  assert.equal(payload.limit, 10);
+  // Firecrawl credit optimization: never more than 5 results per query,
+  // even when max_uses (or FIRECRAWL_MAX_RESULTS) requests more.
+  assert.equal(payload.limit, 5);
   assert.deepEqual(payload.sources, [{ type: 'web' }]);
   assert.deepEqual(payload.includeDomains, ['monitor.co.ug', 'observer.ug']);
   assert.deepEqual(payload.excludeDomains, ['spam.example.com']);
@@ -367,7 +369,7 @@ test('executeFirecrawlSearch uses keyless mode (no Authorization header) and map
     assert.equal(out.mode, 'keyless');
     assert.equal(seenHeaders.Authorization, undefined);
     assert.match(seenUrl, /\/v2\/search$/);
-    assert.equal(seenBody.limit, 8);
+    assert.equal(seenBody.limit, 5);
     assert.equal(seenBody.sources[0].type, 'web');
     assert.equal(out.hits.length, 1);
     assert.equal(out.hits[0].title, 'Uganda News');

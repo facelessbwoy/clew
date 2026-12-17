@@ -5,12 +5,17 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Changed (Firecrawl 5-Result Credit Cap — PR #52)
+- **`cli-web/proxy/web-search.js` (`buildFirecrawlPayload`):** Firecrawl search `limit` is now **hard-capped at 5 results per query** (`FIRECRAWL_MAX_LIMIT = 5`), applied after `FIRECRAWL_MAX_RESULTS` / `max_uses` so neither can raise it above 5 (they can only lower it, clamped `1..5`).
+- **Why:** Firecrawl bills search as **2 credits per 10 results** — capping each query at 5 results means **2 queries cost the same 2 credits as one uncapped 10-result query**, effectively doubling how far the 1,000 free monthly credits stretch. Tavily is unaffected (still up to 10 results).
+- **Tests:** `buildFirecrawlPayload` assertions updated (`max_uses: 25` → `limit: 5`; default request → `limit: 5`); all **16/16** `web-search.test.js` tests + `proxy.test.js` pass.
+
 ### Added (Firecrawl Backup Provider + Round-Robin Search Rotation — PR #51)
 - **Why:** Tavily keyless/Researcher free tiers are rate-limited; a single provider becomes a single point of throttling. Firecrawl's free plan gives **1,000 credits/month** (refreshed monthly, no card; search = 2 credits per 10 results, 10 req/min, plus capped keyless access) — ideal as a backup that "refills" every month.
 - **`cli-web/proxy/web-search.js`:**
   - Added `executeFirecrawlSearch()` calling `POST {baseUrl}/v2/search` with `{ query, limit, sources:[{type:'web'}], includeDomains, excludeDomains }` (camelCase filters), mapping `data.web[]` → Anthropic hits/snippets. Auth: `Authorization: Bearer <key>` when `FIRECRAWL_API_KEY`/RAM key `'firecrawl'` is set; **keyless omits the header entirely** (an empty Bearer returns 401 per Firecrawl docs).
   - Added `executeSearchRotating()` — **round-robin** across providers (`tavily,firecrawl` by default; configurable via `WEB_SEARCH_PROVIDERS`) with automatic **failover**: if the chosen provider errors (429/5xx/timeout), the next one is tried; `invalid_input`/abort short-circuit. The cursor advances every request so load spreads evenly across free tiers.
-  - New env vars: `FIRECRAWL_API_KEY`, `FIRECRAWL_API_URL` (default `https://api.firecrawl.dev`), `FIRECRAWL_MAX_RESULTS` (1..10, default 8), `WEB_SEARCH_PROVIDERS` (default `tavily,firecrawl`).
+  - New env vars: `FIRECRAWL_API_KEY`, `FIRECRAWL_API_URL` (default `https://api.firecrawl.dev`), `FIRECRAWL_MAX_RESULTS` (now clamped `1..5`, hard cap 5 — see PR #52), `WEB_SEARCH_PROVIDERS` (default `tavily,firecrawl`).
 - **`cli-web/proxy/router.js`:** search logs now include `via=<provider>` and `tries=[...]` when failover occurred.
 - **`render.yaml`:** added optional `FIRECRAWL_API_KEY` (`sync: false`).
 - **Tests (`cli-web/proxy/test/web-search.test.js`):** now **16 tests** — added Firecrawl payload mapping, keyless (no `Authorization`) + runtime-key auth, 429 mapping, round-robin order rotation, `WEB_SEARCH_PROVIDERS` override, Tavily-429→Firecrawl failover, and a full router loopback test proving request 1 → Tavily, request 2 → Firecrawl.

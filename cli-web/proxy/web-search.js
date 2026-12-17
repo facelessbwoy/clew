@@ -147,9 +147,14 @@ function resolveFirecrawlConfig() {
   };
 }
 
+// Firecrawl bills search as 2 credits per 10 results; capping every query at 5
+// results halves the result volume so 2 queries ≈ the same credits as 1 uncapped
+// query (2 credits), stretching the 1,000 free monthly credits much further.
+const FIRECRAWL_MAX_LIMIT = 5;
+
 function buildFirecrawlPayload(query, searchTool = {}) {
-  const rawMax = Number(process.env.FIRECRAWL_MAX_RESULTS || searchTool.max_uses || DEFAULT_MAX_RESULTS);
-  const limit = Math.max(1, Math.min(10, Number.isFinite(rawMax) ? Math.floor(rawMax) : DEFAULT_MAX_RESULTS));
+  const rawMax = Number(process.env.FIRECRAWL_MAX_RESULTS || searchTool.max_uses || FIRECRAWL_MAX_LIMIT);
+  const limit = Math.max(1, Math.min(FIRECRAWL_MAX_LIMIT, Number.isFinite(rawMax) ? Math.floor(rawMax) : FIRECRAWL_MAX_LIMIT));
 
   const payload = {
     query: String(query || '').trim(),
