@@ -60,18 +60,31 @@ function persistCurrentChat() {
 
 const messageQueue = createMessageQueue();
 let pendingInterruptSend = null;
-let pendingInterruptTimer = null;
+let interruptInFlight = false;
+
+function clearPendingInterrupt() {
+  pendingInterruptSend = null;
+  interruptInFlight = false;
+  mapper.clearInterruptRequested();
+}
 
 function flushPendingInterruptSend() {
   if (!pendingInterruptSend) return false;
-  if (pendingInterruptTimer) {
-    clearTimeout(pendingInterruptTimer);
-    pendingInterruptTimer = null;
-  }
   const next = pendingInterruptSend;
   pendingInterruptSend = null;
+  interruptInFlight = false;
   sendPrompt(next.text, next.attachments || [], next.skills || []);
   return true;
+}
+
+function restoreFailedInterruptDraft(draft) {
+  if (!draft) return;
+  if (draft.text) {
+    const cur = composer.getValue();
+    composer.setValue([draft.text, cur].filter((p) => Boolean(p && p.trim())).join('\n'));
+  }
+  if (draft.attachments?.length) composer.restoreAttachments(draft.attachments);
+  if (draft.skills?.length) composer.restoreSkills(draft.skills);
 }
 
 function interruptAndSend(text, attachments = [], skills = []) {
@@ -79,23 +92,56 @@ function interruptAndSend(text, attachments = [], skills = []) {
     sendPrompt(text, attachments, skills);
     return;
   }
-  pendingInterruptSend = { text, attachments, skills };
-  transport.interrupt();
-  if (pendingInterruptTimer) clearTimeout(pendingInterruptTimer);
-  pendingInterruptTimer = setTimeout(() => {
-    flushPendingInterruptSend();
-  }, 650);
+  // Preserve any earlier pending interrupt-and-send item at the front of the queue
+  // instead of silently overwriting it.
+  if (pendingInterruptSend) {
+    messageQueue.enqueueFront({
+      value: pendingInterruptSend.text,
+      attachments: pendingInterruptSend.attachments,
+      skills: pendingInterruptSend.skills,
+      mode: 'prompt',
+      priority: 'now',
+    });
+  }
+  const req = { text, attachments, skills };
+  pendingInterruptSend = req;
+  mapper.markInterruptRequested();
+  store.update((s) => (s.busy ? { ...s, thinkingVerb: 'Interrupting…' } : s));
+  if (interruptInFlight) return;
+  interruptInFlight = true;
+  // Send native control_request interrupt and wait strictly for onTurnComplete so we
+  // never race the unwinding turn with a premature send.
+  Promise.resolve(transport.interrupt()).catch((err) => {
+    if (pendingInterruptSend !== req) return;
+    if (!store.getState().busy && store.getState().connection === 'live') {
+      flushPendingInterruptSend();
+      return;
+    }
+    clearPendingInterrupt();
+    restoreFailedInterruptDraft(req);
+    store.pushItem({
+      kind: 'notice',
+      level: 'error',
+      text: `Could not interrupt current turn: ${err?.message || 'connection lost'}`,
+    });
+  });
 }
 
 function drainQueuedMessages() {
   const cur = store.getState();
   if (cur.busy || cur.connection !== 'live' || !messageQueue.hasItems()) return;
-  const drained = messageQueue.drainBatch();
-  if (!drained) return;
-  const hasAtt = Array.isArray(drained.attachments) && drained.attachments.length > 0;
-  const hasSkills = Array.isArray(drained.skills) && drained.skills.length > 0;
-  if (!drained.combinedText.trim() && !hasAtt && !hasSkills) return;
-  sendPrompt(drained.combinedText, drained.attachments || [], drained.skills || []);
+  // Dispatch strictly one queued message per turn so separate queued prompts are
+  // never merged into a single message body.
+  const next = messageQueue.dequeue();
+  if (!next) return;
+  const value = String(next.value || '');
+  const hasAtt = Array.isArray(next.attachments) && next.attachments.length > 0;
+  const hasSkills = Array.isArray(next.skills) && next.skills.length > 0;
+  if (!value.trim() && !hasAtt && !hasSkills) {
+    if (messageQueue.hasItems()) queueMicrotask(drainQueuedMessages);
+    return;
+  }
+  sendPrompt(value, next.attachments || [], next.skills || []);
 }
 
 const mapper = createEventMapper(store, {
@@ -104,12 +150,13 @@ const mapper = createEventMapper(store, {
     transport.sendPermissionResponse(requestId, payload);
   },
   onTurnComplete: (info) => {
+    interruptInFlight = false;
     persistCurrentChat();
     if (pendingInterruptSend) {
       queueMicrotask(flushPendingInterruptSend);
       return;
     }
-    if (!info || !info.isError) {
+    if (!info || (!info.isError && !info.interrupted)) {
       queueMicrotask(drainQueuedMessages);
     }
   },
@@ -130,7 +177,19 @@ function setOrchestratorMode(nextMode) {
 const transport = createStdioTransport({
   getPrefs: () => prefs,
   onMessage: (raw) => mapper.handleServerMessage(raw),
-  onStateChange: (conn) => store.update((s) => ({ ...s, connection: conn })),
+  onStateChange: (conn) => {
+    if (conn === 'closed' || conn === 'error') {
+      if (pendingInterruptSend) {
+        const draft = pendingInterruptSend;
+        clearPendingInterrupt();
+        restoreFailedInterruptDraft(draft);
+      } else {
+        interruptInFlight = false;
+        mapper.clearInterruptRequested();
+      }
+    }
+    store.update((s) => ({ ...s, connection: conn }));
+  },
   onOAuthComplete: (ev) => pluginsManager.handleOAuthComplete(ev),
 });
 
@@ -221,6 +280,7 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
     setSidebarOpen(false);
     if (connChanged) {
       persistCurrentChat();
+      clearPendingInterrupt();
       messageQueue.clear();
       store.resetConversation(prefs);
       transport.connect();
@@ -230,6 +290,7 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
 
 function startNewChat() {
   persistCurrentChat();
+  clearPendingInterrupt();
   messageQueue.clear();
   pluginsManager.setOpen(false);
   setSidebarOpen(false);
@@ -259,6 +320,7 @@ function deleteChat(id) {
     return { ...s, sessions };
   });
   if (store.getState().activeChatId === id) {
+    clearPendingInterrupt();
     messageQueue.clear();
     store.resetConversation(prefs);
     transport.connect();
@@ -269,6 +331,7 @@ function selectChat(id) {
   const target = store.getState().sessions.find((c) => c.id === id);
   if (!target) return;
   persistCurrentChat();
+  clearPendingInterrupt();
   messageQueue.clear();
   pluginsManager.setOpen(false);
   setSidebarOpen(false);
@@ -348,7 +411,32 @@ const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
     messageQueue.enqueue({ value: text, attachments, skills, mode: 'prompt', priority: 'next' });
   },
   onStop: () => {
-    transport.interrupt();
+    if (pendingInterruptSend) {
+      messageQueue.enqueueFront({
+        value: pendingInterruptSend.text,
+        attachments: pendingInterruptSend.attachments,
+        skills: pendingInterruptSend.skills,
+        mode: 'prompt',
+        priority: 'now',
+      });
+      pendingInterruptSend = null;
+    }
+    mapper.markInterruptRequested();
+    store.update((s) => (s.busy ? { ...s, thinkingVerb: 'Stopping…' } : s));
+    if (!interruptInFlight) {
+      interruptInFlight = true;
+      Promise.resolve(transport.interrupt()).catch((err) => {
+        interruptInFlight = false;
+        mapper.clearInterruptRequested();
+        if (store.getState().busy) {
+          store.pushItem({
+            kind: 'notice',
+            level: 'error',
+            text: `Could not stop current turn: ${err?.message || 'connection lost'}`,
+          });
+        }
+      });
+    }
     // Mirrors REPL.tsx:2166 handleQueuedCommandOnCancel — restore queued drafts to composer.
     popQueuedToComposer(composer.getValue());
   },

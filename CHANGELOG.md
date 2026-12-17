@@ -5,6 +5,15 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Fixed (Separate Queued Message Dispatch & Graceful Interrupts — PR #49)
+- **One queued message per turn:** Updated `drainQueuedMessages()` in `cli-web/public/gui/js/main.js` to call `messageQueue.dequeue()` instead of `messageQueue.drainBatch()`, ensuring multiple queued prompts are sent sequentially as separate message bodies and turns (never concatenated into one bubble). Added `enqueueFront()` to `cli-web/public/gui/js/state/messageQueue.js` to preserve superseded interrupt-and-send prompts without dropping them.
+- **Graceful, resumable interrupts connected to `clew-code`'s loop:**
+  - Replaced `transport.interrupt()`'s OS `SIGINT` signal in `cli-web/public/gui/js/protocol/transport.js` with `clew-code`'s native `control_request` `{ subtype: 'interrupt' }` (`clew-code/src/cli/print.ts:2865`), which aborts the active `abortController`, synthesizes missing `tool_result` blocks, and keeps the CLI process alive for continuation.
+  - Updated `cli-web/server.js` `/ws/stdio` handler to translate any legacy `{ type: 'signal', signal: 'SIGINT' }` messages into stdin `control_request` `{ subtype: 'interrupt' }` instead of `proc.kill('SIGINT')` (which invoked `print.ts`'s `sigintHandler` → `gracefulShutdown(0)` and exited the session with `[CLI exited: code=0]`).
+  - Removed the premature `650ms` fallback timer from `interruptAndSend()` in `cli-web/public/gui/js/main.js`; now strictly waits for `onTurnComplete` before dispatching the interrupting message (preventing overlap races), deduplicates in-flight interrupts, handles rejections/disconnects by restoring drafts cleanly, and clears pending interrupt state across chat switches/reconnects.
+  - Updated `cli-web/public/gui/js/protocol/mapper.js` to track user interrupts and `[Request interrupted by user]` markers so `QueryEngine.ts`'s expected post-interrupt `error_during_execution` renders neutrally as **`Interrupted`** (buddy quip `'Paused cleanly.'`, finalizing any still-running tool blocks) while real errors still surface full error details (`obj.errors[0]`).
+- Bumped `cli-web/public/gui/index.html` (`main.js?v=51`).
+
 ### Fixed (Queue Polish: Hide Redundant Stop Button & Borderless Action Buttons — PR #48)
 - Hid the inline Stop button in `cli-web/public/gui/js/components/composer.js` when typing while busy (`isBusy && hasContent`), since the `[ ↑ | ▾ ]` split pill already handles both queueing and interrupting.
 - Made the queue row **`↑ Send`** and **`⋯`** buttons borderless and background-transparent in `cli-web/public/gui/styles/queue.css` (retaining subtle hover feedback).

@@ -336,7 +336,7 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
       });
     },
     interrupt() {
-      return sendJson({ type: 'signal', signal: 'SIGINT' });
+      return sendControlRequest({ subtype: 'interrupt' }, 15000);
     },
   };
 }

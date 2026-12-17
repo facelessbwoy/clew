@@ -11,6 +11,7 @@ const BUDDY_QUIPS = {
   bash: 'Shell obeyed.',
   read: 'Found the lore.',
   error: 'Oof. Check that err.',
+  interrupted: 'Paused cleanly.',
   done: 'Clean turn.',
   thinking: 'Hmm, thinking…',
 };
@@ -38,6 +39,8 @@ function safeParseJson(raw) {
 
 export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPermissionMode } = {}) {
   let lastToolKind = 'done';
+  let interruptRequested = false;
+  let sawInterruptMarker = false;
   // Maps child tool_use_id -> { parentToolUseId, subBlockId } so subagent tool_result
   // events land inside the owning Agent card instead of polluting the main turn.
   const subToolIndex = new Map();
@@ -508,6 +511,13 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
   function handleUserMessage(obj) {
     const content = obj.message && Array.isArray(obj.message.content) ? obj.message.content : [];
     for (const block of content) {
+      if (block && block.type === 'text' && typeof block.text === 'string') {
+        const t = block.text.trim();
+        if (t === '[Request interrupted by user]' || t === '[Request interrupted by user for tool use]') {
+          sawInterruptMarker = true;
+        }
+        continue;
+      }
       if (!block || block.type !== 'tool_result') continue;
       if (handleSubagentToolResult(block, obj.parent_tool_use_id)) {
         continue;
@@ -532,7 +542,16 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
   function handleResult(obj) {
     const s = store.getState();
     const asstId = s.activeAssistantId;
-    const isError = Boolean(obj.is_error || obj.subtype === 'error');
+    const rawError = Boolean(obj.is_error || obj.subtype === 'error');
+    const wasInterrupted = Boolean(interruptRequested || sawInterruptMarker);
+    interruptRequested = false;
+    sawInterruptMarker = false;
+    // clew-code QueryEngine emits subtype="error_during_execution" with is_error=true when
+    // a user control_request interrupt leaves "[Request interrupted by user]" as the last
+    // message. Treat that as a clean, resumable interruption rather than a crash.
+    const interrupted = wasInterrupted && (rawError || obj.subtype === 'error_during_execution');
+    const isError = rawError && !interrupted;
+    const firstErr = Array.isArray(obj.errors) && obj.errors.length > 0 ? String(obj.errors[0]) : '';
     const inTok = obj.usage?.input_tokens || 0;
     const outTok = obj.usage?.output_tokens || 0;
     const costUsd = Number(obj.total_cost_usd || 0);
@@ -547,19 +566,28 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
           ...it,
           workedMs,
           workedOpen: false,
-          blocks: it.blocks.map((b) => ({ ...b, streaming: false })),
+          blocks: it.blocks.map((b) => (
+            interrupted && b.type === 'tool_use' && b.status === 'running'
+              ? { ...b, streaming: false, status: 'err', resultText: b.resultText || 'Interrupted by user' }
+              : { ...b, streaming: false }
+          )),
           footer: {
             durationMs: workedMs,
             costUsd,
             inTok,
             outTok,
             isError,
-            summary: isError ? String(obj.result || obj.subtype || 'Turn failed') : '',
+            interrupted,
+            summary: interrupted
+              ? 'Interrupted'
+              : (isError ? String(obj.result || firstErr || obj.subtype || 'Turn failed') : ''),
           },
         };
       });
-    } else if (isError && obj.result) {
-      store.pushItem({ kind: 'notice', level: 'error', text: String(obj.result) });
+    } else if (interrupted) {
+      store.pushItem({ kind: 'notice', level: 'info', text: 'Interrupted' });
+    } else if (isError && (obj.result || firstErr)) {
+      store.pushItem({ kind: 'notice', level: 'error', text: String(obj.result || firstErr) });
     }
 
     store.update((cur) => ({
@@ -578,11 +606,13 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
       },
       buddy: {
         ...cur.buddy,
-        quip: isError ? BUDDY_QUIPS.error : (BUDDY_QUIPS[lastToolKind] || BUDDY_QUIPS.done),
+        quip: interrupted
+          ? BUDDY_QUIPS.interrupted
+          : (isError ? BUDDY_QUIPS.error : (BUDDY_QUIPS[lastToolKind] || BUDDY_QUIPS.done)),
       },
     }));
     lastToolKind = 'done';
-    if (onTurnComplete) onTurnComplete({ isError });
+    if (onTurnComplete) onTurnComplete({ isError, interrupted });
   }
 
   function handleCliEvent(obj) {
@@ -656,6 +686,13 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
   }
 
   return {
+    markInterruptRequested() {
+      interruptRequested = true;
+    },
+    clearInterruptRequested() {
+      interruptRequested = false;
+      sawInterruptMarker = false;
+    },
     handleServerMessage(rawText) {
       const msg = safeParseJson(rawText);
       if (!msg || !msg.type) return;
@@ -682,9 +719,13 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
         const text = String(msg.data).trim();
         if (text) store.pushItem({ kind: 'notice', level: 'warn', text });
       } else if (msg.type === 'error') {
+        interruptRequested = false;
+        sawInterruptMarker = false;
         store.update((s) => ({ ...s, busy: false, thinkingVerb: '', connection: 'error' }));
         store.pushItem({ kind: 'notice', level: 'error', text: String(msg.message || 'Unknown error') });
       } else if (msg.type === 'exit') {
+        interruptRequested = false;
+        sawInterruptMarker = false;
         store.update((s) => ({
           ...s,
           busy: false,
