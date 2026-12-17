@@ -63,9 +63,11 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
 
     if (ev.type === 'message_start') {
       subStreamBlocks.set(parentId, new Map());
+      const now = Date.now();
       updateBlock(ref.itemId, ref.blockId, (b) => ({
         ...b,
-        subStartedAt: b.subStartedAt || Date.now(),
+        subStartedAt: b.subStartedAt || now,
+        subLastEventAt: now,
         subBlocks: Array.isArray(b.subBlocks) ? b.subBlocks : [],
       }));
       return true;
@@ -108,9 +110,11 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
         };
       }
       getSubStreamMap(parentId).set(ev.index, subBlockId);
+      const now = Date.now();
       updateBlock(ref.itemId, ref.blockId, (parent) => ({
         ...parent,
-        subStartedAt: parent.subStartedAt || Date.now(),
+        subStartedAt: parent.subStartedAt || now,
+        subLastEventAt: now,
         subBlocks: [...(Array.isArray(parent.subBlocks) ? parent.subBlocks : []), block],
       }));
       return true;
@@ -120,6 +124,7 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
       const subBlockId = getSubStreamMap(parentId).get(ev.index);
       if (!subBlockId) return true;
       const delta = ev.delta || {};
+      const now = Date.now();
       updateBlock(ref.itemId, ref.blockId, (parent) => {
         const nextSub = Array.isArray(parent.subBlocks) ? parent.subBlocks.slice() : [];
         const idx = nextSub.findIndex((sb) => sb.id === subBlockId);
@@ -134,7 +139,7 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
         } else {
           return parent;
         }
-        return { ...parent, subBlocks: nextSub };
+        return { ...parent, subLastEventAt: now, subBlocks: nextSub };
       });
       return true;
     }
@@ -142,20 +147,21 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
     if (ev.type === 'content_block_stop') {
       const subBlockId = getSubStreamMap(parentId).get(ev.index);
       if (!subBlockId) return true;
+      const now = Date.now();
       updateBlock(ref.itemId, ref.blockId, (parent) => {
         const nextSub = Array.isArray(parent.subBlocks) ? parent.subBlocks.slice() : [];
         const idx = nextSub.findIndex((sb) => sb.id === subBlockId);
         if (idx === -1) return parent;
         const cur = nextSub[idx];
         if (cur.type === 'thinking') {
-          const durationMs = cur.startedAt ? Math.max(0, Date.now() - cur.startedAt) : 0;
+          const durationMs = cur.startedAt ? Math.max(0, now - cur.startedAt) : 0;
           nextSub[idx] = { ...cur, streaming: false, open: false, durationMs };
         } else if (cur.type === 'tool_use') {
           nextSub[idx] = { ...cur, input: cur.input || safeParseJson(cur.inputRaw) };
         } else {
           nextSub[idx] = { ...cur, streaming: false };
         }
-        return { ...parent, subBlocks: nextSub };
+        return { ...parent, subLastEventAt: now, subBlocks: nextSub };
       });
       return true;
     }
@@ -181,9 +187,11 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
         subPrompt: obj.prompt || b.subPrompt || '',
       }));
     } else if (obj.subtype === 'task_progress') {
+      const now = Date.now();
       updateBlock(ref.itemId, ref.blockId, (b) => ({
         ...b,
-        subStartedAt: b.subStartedAt || Date.now(),
+        subStartedAt: b.subStartedAt || now,
+        subLastEventAt: now,
         subProgress: {
           description: obj.description || '',
           summary: obj.summary || '',
@@ -277,9 +285,11 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
           }
         }
       }
+      const now = Date.now();
       return {
         ...parent,
-        subStartedAt: parent.subStartedAt || Date.now(),
+        subStartedAt: parent.subStartedAt || now,
+        subLastEventAt: now,
         subBlocks: nextSub,
       };
     });
@@ -305,7 +315,7 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
         resultText: text,
         open: isErr ? true : nextSub[idx].open,
       };
-      return { ...parent, subBlocks: nextSub };
+      return { ...parent, subLastEventAt: Date.now(), subBlocks: nextSub };
     });
     return true;
   }

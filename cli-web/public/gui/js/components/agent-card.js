@@ -14,7 +14,7 @@ const PROMPT_CLAMP_CHARS = 220;
 const PROMPT_CLAMP_LINES = 5;
 const expandedPrompts = new Set();
 
-function formatDuration(ms) {
+export function formatAgentDuration(ms) {
   if (!ms || ms < 500) return '';
   const totalSec = Math.max(1, Math.round(ms / 1000));
   if (totalSec < 60) return `${totalSec}s`;
@@ -65,7 +65,7 @@ export function renderAgentCard(block, onToggle, onToggleSubBlock) {
   const subType = String(input.subagent_type || block.subType || '').trim();
   const subBlocks = Array.isArray(block.subBlocks) ? block.subBlocks : [];
   const elapsedMs = computeElapsedMs(block);
-  const durLabel = formatDuration(elapsedMs);
+  const durLabel = formatAgentDuration(elapsedMs);
   const toolUsesCount = Number(
     block.subProgress?.usage?.tool_uses
     || subBlocks.filter((sb) => sb.type === 'tool_use').length
@@ -77,6 +77,11 @@ export function renderAgentCard(block, onToggle, onToggleSubBlock) {
   if (block.open) classes.push('open');
   if (block.status === 'err') classes.push('error');
   card.className = classes.join(' ');
+  if (block.status === 'running') {
+    if (block.subStartedAt) card.setAttribute('data-agent-started-at', String(block.subStartedAt));
+    if (block.subLastEventAt) card.setAttribute('data-agent-last-event', String(block.subLastEventAt));
+    card.setAttribute('data-agent-tools', String(toolUsesCount));
+  }
 
   // Top bar matching Grok subagent sheet header inside the card boundary
   const head = document.createElement('button');
@@ -103,10 +108,10 @@ export function renderAgentCard(block, onToggle, onToggleSubBlock) {
     head.append(typeChip);
   }
 
-  if (durLabel) {
+  if (durLabel || block.status === 'running') {
     const meta = document.createElement('span');
     meta.className = 'agent-meta';
-    meta.textContent = durLabel;
+    meta.textContent = durLabel || '';
     head.append(meta);
   } else if (toolUsesCount > 0) {
     const meta = document.createElement('span');
@@ -128,6 +133,7 @@ export function renderAgentCard(block, onToggle, onToggleSubBlock) {
   // Bounded scrollable mini-chat interface inside the card
   const body = document.createElement('div');
   body.className = 'agent-body';
+  body.setAttribute('data-agent-id', block.id || block.toolUseId || description);
 
   if (promptText) {
     const pWrap = document.createElement('div');
@@ -179,6 +185,8 @@ export function renderAgentCard(block, onToggle, onToggleSubBlock) {
   if (block.status === 'running') {
     statusLineParts.push(durLabel ? `Working · ${durLabel}` : 'Working…');
     if (toolUsesCount > 0) statusLineParts.push(`${toolUsesCount} ${toolUsesCount === 1 ? 'tool' : 'tools'}`);
+    const lastEv = Number(block.subLastEventAt || block.subStartedAt || 0);
+    if (lastEv && Date.now() - lastEv >= 8000) statusLineParts.push('waiting…');
   } else if (durLabel) {
     statusLineParts.push(`Thought for ${durLabel}`);
   } else if (toolUsesCount > 0) {
@@ -187,6 +195,7 @@ export function renderAgentCard(block, onToggle, onToggleSubBlock) {
   if (statusLineParts.length > 0 && !hasThinking) {
     const divider = document.createElement('div');
     divider.className = 'agent-thought-row';
+    if (block.status === 'running') divider.setAttribute('data-agent-timer', '1');
     divider.textContent = statusLineParts.join(' · ');
     body.append(divider);
   }

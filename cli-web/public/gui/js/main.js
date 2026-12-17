@@ -3,6 +3,7 @@
  * Coordinates theme switching, localStorage chat history, sidebar drawer,
  * folder inspector, header popover, floating composer, and /ws/stdio transport.
  */
+import { formatAgentDuration } from './components/agent-card.js';
 import { mountComposer } from './components/composer.js';
 import { mountHeader } from './components/header.js';
 import { mountInspector } from './components/inspector.js';
@@ -291,6 +292,7 @@ const transcript = mountTranscript(document.getElementById('gui-transcript'), {
       }
       return { ...it, workedOpen: !it.workedOpen };
     });
+    flushRenderNow();
   },
   onToggleBlock: (itemId, blockId, subBlockId) => {
     store.mutateItem(itemId, (item) => ({
@@ -306,6 +308,7 @@ const transcript = mountTranscript(document.getElementById('gui-transcript'), {
         return { ...b, open: !b.open };
       }),
     }));
+    flushRenderNow();
   },
   onPermissionDecision: (item, result) => {
     transport.sendPermissionResponse(item.requestId, result);
@@ -317,24 +320,49 @@ const transcript = mountTranscript(document.getElementById('gui-transcript'), {
   },
 });
 
-// Lightweight spinner animation: updates glyphs/elapsed in-place (no full re-render),
-// and rotates Claude Code thinking verbs every ~4.5s while a turn is active.
+// Lightweight spinner animation: updates glyphs, main turn elapsed time, AND
+// running sub-agent card timers in-place (zero full re-renders), and rotates
+// Claude Code thinking verbs every ~4.5s while a turn is active.
 let spinnerFrameTimer = null;
 let spinnerVerbTimer = null;
 let spinnerFrameIdx = 0;
 
+function tickLiveTimers() {
+  const now = Date.now();
+  spinnerFrameIdx = (spinnerFrameIdx + 1) % SPINNER_FRAMES.length;
+  const ch = SPINNER_FRAMES[spinnerFrameIdx];
+  document.querySelectorAll('.spinner-glyph').forEach((el) => { el.textContent = ch; });
+
+  const started = store.getState().activeTurnStartedAt;
+  const secs = started ? Math.floor((now - started) / 1000) : 0;
+  const label = secs >= 1 ? `${secs}s` : '';
+  document.querySelectorAll('.spinner-elapsed').forEach((el) => { el.textContent = label; });
+
+  // Update every running sub-agent card timer honestly in-place so timers never
+  // freeze between token deltas or jump abruptly when the next event arrives.
+  document.querySelectorAll('.agent-card[data-agent-started-at]').forEach((card) => {
+    const agStart = Number(card.getAttribute('data-agent-started-at') || 0);
+    if (!agStart) return;
+    const dur = formatAgentDuration(now - agStart);
+    const meta = card.querySelector('.agent-meta');
+    if (meta && dur) meta.textContent = dur;
+
+    const timerRow = card.querySelector('.agent-thought-row[data-agent-timer="1"]');
+    if (timerRow) {
+      const tools = Number(card.getAttribute('data-agent-tools') || 0);
+      const lastEv = Number(card.getAttribute('data-agent-last-event') || agStart);
+      const parts = [dur ? `Working · ${dur}` : 'Working…'];
+      if (tools > 0) parts.push(`${tools} ${tools === 1 ? 'tool' : 'tools'}`);
+      if (now - lastEv >= 8000) parts.push('waiting…');
+      timerRow.textContent = parts.join(' · ');
+    }
+  });
+}
+
 function syncSpinnerTimers(state) {
   if (state.busy) {
     if (!spinnerFrameTimer) {
-      spinnerFrameTimer = setInterval(() => {
-        spinnerFrameIdx = (spinnerFrameIdx + 1) % SPINNER_FRAMES.length;
-        const ch = SPINNER_FRAMES[spinnerFrameIdx];
-        document.querySelectorAll('.spinner-glyph').forEach((el) => { el.textContent = ch; });
-        const started = store.getState().activeTurnStartedAt;
-        const secs = started ? Math.floor((Date.now() - started) / 1000) : 0;
-        const label = secs >= 1 ? `${secs}s` : '';
-        document.querySelectorAll('.spinner-elapsed').forEach((el) => { el.textContent = label; });
-      }, 120);
+      spinnerFrameTimer = setInterval(tickLiveTimers, 250);
     }
     if (!spinnerVerbTimer) {
       spinnerVerbTimer = setInterval(() => {
@@ -357,14 +385,92 @@ function syncSpinnerTimers(state) {
   }
 }
 
-store.subscribe((state) => {
-  header.update(state);
-  sidebar.update(state);
+// Coalesce high-frequency streaming delta bursts (~80ms cap) so mobile scrolling
+// and touch gestures stay responsive instead of wiping the DOM 30×/sec.
+const STREAM_RENDER_INTERVAL_MS = 80;
+let renderTimer = null;
+let lastRenderAt = 0;
+let lastRenderedRef = {
+  busy: null,
+  connection: null,
+  itemsLen: -1,
+  sidebarOpen: null,
+  activeChatId: null,
+  permMode: null,
+  activeTitle: null,
+  searchOpen: null,
+  searchQuery: null,
+  sessionsRef: null,
+  buddyRef: null,
+};
+
+function flushRenderNow(state = store.getState()) {
+  if (renderTimer) {
+    clearTimeout(renderTimer);
+    renderTimer = null;
+  }
+  lastRenderAt = Date.now();
+  const chromeChanged = (
+    state.busy !== lastRenderedRef.busy
+    || state.connection !== lastRenderedRef.connection
+    || state.activeChatId !== lastRenderedRef.activeChatId
+    || state.activeTitle !== lastRenderedRef.activeTitle
+    || state.session.permissionMode !== lastRenderedRef.permMode
+  );
+  const composerChanged = chromeChanged || state.buddy !== lastRenderedRef.buddyRef;
+  const sidebarChanged = (
+    chromeChanged
+    || state.sidebarOpen !== lastRenderedRef.sidebarOpen
+    || state.searchOpen !== lastRenderedRef.searchOpen
+    || state.searchQuery !== lastRenderedRef.searchQuery
+    || state.sessions !== lastRenderedRef.sessionsRef
+  );
+
+  if (chromeChanged) header.update(state);
+  if (composerChanged) composer.update(state);
+  if (sidebarChanged) sidebar.update(state);
   transcript.update(state);
-  composer.update(state);
-  inspector.refresh();
-  workspaceManager.refresh();
+  if (chromeChanged || state.items.length !== lastRenderedRef.itemsLen) {
+    inspector.refresh();
+    workspaceManager.refresh();
+  }
+
+  lastRenderedRef = {
+    busy: state.busy,
+    connection: state.connection,
+    itemsLen: state.items.length,
+    sidebarOpen: state.sidebarOpen,
+    activeChatId: state.activeChatId,
+    permMode: state.session.permissionMode,
+    activeTitle: state.activeTitle,
+    searchOpen: state.searchOpen,
+    searchQuery: state.searchQuery,
+    sessionsRef: state.sessions,
+    buddyRef: state.buddy,
+  };
+}
+
+store.subscribe((state) => {
   syncSpinnerTimers(state);
+  const urgent = (
+    state.busy !== lastRenderedRef.busy
+    || state.connection !== lastRenderedRef.connection
+    || state.items.length !== lastRenderedRef.itemsLen
+    || state.sidebarOpen !== lastRenderedRef.sidebarOpen
+    || state.activeChatId !== lastRenderedRef.activeChatId
+    || state.session.permissionMode !== lastRenderedRef.permMode
+  );
+  const elapsed = Date.now() - lastRenderAt;
+  if (urgent || elapsed >= STREAM_RENDER_INTERVAL_MS) {
+    flushRenderNow(state);
+    return;
+  }
+  if (!renderTimer) {
+    renderTimer = setTimeout(() => {
+      renderTimer = null;
+      flushRenderNow(store.getState());
+    }, STREAM_RENDER_INTERVAL_MS - elapsed);
+  }
 });
 
 fetch('/api/buddy')
