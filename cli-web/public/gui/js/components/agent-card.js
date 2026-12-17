@@ -28,15 +28,44 @@ function shouldClampPrompt(text) {
   return s.length > PROMPT_CLAMP_CHARS || s.split('\n').length > PROMPT_CLAMP_LINES;
 }
 
+let coreyUid = 0;
+
+function makeCoreyMascotSvg(size = 18) {
+  // Phase-lock animation delay to wall clock so live DOM re-renders during
+  // streaming never reset the 18s head/eye loop back to frame 0%.
+  const phaseSec = -((Date.now() % 18000) / 1000);
+  const delayStyle = `animation-delay:${phaseSec.toFixed(3)}s`;
+  const clipId = `corey-head-clip-${++coreyUid}`;
+  return `<svg class="clue-mascot" width="${size}" height="${size}" viewBox="11 11 42 42" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Agent working">
+    <defs>
+      <clipPath id="${clipId}">
+        <circle cx="32" cy="32" r="16.2" />
+      </clipPath>
+    </defs>
+    <g class="clue-corey-head" style="${delayStyle}">
+      <circle cx="32" cy="32" r="22" stroke="transparent" stroke-width="0.01" fill="none" />
+      <path d="M 32.00 13.20 A 18.80 18.80 0 1 1 32.00 50.80 A 18.80 18.80 0 1 1 32.00 13.20 Z" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+      <g clip-path="url(#${clipId})">
+        <g class="clue-corey-left-eye" style="${delayStyle}">
+          <ellipse cx="26.2" cy="31.8" rx="2.35" ry="3.1" fill="currentColor" />
+        </g>
+        <g class="clue-corey-right-eye" style="${delayStyle}">
+          <ellipse cx="37.8" cy="31.8" rx="2.35" ry="3.1" fill="currentColor" />
+        </g>
+      </g>
+    </g>
+  </svg>`;
+}
+
 function buildStatusIcon(status) {
   const ring = document.createElement('span');
   ring.className = `agent-status-ring ${status === 'err' ? 'err' : status === 'ok' ? 'ok' : 'running'}`;
   if (status === 'ok') {
-    ring.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7"/></svg>';
+    ring.innerHTML = '<svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7"/></svg>';
   } else if (status === 'err') {
-    ring.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>';
+    ring.innerHTML = '<svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>';
   } else {
-    ring.innerHTML = '<span class="agent-pulse-dot"></span>';
+    ring.innerHTML = makeCoreyMascotSvg(18);
   }
   return ring;
 }
@@ -234,11 +263,12 @@ export function renderAgentCard(block, onToggle, onToggleSubBlock) {
     if (progText && !isActivelyStreaming) {
       const progRow = document.createElement('div');
       progRow.className = 'agent-progress-row';
-      const dot = document.createElement('span');
-      dot.className = 'agent-pulse-dot';
+      const mascot = document.createElement('span');
+      mascot.className = 'agent-mascot-inline';
+      mascot.innerHTML = makeCoreyMascotSvg(15);
       const txt = document.createElement('span');
       txt.textContent = progText;
-      progRow.append(dot, txt);
+      progRow.append(mascot, txt);
       thread.append(progRow);
     }
   }
