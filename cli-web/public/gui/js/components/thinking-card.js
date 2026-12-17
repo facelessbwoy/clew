@@ -42,6 +42,7 @@ export function renderThinkingCard(block, onToggle) {
   if (block.open) {
     const body = document.createElement('div');
     body.className = `think-body${block.streaming ? ' stream-cursor' : ''}`;
+    if (block.id) body.setAttribute('data-think-id', block.id);
     body.textContent = block.text || '…';
     card.append(body);
   }
