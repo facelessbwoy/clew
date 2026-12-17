@@ -289,13 +289,17 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
     mcpSubmitOAuthCallback: (serverName, callbackUrl) => sendControlRequest({ subtype: 'mcp_oauth_callback_url', serverName, callbackUrl }, 45000),
     mcpReconnect: (serverName) => sendControlRequest({ subtype: 'mcp_reconnect', serverName }, 25000),
     mcpClearAuth: (serverName) => sendControlRequest({ subtype: 'mcp_clear_auth', serverName }, 25000),
-    sendUserMessage(text) {
-      return sendJson({
+    sendUserMessage(text, attachmentIds = []) {
+      const payload = {
         type: 'user',
         message: { role: 'user', content: String(text || '') },
         parent_tool_use_id: null,
         session_id: '',
-      }, { queueIfClosed: true });
+      };
+      if (Array.isArray(attachmentIds) && attachmentIds.length > 0) {
+        payload.attachmentIds = attachmentIds;
+      }
+      return sendJson(payload, { queueIfClosed: true });
     },
     sendPermissionResponse(requestId, result) {
       const payload = typeof result === 'boolean'

@@ -13,6 +13,7 @@ import { renderPermissionCard } from './permission-card.js';
 import { SPINNER_FRAMES } from './spinner-verbs.js';
 import { renderThinkingCard } from './thinking-card.js';
 import { renderToolCard } from './tool-card.js';
+import { renderMessageAttachments } from '../../modules/fileUploads/messageDisplay.js';
 
 const STARTERS = [
   'Summarize this repository layout',
@@ -269,14 +270,18 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           const bubble = document.createElement('div');
           bubble.className = 'msg-user';
 
-          const isLong = shouldTruncateUserText(item.text);
-          const itemKey = item.id || item.text.slice(0, 48);
+          const attsEl = renderMessageAttachments(item.attachments);
+          if (attsEl) bubble.append(attsEl);
+
+          const userText = String(item.text || '');
+          const isLong = shouldTruncateUserText(userText);
+          const itemKey = item.id || userText.slice(0, 48);
           const expanded = expandedUserIds.has(itemKey);
 
           const body = document.createElement('div');
           body.className = `msg-user-body${isLong && !expanded ? ' clamped' : ''}`;
-          body.textContent = item.text;
-          bubble.append(body);
+          body.textContent = userText;
+          if (userText) bubble.append(body);
 
           if (isLong) {
             bubble.classList.add('truncatable');
@@ -310,14 +315,14 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           editBtn.title = 'Edit prompt';
           editBtn.setAttribute('aria-label', 'Edit prompt');
           editBtn.innerHTML = ICONS.edit;
-          editBtn.addEventListener('click', () => onEditPrompt(item.text));
+          editBtn.addEventListener('click', () => onEditPrompt(userText));
           const copyBtn = document.createElement('button');
           copyBtn.type = 'button';
           copyBtn.className = 'msg-act-btn';
           copyBtn.title = 'Copy prompt';
           copyBtn.setAttribute('aria-label', 'Copy prompt');
           copyBtn.innerHTML = ICONS.copy;
-          copyBtn.addEventListener('click', () => copyText(item.text, copyBtn));
+          copyBtn.addEventListener('click', () => copyText(userText, copyBtn));
           acts.append(editBtn, copyBtn);
           wrap.append(bubble, acts);
           inner.append(wrap);

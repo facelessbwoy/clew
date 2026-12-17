@@ -67,10 +67,12 @@ export function createMessageQueue() {
 
     enqueue(command) {
       const value = typeof command === 'string' ? command : String(command?.value ?? '');
-      if (!value.trim()) return null;
+      const attachments = Array.isArray(command?.attachments) ? command.attachments : [];
+      if (!value.trim() && attachments.length === 0) return null;
       const entry = {
         id: command?.id || `q_${seq++}`,
         value,
+        attachments,
         mode: command?.mode || 'prompt',
         priority: command?.priority || 'next',
         isMeta: Boolean(command?.isMeta),
@@ -113,8 +115,9 @@ export function createMessageQueue() {
       }
       const combinedText = batch.length === 1
         ? batch[0].value
-        : batch.map((c) => c.value).join('\n\n');
-      return { batch, combinedText };
+        : batch.map((c) => c.value).filter((s) => Boolean(s && s.trim())).join('\n\n');
+      const attachments = batch.flatMap((c) => (Array.isArray(c.attachments) ? c.attachments : [])).slice(0, 10);
+      return { batch, combinedText, attachments };
     },
 
     /**
@@ -134,7 +137,8 @@ export function createMessageQueue() {
       notify();
       const texts = editable.map((c) => c.value);
       const joined = [...texts, currentInput].filter((s) => Boolean(s && s.trim())).join('\n');
-      return { text: joined, count: editable.length, items: editable };
+      const attachments = editable.flatMap((c) => (Array.isArray(c.attachments) ? c.attachments : [])).slice(0, 10);
+      return { text: joined, attachments, count: editable.length, items: editable };
     },
 
     removeById(id) {
