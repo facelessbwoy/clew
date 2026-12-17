@@ -25,7 +25,7 @@ import {
   spawnHeartBurst,
 } from './spriteAnimator.js';
 
-const INFO_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const INFO_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 export function createBuddyBadge() {
   let data = null;
@@ -88,7 +88,11 @@ export function createBuddyBadge() {
   unmuteBtn.textContent = 'Show buddy';
   unmuteBtn.hidden = true;
 
-  pill.append(fxAnchor, petTap, infoBtn);
+  const rightCluster = document.createElement('div');
+  rightCluster.className = 'buddy-right-cluster';
+  rightCluster.append(fxAnchor, petTap);
+
+  pill.append(infoBtn, rightCluster);
   root.append(bubble, pill, unmuteBtn);
 
   function showBubble(text, { durationMs = BUBBLE_SHOW_MS } = {}) {

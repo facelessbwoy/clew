@@ -102,6 +102,26 @@ export function createBuddySheet({
   rerollBtn.textContent = 'Reroll';
   actions.append(petBtn, muteBtn, renameBtn, rerollBtn);
 
+  // Sleek in-app inline rename form (replaces native browser window.prompt)
+  const renameRow = document.createElement('form');
+  renameRow.className = 'buddy-rename-row';
+  renameRow.hidden = true;
+  const renameInput = document.createElement('input');
+  renameInput.type = 'text';
+  renameInput.className = 'buddy-seed-input';
+  renameInput.placeholder = 'Buddy name (1–24 chars)';
+  renameInput.maxLength = 24;
+  renameInput.setAttribute('aria-label', 'New buddy name');
+  const renameSaveBtn = document.createElement('button');
+  renameSaveBtn.type = 'submit';
+  renameSaveBtn.className = 'buddy-btn compact primary';
+  renameSaveBtn.textContent = 'Save';
+  const renameCancelBtn = document.createElement('button');
+  renameCancelBtn.type = 'button';
+  renameCancelBtn.className = 'buddy-btn compact';
+  renameCancelBtn.textContent = 'Cancel';
+  renameRow.append(renameInput, renameSaveBtn, renameCancelBtn);
+
   const seedRow = document.createElement('form');
   seedRow.className = 'buddy-seed-row';
   const seedInput = document.createElement('input');
@@ -128,7 +148,7 @@ export function createBuddySheet({
   statusEl.className = 'buddy-sheet-status';
   statusEl.hidden = true;
 
-  sheet.append(header, stage, bioEl, statsEl, actions, seedRow, statusEl, footNote);
+  sheet.append(header, stage, bioEl, statsEl, actions, renameRow, seedRow, statusEl, footNote);
   document.body.append(overlay);
 
   let statusTimer = null;
@@ -221,15 +241,28 @@ export function createBuddySheet({
     renderSpriteFrame();
   }
 
+  function closeRenameForm() {
+    renameRow.hidden = true;
+    renameBtn.classList.remove('is-active');
+  }
+
   function close() {
     open = false;
     previewData = null;
+    closeRenameForm();
     overlay.hidden = true;
     document.removeEventListener('keydown', onKey);
   }
 
   function onKey(e) {
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape') {
+      if (!renameRow.hidden) {
+        e.stopPropagation();
+        closeRenameForm();
+        return;
+      }
+      close();
+    }
   }
 
   closeBtn.addEventListener('click', close);
@@ -239,6 +272,7 @@ export function createBuddySheet({
 
   petBtn.addEventListener('click', async () => {
     previewData = null;
+    closeRenameForm();
     pettingUntil = Date.now() + 2500;
     petStartTick = activeTick;
     spawnHeartBurst(fxLayer);
@@ -261,17 +295,38 @@ export function createBuddySheet({
     }
   });
 
-  renameBtn.addEventListener('click', async () => {
-    const prev = currentData?.companion?.name || 'Pip';
-    const next = window.prompt('Rename your buddy (1–24 chars):', prev);
-    if (next === null) return;
+  renameBtn.addEventListener('click', () => {
+    const opening = renameRow.hidden;
+    renameRow.hidden = !opening;
+    renameBtn.classList.toggle('is-active', opening);
+    if (opening) {
+      renameInput.value = currentData?.companion?.name || 'Pip';
+      renameInput.focus();
+      renameInput.select();
+    }
+  });
+
+  renameCancelBtn.addEventListener('click', closeRenameForm);
+
+  renameRow.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const next = renameInput.value.trim();
+    if (!next) {
+      showStatus('Name cannot be empty (1–24 characters).', true);
+      renameInput.focus();
+      return;
+    }
+    renameSaveBtn.disabled = true;
     try {
-      await onRename(next.trim());
+      await onRename(next);
       previewData = null;
+      closeRenameForm();
       renderBody();
-      showStatus(`Renamed to ${next.trim()}!`);
+      showStatus(`Renamed to ${next}!`);
     } catch (err) {
       showStatus(err.message, true);
+    } finally {
+      renameSaveBtn.disabled = false;
     }
   });
 

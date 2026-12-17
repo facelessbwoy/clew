@@ -5,6 +5,11 @@ Every entry maps to its merged pull request on `main` (PR `#1`–`#39`) or the c
 
 ## [Unreleased] — 2026-12-17
 
+### Fixed (`/buddy` Inline Rename Form & Left `>` Chevron — PR #45)
+- Replaced native browser `window.prompt()` in `cli-web/public/gui/modules/buddy/buddySheet.js` with an in-app inline rename form (`buddy-rename-row`: prefilled auto-selected input, `Save`/`Cancel`, inline empty-name validation, `Escape` dismisses rename before closing sheet).
+- Updated `cli-web/public/gui/modules/buddy/index.js` and `styles/buddy.css` to use a right chevron (`>`) positioned on the **left** above the composer, keeping buddy face, name, quip, floating heart FX, and speech bubble aligned on the **right**.
+- Bumped `index.html` cache-busts (`buddy.css?v=2`, `main.js?v=47`).
+
 ### Added (Living Interactive `/buddy` Companion — PR #44)
 - **Modular backend (`cli-web/server-modules/buddy/{sprites,engine,routes}.js`), mounted from `cli-web/server.js`:**
   - Ported all 18 deterministic species, 3 fidget frames each, 8 hats, 6 eye styles, 5 weighted rarities (`common` 60%, `uncommon` 25%, `rare` 10%, `epic` 4%, `legendary` 1%), 1% shiny variant, and 5 stats (`DEBUGGING`, `PATIENCE`, `CHAOS`, `WISDOM`, `SNARK`) from `clew-code/src/buddy/`.
