@@ -142,21 +142,84 @@ function safeWriteJson(filePath, data) {
   fs.renameSync(tmp, filePath);
 }
 
-function httpsGetText(url, headers = {}, timeoutMs = 15000) {
+function githubAuthHeaders() {
+  const token = String(process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '').trim();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+function encodeRepoPath(filePath) {
+  return String(filePath || '')
+    .replace(/^\/+/, '')
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+}
+
+function summarizeFetchError(err) {
+  const msg = String((err && err.message) || err || 'unknown error');
+  const rl = msg.match(/HTTP (403|429)\b[^\n]*rate limit/i);
+  if (rl) return `GitHub API HTTP ${rl[1]} rate limit`;
+  const http = msg.match(/HTTP (\d{3})\b/);
+  if (http) return `HTTP ${http[1]}`;
+  if (/timeout/i.test(msg)) return 'request timed out';
+  if (/ENOTFOUND|EAI_AGAIN/i.test(msg)) return 'DNS lookup failed';
+  if (/ECONNRESET|ECONNREFUSED|ETIMEDOUT/i.test(msg)) return 'network error';
+  return msg.slice(0, 80);
+}
+
+async function mapWithConcurrency(items, limit, fn) {
+  const out = new Array(items.length);
+  let idx = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (idx < items.length) {
+      const i = idx++;
+      try {
+        out[i] = { status: 'fulfilled', value: await fn(items[i], i) };
+      } catch (reason) {
+        out[i] = { status: 'rejected', reason };
+      }
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+function httpsGetText(url, headers = {}, timeoutMs = 15000, redirectsLeft = 5) {
   return new Promise((resolve, reject) => {
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(url);
+      if (parsedUrl.protocol !== 'https:') {
+        return reject(new Error(`Refusing non-HTTPS URL: ${parsedUrl.protocol}`));
+      }
+    } catch {
+      return reject(new Error(`Invalid URL: ${url}`));
+    }
     const opts = {
       headers: {
         'User-Agent': 'clew-code-web/1.0',
-        Accept: 'application/vnd.github+json',
         ...headers,
       },
       timeout: timeoutMs,
     };
     if (EXTRA_CA) opts.ca = EXTRA_CA;
-    const req = https.get(url, opts, (res) => {
+    const req = https.get(parsedUrl, opts, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
-        httpsGetText(res.headers.location, headers, timeoutMs).then(resolve, reject);
+        if (redirectsLeft <= 0) return reject(new Error(`Too many redirects fetching ${url}`));
+        let nextUrl;
+        try {
+          nextUrl = new URL(res.headers.location, parsedUrl);
+        } catch {
+          return reject(new Error(`Invalid redirect URL from ${url}`));
+        }
+        const nextHeaders = { ...headers };
+        if (nextUrl.origin !== parsedUrl.origin) {
+          for (const k of Object.keys(nextHeaders)) {
+            if (k.toLowerCase() === 'authorization') delete nextHeaders[k];
+          }
+        }
+        httpsGetText(nextUrl.toString(), nextHeaders, timeoutMs, redirectsLeft - 1).then(resolve, reject);
         return;
       }
       const chunks = [];
@@ -172,13 +235,16 @@ function httpsGetText(url, headers = {}, timeoutMs = 15000) {
       res.on('end', () => {
         const text = Buffer.concat(chunks).toString('utf8');
         if (res.statusCode < 200 || res.statusCode >= 300) {
-          return reject(new Error(`HTTP ${res.statusCode} from ${url}: ${text.slice(0, 180)}`));
+          const isRl = (res.statusCode === 403 || res.statusCode === 429)
+            && (res.headers['x-ratelimit-remaining'] === '0' || /rate limit/i.test(text));
+          const detail = isRl ? 'rate limit exceeded' : text.slice(0, 160);
+          return reject(new Error(`HTTP ${res.statusCode} from ${parsedUrl.hostname}: ${detail}`));
         }
         resolve(text);
       });
     });
     req.on('error', reject);
-    req.on('timeout', () => req.destroy(new Error(`Timeout fetching ${url}`)));
+    req.on('timeout', () => req.destroy(new Error(`Timeout fetching ${parsedUrl.hostname}`)));
   });
 }
 
@@ -187,23 +253,60 @@ async function httpsGetJson(url, headers = {}, timeoutMs = 15000) {
   return JSON.parse(text);
 }
 
-async function fetchGitHubFileJson(repo, filePath, ref) {
+// Primary: raw.githubusercontent.com (avoids api.github.com's 60 req/hr unauthenticated
+// limit on shared hosting egress IPs like Render).
+// Fallback: api.github.com/repos/.../contents/... (uses GITHUB_TOKEN/GH_TOKEN if set,
+// and works in restricted networks that allow api.github.com).
+async function fetchGitHubFileText(repo, filePath, ref) {
+  const encodedPath = encodeRepoPath(filePath);
+  const rawRef = ref ? encodeURIComponent(ref) : 'HEAD';
+  const rawUrl = `https://raw.githubusercontent.com/${repo}/${rawRef}/${encodedPath}`;
+  let rawErr = null;
+  try {
+    return await httpsGetText(rawUrl, { Accept: 'text/plain, application/json' }, 12000);
+  } catch (err) {
+    rawErr = err;
+  }
   const qs = ref ? `?ref=${encodeURIComponent(ref)}` : '';
-  const apiUrl = `https://api.github.com/repos/${repo}/contents/${filePath}${qs}`;
-  const text = await httpsGetText(apiUrl, { Accept: 'application/vnd.github.raw+json' });
-  return JSON.parse(text);
+  const apiUrl = `https://api.github.com/repos/${repo}/contents/${encodedPath}${qs}`;
+  try {
+    return await httpsGetText(apiUrl, {
+      Accept: 'application/vnd.github.raw+json',
+      ...githubAuthHeaders(),
+    }, 15000);
+  } catch (apiErr) {
+    // Prefer API error when it gives a clear status (e.g. 403 rate limit), else raw error
+    const apiMsg = String((apiErr && apiErr.message) || apiErr);
+    if (/HTTP \d{3}/.test(apiMsg)) throw apiErr;
+    throw rawErr || apiErr;
+  }
 }
 
-async function fetchGitHubFileText(repo, filePath, ref) {
-  const qs = ref ? `?ref=${encodeURIComponent(ref)}` : '';
-  const apiUrl = `https://api.github.com/repos/${repo}/contents/${filePath}${qs}`;
-  return httpsGetText(apiUrl, { Accept: 'application/vnd.github.raw+json' });
+async function fetchGitHubFileJson(repo, filePath, ref) {
+  const text = await fetchGitHubFileText(repo, filePath, ref);
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Retry once directly via api.github.com in case a proxy altered raw text
+    const encodedPath = encodeRepoPath(filePath);
+    const qs = ref ? `?ref=${encodeURIComponent(ref)}` : '';
+    const apiUrl = `https://api.github.com/repos/${repo}/contents/${encodedPath}${qs}`;
+    const apiText = await httpsGetText(apiUrl, {
+      Accept: 'application/vnd.github.raw+json',
+      ...githubAuthHeaders(),
+    }, 15000);
+    return JSON.parse(apiText);
+  }
 }
 
 async function fetchGitHubDirNames(repo, dirPath, ref) {
+  const encodedPath = encodeRepoPath(dirPath);
   const qs = ref ? `?ref=${encodeURIComponent(ref)}` : '';
-  const apiUrl = `https://api.github.com/repos/${repo}/contents/${dirPath}${qs}`;
-  const resp = await httpsGetJson(apiUrl);
+  const apiUrl = `https://api.github.com/repos/${repo}/contents/${encodedPath}${qs}`;
+  const resp = await httpsGetJson(apiUrl, {
+    Accept: 'application/vnd.github+json',
+    ...githubAuthHeaders(),
+  });
   if (!Array.isArray(resp)) return [];
   return resp.map((item) => ({ name: item.name, type: item.type }));
 }
@@ -754,21 +857,25 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     return { knownMkts, installedMap, enabledMap, mcpServers, marketplaces };
   }
 
-  async function fetchRemoteCatalog() {
+  async function fetchRemoteCatalog(existingCache = null) {
     const results = await Promise.allSettled([
       fetchGitHubFileJson('anthropics/claude-plugins-official', '.claude-plugin/marketplace.json'),
       fetchGitHubFileJson('anthropics/knowledge-work-plugins', '.claude-plugin/marketplace.json'),
       fetchGitHubFileJson('anthropics/claude-plugins-official', 'stats/plugin-installs.json', 'stats'),
     ]);
 
+    const prevSources = (existingCache && existingCache.sources) || {};
+    const prevEnriched = (existingCache && existingCache.enrichedMeta) || {};
+    const prevInstalls = (existingCache && existingCache.installs) || {};
     const cache = {
       version: CATALOG_CACHE_VERSION,
       fetchedAt: Date.now(),
       sources: {},
-      installs: {},
-      enrichedMeta: {},
+      installs: { ...prevInstalls },
+      enrichedMeta: { ...prevEnriched },
       warnings: [],
     };
+    const errors = [];
 
     const [officialR, kwpR, statsR] = results;
     if (officialR.status === 'fulfilled' && officialR.value && Array.isArray(officialR.value.plugins)) {
@@ -778,11 +885,13 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         owner: officialR.value.owner || { name: 'Anthropic' },
         plugins: officialR.value.plugins,
       };
-      // Enrich external_plugins/* (tiny set of ~14 entries) with real plugin.json & .mcp.json
-      const externals = officialR.value.plugins.filter(
-        (p) => typeof p.source === 'string' && p.source.replace(/^\.\//, '').startsWith('external_plugins/'),
-      );
-      await Promise.allSettled(externals.map(async (p) => {
+      // Enrich external_plugins/* not yet cached, capped at concurrency 4
+      const externals = officialR.value.plugins.filter((p) => {
+        if (typeof p.source !== 'string') return false;
+        if (!p.source.replace(/^\.\//, '').startsWith('external_plugins/')) return false;
+        return !cache.enrichedMeta[`${p.name}@claude-plugins-official`];
+      });
+      await mapWithConcurrency(externals, 4, async (p) => {
         const sub = p.source.replace(/^\.\//, '').replace(/\/+$/, '');
         const [mR, mcpR] = await Promise.allSettled([
           fetchGitHubFileJson('anthropics/claude-plugins-official', `${sub}/.claude-plugin/plugin.json`),
@@ -801,9 +910,15 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         if (Object.keys(meta).length) {
           cache.enrichedMeta[`${p.name}@claude-plugins-official`] = meta;
         }
-      }));
+      });
     } else {
-      cache.warnings.push('Could not refresh anthropics/claude-plugins-official.');
+      const reason = officialR.status === 'rejected' ? summarizeFetchError(officialR.reason) : 'invalid manifest';
+      console.warn(`[plugins] failed to fetch claude-plugins-official: ${officialR.status === 'rejected' ? (officialR.reason?.message || officialR.reason) : reason}`);
+      errors.push(`claude-plugins-official: ${reason}`);
+      if (prevSources['claude-plugins-official']) {
+        cache.sources['claude-plugins-official'] = prevSources['claude-plugins-official'];
+      }
+      cache.warnings.push(`Could not refresh anthropics/claude-plugins-official (${reason}).`);
     }
 
     if (kwpR.status === 'fulfilled' && kwpR.value && Array.isArray(kwpR.value.plugins)) {
@@ -814,7 +929,13 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         plugins: kwpR.value.plugins,
       };
     } else {
-      cache.warnings.push('Could not refresh anthropics/knowledge-work-plugins.');
+      const reason = kwpR.status === 'rejected' ? summarizeFetchError(kwpR.reason) : 'invalid manifest';
+      console.warn(`[plugins] failed to fetch knowledge-work-plugins: ${kwpR.status === 'rejected' ? (kwpR.reason?.message || kwpR.reason) : reason}`);
+      errors.push(`knowledge-work-plugins: ${reason}`);
+      if (prevSources['knowledge-work-plugins']) {
+        cache.sources['knowledge-work-plugins'] = prevSources['knowledge-work-plugins'];
+      }
+      cache.warnings.push(`Could not refresh anthropics/knowledge-work-plugins (${reason}).`);
     }
 
     if (statsR.status === 'fulfilled' && statsR.value && Array.isArray(statsR.value.plugins)) {
@@ -825,12 +946,13 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
       }
     }
 
-    // Only overwrite cache if at least one remote source succeeded
-    if (Object.keys(cache.sources).length > 0) {
+    const gotFreshSource = (officialR.status === 'fulfilled' && officialR.value && Array.isArray(officialR.value.plugins))
+      || (kwpR.status === 'fulfilled' && kwpR.value && Array.isArray(kwpR.value.plugins));
+    if (gotFreshSource) {
       safeWriteJson(getCatalogCachePath(), cache);
-      return cache;
+      return { cache, error: '' };
     }
-    return null;
+    return { cache: null, error: errors.join('; ') || 'remote catalog unavailable' };
   }
 
   async function loadCatalogCache(forceRefresh = false) {
@@ -843,11 +965,26 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     if (fresh && !forceRefresh) return existing;
 
     if (!inflightCatalog) {
-      inflightCatalog = fetchRemoteCatalog().finally(() => { inflightCatalog = null; });
+      inflightCatalog = fetchRemoteCatalog(existing).finally(() => { inflightCatalog = null; });
     }
-    const fetched = await inflightCatalog;
+    const { cache: fetched, error } = await inflightCatalog;
     if (fetched) return fetched;
-    return existing || { version: CATALOG_CACHE_VERSION, fetchedAt: 0, sources: {}, installs: {}, enrichedMeta: {}, warnings: ['Offline — showing local marketplaces only.'] };
+    const reason = error ? ` (${error})` : '';
+    if (existing && existing.sources && Object.keys(existing.sources).length > 0) {
+      return {
+        ...existing,
+        warnings: [`Could not refresh catalog${reason} — showing cached plugins.`],
+      };
+    }
+    return {
+      version: CATALOG_CACHE_VERSION,
+      fetchedAt: 0,
+      sources: {},
+      installs: {},
+      enrichedMeta: {},
+      warnings: [`Could not load Anthropic catalog${reason}.`],
+      _emptyRemote: true,
+    };
   }
 
   async function buildCatalogResponse(forceRefresh = false) {

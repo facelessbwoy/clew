@@ -1062,8 +1062,19 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     const warnings = (st.catalog && st.catalog.warnings) || [];
     if (warnings.length) {
       const wb = document.createElement('div');
-      wb.className = 'pl-info-banner';
-      wb.textContent = warnings.join(' ');
+      wb.className = 'pl-info-banner pl-warn-banner';
+      const wTxt = document.createElement('span');
+      wTxt.textContent = warnings.join(' ');
+      wb.append(wTxt);
+      if (((st.catalog && st.catalog.plugins) || []).length === 0) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'pl-btn-secondary pl-warn-retry';
+        retry.textContent = st.loading ? 'Retrying…' : 'Retry';
+        retry.disabled = st.loading;
+        retry.addEventListener('click', () => loadCatalog(true));
+        wb.append(retry);
+      }
       slot.append(wb);
     }
 
