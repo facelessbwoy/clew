@@ -18,14 +18,19 @@
   flex: 0 0 24px;
 }
 
-.msg-att-images.is-single .msg-att-photo {
+.msg-user-atts.is-single-image .msg-att-photo {
   max-width: 220px;
   max-height: 200px;
 }
 
-.msg-att-images.is-multi .msg-att-photo {
+.msg-user-atts.is-images-only .msg-att-photo {
   width: 104px;
   height: 104px;
+}
+
+.msg-user-atts.is-mixed .msg-att-photo {
+  width: 58px;
+  height: 58px;
 }
 
 .msg-file-card {
