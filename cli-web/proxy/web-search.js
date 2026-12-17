@@ -6,10 +6,16 @@ const { estimateInputTokens, estimateTextTokens } = require('./tokens');
 const { makeMessageId, writeSseEvent } = require('./sse');
 
 const DEFAULT_TAVILY_API_URL = 'https://api.tavily.com';
+const DEFAULT_FIRECRAWL_API_URL = 'https://api.firecrawl.dev';
 const DEFAULT_MAX_RESULTS = 8;
 const DEFAULT_TIMEOUT_MS = 20000;
 const MAX_SNIPPET_CHARS = 320;
 const MAX_ANSWER_CHARS = 4000;
+
+// Round-robin rotation across search providers so no single free tier
+// (Tavily keyless/Researcher, Firecrawl free/keyless) absorbs every request.
+const SUPPORTED_SEARCH_PROVIDERS = ['tavily', 'firecrawl'];
+let rotationCursor = 0;
 
 function makeServerToolUseId() {
   return `srvtoolu_${crypto.randomBytes(10).toString('hex')}`;
@@ -129,6 +135,58 @@ function resolveTavilyConfig() {
     baseUrl,
     mode: apiKey ? 'api_key' : 'keyless',
   };
+}
+
+function resolveFirecrawlConfig() {
+  const apiKey = String(getRuntimeKey('firecrawl') || process.env.FIRECRAWL_API_KEY || '').trim();
+  const baseUrl = String(process.env.FIRECRAWL_API_URL || DEFAULT_FIRECRAWL_API_URL).trim().replace(/\/+$/, '');
+  return {
+    apiKey,
+    baseUrl,
+    mode: apiKey ? 'api_key' : 'keyless',
+  };
+}
+
+function buildFirecrawlPayload(query, searchTool = {}) {
+  const rawMax = Number(process.env.FIRECRAWL_MAX_RESULTS || searchTool.max_uses || DEFAULT_MAX_RESULTS);
+  const limit = Math.max(1, Math.min(10, Number.isFinite(rawMax) ? Math.floor(rawMax) : DEFAULT_MAX_RESULTS));
+
+  const payload = {
+    query: String(query || '').trim(),
+    limit,
+    sources: [{ type: 'web' }],
+  };
+
+  const allowed = normalizeDomainList(searchTool.allowed_domains);
+  const blocked = normalizeDomainList(searchTool.blocked_domains);
+  // Firecrawl v2/search uses camelCase domain filters.
+  if (allowed.length > 0) payload.includeDomains = allowed;
+  if (blocked.length > 0) payload.excludeDomains = blocked;
+  return payload;
+}
+
+// Resolve the round-robin attempt order for one request. The cursor advances
+// every request so successive searches rotate across configured providers;
+// if the chosen provider fails, the remaining providers are tried in order.
+function resolveProviderOrder() {
+  const raw = String(process.env.WEB_SEARCH_PROVIDERS || '').trim();
+  const list = (raw || 'tavily,firecrawl')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((p) => SUPPORTED_SEARCH_PROVIDERS.includes(p));
+  const order = [...new Set(list)];
+  return order.length > 0 ? order : [...SUPPORTED_SEARCH_PROVIDERS];
+}
+
+function nextProviderOrder() {
+  const order = resolveProviderOrder();
+  const start = ((rotationCursor % order.length) + order.length) % order.length;
+  rotationCursor += 1;
+  return [...order.slice(start), ...order.slice(0, start)];
+}
+
+function resetWebSearchRotation() {
+  rotationCursor = 0;
 }
 
 function mapHttpErrorCode(status) {
@@ -302,6 +360,201 @@ async function executeTavilySearch({ query, searchTool, signal, fetchImpl = glob
   }
 }
 
+// Firecrawl v2/search (https://docs.firecrawl.dev/api-reference/endpoint/search):
+// POST {baseUrl}/v2/search with { query, limit, sources, includeDomains, excludeDomains }.
+// Auth: Authorization: Bearer <key> when configured; keyless requests must OMIT the
+// header entirely (an empty Bearer token returns 401). Free tier: 1,000 credits/mo,
+// search = 2 credits per 10 results, 10 req/min; keyless is capped per IP/day.
+async function executeFirecrawlSearch({ query, searchTool, signal, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  const cleanQuery = String(query || '').trim();
+  if (cleanQuery.length < 2) {
+    return {
+      ok: false,
+      query: cleanQuery,
+      mode: resolveFirecrawlConfig().mode,
+      status: 400,
+      errorCode: 'invalid_input',
+      message: 'Search query must be at least 2 characters.',
+    };
+  }
+  if (typeof fetchImpl !== 'function') {
+    return {
+      ok: false,
+      query: cleanQuery,
+      mode: resolveFirecrawlConfig().mode,
+      status: 500,
+      errorCode: 'unavailable',
+      message: 'Server runtime does not expose fetch().',
+    };
+  }
+
+  const cfg = resolveFirecrawlConfig();
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (cfg.apiKey) {
+    headers.Authorization = `Bearer ${cfg.apiKey}`;
+  }
+  // Keyless: omit Authorization completely (per Firecrawl rate-limits docs).
+
+  const ctrl = new AbortController();
+  const onParentAbort = () => ctrl.abort(signal?.reason || 'aborted');
+  if (signal) {
+    if (signal.aborted) {
+      return {
+        ok: false,
+        query: cleanQuery,
+        mode: cfg.mode,
+        status: 499,
+        errorCode: 'unavailable',
+        message: 'Search request aborted.',
+      };
+    }
+    signal.addEventListener('abort', onParentAbort, { once: true });
+  }
+  const timer = setTimeout(() => ctrl.abort('timeout'), timeoutMs);
+
+  try {
+    const res = await fetchImpl(`${cfg.baseUrl}/v2/search`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(buildFirecrawlPayload(cleanQuery, searchTool)),
+      signal: ctrl.signal,
+    });
+
+    if (!res.ok) {
+      let detail = `Firecrawl search returned HTTP ${res.status}`;
+      try {
+        const text = await res.text();
+        if (text) {
+          try {
+            const parsed = JSON.parse(text);
+            if (parsed?.error) detail = String(parsed.error);
+            else if (typeof parsed?.message === 'string') detail = parsed.message;
+            else if (typeof parsed?.detail === 'string') detail = parsed.detail;
+          } catch {
+            detail = text.slice(0, 240);
+          }
+        }
+      } catch {
+        // ignore body read errors
+      }
+      if (cfg.mode === 'keyless' && (res.status === 401 || res.status === 403 || res.status === 429)) {
+        detail += ' (Firecrawl keyless mode may be rate-limited — set FIRECRAWL_API_KEY for the 1,000 free monthly credits.)';
+      }
+      return {
+        ok: false,
+        query: cleanQuery,
+        mode: cfg.mode,
+        status: res.status,
+        errorCode: mapHttpErrorCode(res.status),
+        message: detail,
+      };
+    }
+
+    const data = await res.json();
+    const rawResults = Array.isArray(data?.data?.web) ? data.data.web : [];
+    const normalizedHits = [];
+    const snippets = [];
+    const seenUrls = new Set();
+
+    for (const r of rawResults) {
+      const url = String(r?.url || '').trim();
+      if (!url || !/^https?:\/\//i.test(url) || seenUrls.has(url)) continue;
+      seenUrls.add(url);
+      const title = String(r?.title || url).trim().slice(0, 240);
+      const hit = {
+        type: 'web_search_result',
+        title,
+        url,
+        encrypted_content: '',
+      };
+      const age = typeof r?.publishedDate === 'string' && r.publishedDate.trim()
+        ? r.publishedDate.trim()
+        : (typeof r?.metadata?.publishedDate === 'string' ? r.metadata.publishedDate.trim() : '');
+      if (age) hit.page_age = age;
+      normalizedHits.push(hit);
+      const snip = formatSnippet(r?.description || r?.markdown);
+      if (snip) snippets.push({ url, title, snippet: snip });
+    }
+
+    const filteredHits = filterByDomains(
+      normalizedHits,
+      searchTool?.allowed_domains,
+      searchTool?.blocked_domains,
+    );
+    const allowedUrls = new Set(filteredHits.map((h) => h.url));
+    const filteredSnippets = snippets.filter((s) => allowedUrls.has(s.url));
+
+    return {
+      ok: true,
+      query: cleanQuery,
+      mode: cfg.mode,
+      status: 200,
+      answer: '',
+      hits: filteredHits,
+      snippets: filteredSnippets,
+    };
+  } catch (err) {
+    const isTimeout = err?.name === 'AbortError' && ctrl.signal.reason === 'timeout';
+    const isCallerAbort = Boolean(signal?.aborted);
+    return {
+      ok: false,
+      query: cleanQuery,
+      mode: cfg.mode,
+      status: isCallerAbort ? 499 : (isTimeout ? 504 : 502),
+      errorCode: 'unavailable',
+      message: isCallerAbort
+        ? 'Search request aborted.'
+        : (isTimeout
+          ? `Firecrawl search timed out after ${timeoutMs}ms.`
+          : `Firecrawl search failed: ${err?.message || String(err)}`),
+    };
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', onParentAbort);
+  }
+}
+
+// Round-robin executor: rotate starting provider per request (rate-limit spread),
+// then fail over to the remaining providers if the chosen one errors.
+async function executeSearchRotating({ query, searchTool, signal, fetchImpl, timeoutMs } = {}) {
+  const order = nextProviderOrder();
+  const attempts = [];
+  let lastFailure = null;
+
+  for (const provider of order) {
+    if (signal?.aborted) break;
+    const exec = provider === 'firecrawl' ? executeFirecrawlSearch : executeTavilySearch;
+    const result = await exec({ query, searchTool, signal, fetchImpl, timeoutMs });
+    if (result.ok) {
+      return { ...result, provider, attempts };
+    }
+    attempts.push({ provider, status: result.status, errorCode: result.errorCode });
+    // Caller abort / invalid input won't improve by retrying another provider.
+    if (result.status === 499 || result.errorCode === 'invalid_input') {
+      lastFailure = { ...result, provider, attempts };
+      break;
+    }
+    lastFailure = { ...result, provider, attempts };
+  }
+
+  if (!lastFailure) {
+    return {
+      ok: false,
+      query: String(query || '').trim(),
+      mode: 'keyless',
+      status: 499,
+      errorCode: 'unavailable',
+      message: 'Search request aborted.',
+      provider: order[0],
+      attempts,
+    };
+  }
+  return lastFailure;
+}
+
 function formatSummaryText(result) {
   if (!result.ok) {
     return `Web search failed (${result.errorCode}): ${result.message}`;
@@ -460,7 +713,7 @@ async function handleWebSearchRequest({ res, anthropicReq, searchTool, signal, f
   const query = extractSearchQuery(anthropicReq);
   const inputTokens = estimateInputTokens(anthropicReq);
   const requestedModel = anthropicReq?.model || 'web-search-proxy';
-  const result = await executeTavilySearch({ query, searchTool, signal, fetchImpl });
+  const result = await executeSearchRotating({ query, searchTool, signal, fetchImpl });
 
   if (signal?.aborted) {
     if (!res.writableEnded) res.end();
@@ -470,6 +723,7 @@ async function handleWebSearchRequest({ res, anthropicReq, searchTool, signal, f
         query,
         hits: 0,
         mode: result.mode,
+        provider: result.provider || '',
         errorCode: 'aborted',
       });
     }
@@ -501,6 +755,8 @@ async function handleWebSearchRequest({ res, anthropicReq, searchTool, signal, f
       query,
       hits: result.ok ? result.hits.length : 0,
       mode: result.mode,
+      provider: result.provider || '',
+      attempts: Array.isArray(result.attempts) ? result.attempts : [],
       errorCode: result.ok ? '' : result.errorCode,
     });
   }
@@ -514,6 +770,13 @@ module.exports = {
   buildTavilyPayload,
   resolveTavilyConfig,
   executeTavilySearch,
+  buildFirecrawlPayload,
+  resolveFirecrawlConfig,
+  executeFirecrawlSearch,
+  resolveProviderOrder,
+  nextProviderOrder,
+  resetWebSearchRotation,
+  executeSearchRotating,
   buildSearchAnthropicMessage,
   emitSearchAnthropicSse,
   handleWebSearchRequest,

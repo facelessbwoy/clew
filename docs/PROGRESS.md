@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#50**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#51**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -74,7 +74,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#47** | `49d4d38` | Modular queue UI (`modules/queueUi/`, `styles/{,mobile/,desktop/}queue.css`), `↑ Send` / `⋯` row actions, and busy split send pill `[ ↑ \| ▾ ]`. |
 | **#48** | `59bd87c` | Hide redundant inline Stop button while typing a queued message and make `↑ Send` / `⋯` queue buttons borderless. |
 | **#49** | `7d4009b` | Send queued messages individually (`messageQueue.dequeue()` instead of `drainBatch()`) and wire graceful resumable `control_request` `{ subtype: 'interrupt' }` interrupts to `clew-code`. |
-| **#50** | _this PR_ | Enable real-time `WebSearch` (Tavily proxy interceptor in `cli-web/proxy/web-search.js`, API key + keyless mode) and `WebFetch` (`skipWebFetchPreflight: true` in isolated `settings.json`). |
+| **#50** | `e805dd4` | Enable real-time `WebSearch` (Tavily proxy interceptor in `cli-web/proxy/web-search.js`, API key + keyless mode) and `WebFetch` (`skipWebFetchPreflight: true` in isolated `settings.json`). |
+| **#51** | _this PR_ | Add Firecrawl as backup search provider (1,000 free credits/mo, keyless fallback) with round-robin rotation + failover across Tavily ↔ Firecrawl (`WEB_SEARCH_PROVIDERS`). |
 
 ---
 
@@ -183,6 +184,19 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 - **`render.yaml`**: documents optional `TAVILY_API_KEY` (`sync: false`) alongside `NVIDIA_API_KEY` and `ANTHROPIC_API_KEY`.
 - **`cli-web/proxy/test/web-search.test.js`**: 9 unit + loopback router tests covering tool detection, query extraction, domain filtering, keyless vs runtime-key auth, HTTP error mapping, SSE & JSON framing, and full `createProxyHandler` interception.
 
+### 7.2b Firecrawl Backup + Round-Robin Rotation (PR #51)
+- **Motivation:** Tavily's free tiers are rate-limited (keyless per-IP/day; Researcher 1,000 credits/mo). Firecrawl's free plan gives **1,000 credits/month refreshed monthly, no card** (search = 2 credits per 10 results, 10 req/min on `/search`; keyless access capped per IP/day) — a backup that refills instead of running out once.
+- **`executeFirecrawlSearch()`** in `cli-web/proxy/web-search.js`:
+  - `POST {FIRECRAWL_API_URL|https://api.firecrawl.dev}/v2/search` with `{ query, limit, sources: [{ type: 'web' }], includeDomains?, excludeDomains? }` (camelCase domain filters per Firecrawl v2 schema).
+  - Auth: `Authorization: Bearer <key>` when `FIRECRAWL_API_KEY` (env) or RAM key `'firecrawl'` is configured; **keyless omits `Authorization` entirely** (Firecrawl returns 401 on an empty Bearer token).
+  - Maps `data.web[]` → Anthropic `web_search_result` hits + snippets (`description`/`markdown`), local subdomain domain-filtering, shared 20s timeout/abort, HTTP error mapping (`429`→`too_many_requests`, `400`/`422`→`invalid_input`, else `unavailable`).
+- **`executeSearchRotating()` — round-robin + failover:**
+  - Provider order from `WEB_SEARCH_PROVIDERS` (default `tavily,firecrawl`); cursor advances **every request** so successive searches alternate providers and neither free tier absorbs all traffic.
+  - If the chosen provider fails (429/5xx/timeout), the **next provider is tried immediately** (attempts recorded, e.g. `tries=[tavily:429 -> firecrawl:200]` in proxy logs); `invalid_input` and caller aborts short-circuit without wasting the backup quota.
+  - `handleWebSearchRequest()` now routes through the rotating executor; router log line includes `via=<provider>`.
+- **Env vars added:** `FIRECRAWL_API_KEY` (optional, `render.yaml` `sync: false`), `FIRECRAWL_API_URL` (default `https://api.firecrawl.dev`), `FIRECRAWL_MAX_RESULTS` (`1..10`, default `8`), `WEB_SEARCH_PROVIDERS` (default `tavily,firecrawl`; set to a single provider to pin).
+- **Scope note:** only `/search` (Tavily) and `/v2/search` (Firecrawl) are used — no scrape/crawl/extract/agent endpoints. `WebFetch` does **not** use Tavily/Firecrawl at all: it fetches the target URL directly via `axios.get()` + `turndown` (now unblocked by `skipWebFetchPreflight: true`).
+
 ### 7.3 Tavily `SKILL.md` Setup Note
 - Read `https://tavily.com/agent-setup/SKILL.md` and implemented its **Path B / Path E** product integration pattern (direct Tavily REST API `POST https://api.tavily.com/search`, supporting both `TAVILY_API_KEY` Bearer auth and `X-Tavily-Access-Mode: keyless`).
 - Global CLI onboarding steps in `SKILL.md` (`npm install -g @tavily/cli`, interactive browser `tvly login`, `npx skills add tavily-ai/skills --global --yes`) were **not** run in this sandbox because outbound access only allows GitHub/npm/PyPI (so `api.tavily.com` and browser OAuth are unreachable here) and product integrations should call the REST API directly rather than shelling out to a CLI.
@@ -201,6 +215,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 - `node cli-web/proxy/test/proxy.test.js`: **passed** (no regressions in NIM proxy).
 - **Real `clew-code/dist/main.js` E2E loopback test** (real binary → `/proxy/nim/effort/high` → `web-search.js` → mock Tavily `/search` → mock NIM SSE): exited `0`, `tavilyCalls=1`, `nimCalls=2`, `sawToolResultWithUrl=true`, `nimSawTavilyUrl=true`, `nimSawTavilyAnswer=true`, `subtype='success'`.
 - Live outbound calls to `https://api.tavily.com/search` were **not** executed in this sandbox due to the outbound host allowlist; verify a live query after Render redeploys (and set `TAVILY_API_KEY` on Render if keyless mode hits rate limits).
+- **PR #51 (Firecrawl + round-robin):** `node --test cli-web/proxy/test/web-search.test.js`: **16/16 passed** (Firecrawl payload/auth/429, rotation order, `WEB_SEARCH_PROVIDERS` override, Tavily-429→Firecrawl failover, router loopback request-1→Tavily / request-2→Firecrawl); `proxy.test.js` still passes; real `clew-code/dist/main.js` e2e re-run passed with `via=tavily` (first rotation slot) and `E2E_ROUND_ROBIN: {code:0, tavilyCalls:1, firecrawlCalls:0, nimCalls:2, subtype:'success'}`. Live outbound calls to `api.firecrawl.dev` also blocked by the sandbox allowlist — verify after Render redeploys.
 
 ### 7.6 Next Steps / Optional Follow-Ups
 - Expose an optional RAM-only Tavily API key input in the Settings panel (using the existing `key-store.js` `'tavily'` slot that `web-search.js` already reads).
