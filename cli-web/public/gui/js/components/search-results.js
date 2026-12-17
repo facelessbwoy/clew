@@ -56,6 +56,31 @@ function extractLinkArrays(text) {
   return links;
 }
 
+function normalizeProse(text) {
+  let out = String(text || '');
+  // Literal escapes from scraped/JSON content → real characters.
+  out = out
+    .replace(/\\n/g, '\n')
+    .replace(/\\t/g, ' ')
+    .replace(/\\"/g, '"')
+    .replace(/\\([[\]{}()])/g, '$1');
+  // Fenced code blobs in search snippets render as literal backtick junk —
+  // drop them (both closed and unterminated fences).
+  out = out.replace(/```[\s\S]*?(?:```|$)/g, ' ');
+  // Line cleanup: heading markers, markdown table separator rows, and
+  // mid-line "# heading" fragments left over from squashed page markdown.
+  out = out
+    .split('\n')
+    .map((line) => line
+      .replace(/^\s*#{1,6}\s*/, '')
+      .replace(/^\s*\|?[\s:|-]*[-:][\s:|-]*$/, ''))
+    .join('\n');
+  out = out.replace(/(^|\s)#{1,6}\s+/g, '$1');
+  // Squashed table separator runs (e.g. "||-|-|-|-||") are display junk.
+  out = out.replace(/(?:\|\s*-\s*){2,}/g, ' ').replace(/(?:\|\s*){2,}/g, '|');
+  return out;
+}
+
 /**
  * Parse raw WebSearch result text into { query, links, prose }.
  * `prose` is the remaining text (summaries, "No links found.", …) with the
@@ -99,7 +124,7 @@ export function parseWebSearchResult(rawText) {
     if (end === -1) { prose = prose.slice(0, idx); break; }
     prose = prose.slice(0, idx) + prose.slice(end + 1);
   }
-  prose = prose
+  prose = normalizeProse(prose)
     .replace(/^\s*REMINDER:.*$/gm, '')
     .replace(/^\s*No links found\.\s*$/gim, '')
     .replace(/\n{3,}/g, '\n\n')

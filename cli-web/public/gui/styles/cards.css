@@ -534,6 +534,7 @@
   text-decoration: none;
   color: inherit;
   border: 1px solid transparent;
+  min-width: 0;
 }
 
 .search-result-row:hover {
@@ -574,20 +575,29 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
+/* Titles and URL breadcrumbs stay on ONE line, ellipsized on overflow */
 .search-result-title {
   font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
   color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .search-result-url {
   font-size: 11px;
   line-height: 1.4;
   color: var(--fg-muted);
-  word-break: break-all;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .search-results-prose {
@@ -658,11 +668,10 @@
 }
 .tool-md table {
   border-collapse: collapse;
-  margin: 8px 0;
+  margin: 0;
   font-size: 12px;
-  display: block;
-  overflow-x: auto;
-  max-width: 100%;
+  width: max-content;
+  min-width: 100%;
 }
 .tool-md th, .tool-md td {
   border: 1px solid var(--rule);

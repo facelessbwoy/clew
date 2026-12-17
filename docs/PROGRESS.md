@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#53**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#54**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -77,7 +77,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#50** | `e805dd4` | Enable real-time `WebSearch` (Tavily proxy interceptor in `cli-web/proxy/web-search.js`, API key + keyless mode) and `WebFetch` (`skipWebFetchPreflight: true` in isolated `settings.json`). |
 | **#51** | `ffe9521` | Add Firecrawl as backup search provider (1,000 free credits/mo, keyless fallback) with round-robin rotation + failover across Tavily ↔ Firecrawl (`WEB_SEARCH_PROVIDERS`). |
 | **#52** | `70a75ee` | Hard-cap Firecrawl searches at **5 results/query** (`FIRECRAWL_MAX_LIMIT = 5`) to stretch the 2-credits-per-10-results free-tier billing (2 queries ≈ 2 credits). |
-| **#53** | _this PR_ | GUI tool-card makeover: `Query:`/`Url:`/`Prompt:` labeled inputs, favicon search-style WebSearch results, markdown-rendered WebFetch output, app-wide markdown via vendored markdown-it (no CDN). |
+| **#53** | `6b0ff39` | GUI tool-card makeover: `Query:`/`Url:`/`Prompt:` labeled inputs, favicon search-style WebSearch results, markdown-rendered WebFetch output, app-wide markdown via vendored markdown-it (no CDN). |
+| **#54** | _this PR_ | Search-result display polish: one-line ellipsized titles/URLs, sanitization of malformed extracted markdown in WebSearch snippets/prose, scrollable rounded-corner tables with hidden scrollbars on mobile. |
 
 ---
 
@@ -283,3 +284,14 @@ Tool cards showed raw JSON for WebSearch/WebFetch inputs and raw text (including
 - Favicon source is Google's s2 favicon service with a graceful letter-badge fallback — swap for a self-hosted/favicon proxy if a privacy preference comes up.
 - `permission-card.js` (permission prompts) already renders generic key/value rows; left as-is — it was never showing tool results.
 - Raw JSON fallback remains for any other tool name (deliberate: Bash/Write/etc. have dedicated displays already).
+
+### 8.9 Search-Result Display Polish & Snippet Sanitization (PR #54)
+Follow-up on the live Render screenshots (mobile, `Screenshot_20261217-2005*`/`200709`):
+- **One-line results:** `.search-result-title` / `.search-result-url` → `white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%`; `.search-result-body` → `flex:1 1 auto` + `min-width:0`, row → `min-width:0` (flex ellipsis preconditions).
+- **Snippets/prose sanitation** — the extractor squashed page markdown (headings, fences, JSON blobs, pipe tables) into one-line bullets like `- **Title**: # H1 ## H2 ```py …``` ||-|-|-|-||`:
+  - `formatSnippet()` (proxy, exported): unescape (`\n`,`\t`,`\"`,`\[`,`\{`,`\]`,`\}`,`\(`,`)`) → drop fences (closed + unterminated) → per-line strip `^#+ ` and separator-only rows → strip `**bold**` and mid-line `#+ ` → remove `(?:\|\s*-\s*){2,}` separator runs and merge `(?:\|\s*){2,}` pipe runs → whitespace-collapse → 320-char truncation.
+  - `formatSummaryText()`: bullet titles scrubbed of `` * ` # `` before bolding.
+  - GUI `normalizeProse()` (display defense for old transcripts): same unescape/fence/heading/separator pass inside `parseWebSearchResult`.
+- **Tables:** `md.renderer.rules.table_open/table_close` wrap output in `<div class="md-table-wrap">`; `.md-table-wrap` (messages.css, shared by `.msg-text` and `.tool-md`) = `border-radius:10px; overflow-x:auto` (clips square table corners → soft rounded edge) + `scrollbar-width:none; -ms-overflow-style:none; -webkit-overflow-scrolling:touch; ::-webkit-scrollbar{display:none}`; table = `width:max-content; min-width:100%` → natural column widths, wrapper scrolls on mobile, no visible scrollbar.
+- **Cache-busts:** `main.js?v=53`, `cards.css?v=15`, `messages.css?v=11`.
+- **Verification:** `gui-markdown.test.js` **7/7**, `web-search.test.js` **19/19** (26/26 combined) + `proxy.test.js` + `node --check` on `web-search.js`/`server.js`; table-wrap e2e render check passed. Test inputs for backslash-heavy cases are built with `String.fromCharCode(92)` to stay immune to shell/tool escaping layers.

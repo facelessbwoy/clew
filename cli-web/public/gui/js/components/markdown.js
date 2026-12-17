@@ -45,6 +45,11 @@ md.renderer.rules.code_block = (tokens, idx) => {
   return renderCodeBlock('', codeLines);
 };
 
+// Tables get a horizontally-scrollable wrapper (rounded corners, hidden
+// scrollbar) so wide tables stay readable on narrow/mobile viewports.
+md.renderer.rules.table_open = () => '<div class="md-table-wrap"><table>';
+md.renderer.rules.table_close = () => '</table></div>';
+
 // External links open in a new tab
 const defaultLinkOpen = md.renderer.rules.link_open
   || ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));

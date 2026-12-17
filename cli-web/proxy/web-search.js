@@ -201,7 +201,30 @@ function mapHttpErrorCode(status) {
 }
 
 function formatSnippet(raw) {
-  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+  let clean = String(raw || '');
+  if (!clean) return '';
+  // Scraped content often carries literal escapes (JSON blobs, escaped MD) —
+  // turn them back into real characters before anything renders them.
+  clean = clean
+    .replace(/\\n/g, '\n')
+    .replace(/\\t/g, ' ')
+    .replace(/\\"/g, '"')
+    .replace(/\\([[\]{}()])/g, '$1');
+  // Drop fenced code blocks entirely — code blobs are display junk in a snippet.
+  clean = clean.replace(/```[\s\S]*?(?:```|$)/g, ' ');
+  // Line cleanup: heading markers and markdown table separator rows.
+  clean = clean
+    .split('\n')
+    .map((line) => line
+      .replace(/^\s*#{1,6}\s*/, '')
+      .replace(/^\s*\|?[\s:|-]*[-:][\s:|-]*$/, ''))
+    .join('\n');
+  // Bold/heading markers mid-line become literal junk once squashed to one line.
+  clean = clean.replace(/\*\*([^*]+)\*\*/g, '$1');
+  clean = clean.replace(/(^|\s)#{1,6}\s+/g, '$1');
+  // Squashed table separator runs (e.g. "||-|-|-|-||") are display junk.
+  clean = clean.replace(/(?:\|\s*-\s*){2,}/g, ' ').replace(/(?:\|\s*){2,}/g, '|');
+  clean = clean.replace(/\s+/g, ' ').trim();
   if (!clean) return '';
   return clean.length > MAX_SNIPPET_CHARS ? `${clean.slice(0, MAX_SNIPPET_CHARS - 1)}…` : clean;
 }
@@ -571,7 +594,15 @@ function formatSummaryText(result) {
   if (result.snippets?.length > 0) {
     const lines = result.snippets
       .slice(0, 8)
-      .map((s) => `- **${s.title}**: ${s.snippet}`);
+      .map((s) => {
+        // Title becomes the bullet's bold label — strip markdown meta chars
+        // so a stray '*' or '#' can't break the surrounding emphasis.
+        const title = String(s.title || '')
+          .replace(/[*`#]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        return `- **${title || s.url}**: ${s.snippet}`;
+      });
     sections.push(lines.join('\n'));
   } else if (!result.answer && result.hits.length === 0) {
     sections.push(`No search results found for "${result.query}".`);
@@ -770,6 +801,7 @@ async function handleWebSearchRequest({ res, anthropicReq, searchTool, signal, f
 module.exports = {
   findWebSearchTool,
   extractSearchQuery,
+  formatSnippet,
   normalizeDomainList,
   filterByDomains,
   buildTavilyPayload,
