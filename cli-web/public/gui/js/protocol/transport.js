@@ -32,6 +32,15 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange }) {
   let reconnectAttempt = 0;
   let pendingQueue = [];
   let listenersBound = false;
+  const pendingControl = new Map(); // request_id -> { resolve, reject, timer }
+
+  function rejectAllPendingControl(reason = 'Connection closed') {
+    for (const [id, p] of pendingControl.entries()) {
+      clearTimeout(p.timer);
+      pendingControl.delete(id);
+      p.reject(new Error(reason));
+    }
+  }
 
   function clearTimers() {
     if (keepaliveTimer) {
@@ -132,11 +141,64 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange }) {
       flushQueue(socket);
     };
     socket.onmessage = (ev) => {
-      if (ws === socket) onMessage(String(ev.data || ''));
+      if (ws !== socket) return;
+      const raw = String(ev.data || '');
+      let handledControl = false;
+      try {
+        const outer = JSON.parse(raw);
+        if (outer && outer.type === 'stdout' && typeof outer.data === 'string') {
+          const lines = outer.data.split('\n');
+          const passthrough = [];
+          for (const ln of lines) {
+            if (!ln.trim()) continue;
+            let resolved = false;
+            try {
+              const inner = JSON.parse(ln);
+              if (inner && inner.type === 'control_response' && inner.response && inner.response.request_id) {
+                const entry = pendingControl.get(inner.response.request_id);
+                if (entry) {
+                  clearTimeout(entry.timer);
+                  pendingControl.delete(inner.response.request_id);
+                  if (inner.response.subtype === 'error') {
+                    entry.reject(new Error(inner.response.error || 'Request failed'));
+                  } else {
+                    entry.resolve(inner.response.response || {});
+                  }
+                  resolved = true;
+                  handledControl = true;
+                }
+              }
+            } catch {}
+            if (!resolved) passthrough.push(ln);
+          }
+          if (handledControl) {
+            if (passthrough.length) {
+              onMessage(JSON.stringify({ ...outer, data: passthrough.join('\n') }));
+            }
+            return;
+          }
+        } else if (outer && outer.type === 'control_response' && outer.response && outer.response.request_id) {
+          const entry = pendingControl.get(outer.response.request_id);
+          if (entry) {
+            clearTimeout(entry.timer);
+            pendingControl.delete(outer.response.request_id);
+            if (outer.response.subtype === 'error') {
+              entry.reject(new Error(outer.response.error || 'Request failed'));
+            } else {
+              entry.resolve(outer.response.response || {});
+            }
+            return;
+          }
+        }
+      } catch {
+        // pass through raw line to onMessage
+      }
+      onMessage(raw);
     };
     socket.onclose = () => {
       if (ws !== socket) return;
       ws = null;
+      rejectAllPendingControl('Connection to Claude closed');
       if (keepaliveTimer) {
         clearInterval(keepaliveTimer);
         keepaliveTimer = null;
@@ -187,10 +249,42 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange }) {
     return false;
   }
 
+  function sendControlRequest(request, timeoutMs = 30000) {
+    return new Promise((resolve, reject) => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        return reject(new Error('Not connected to Claude session. Wait for reconnect and try again.'));
+      }
+      const reqId = `ctl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const timer = setTimeout(() => {
+        if (pendingControl.has(reqId)) {
+          pendingControl.delete(reqId);
+          reject(new Error('Request timed out'));
+        }
+      }, timeoutMs);
+      pendingControl.set(reqId, { resolve, reject, timer });
+      try {
+        ws.send(JSON.stringify({
+          type: 'control_request',
+          request_id: reqId,
+          request,
+        }));
+      } catch (err) {
+        clearTimeout(timer);
+        pendingControl.delete(reqId);
+        reject(err);
+      }
+    });
+  }
+
   return {
     connect,
     disconnect,
     isOpen: () => Boolean(ws && ws.readyState === WebSocket.OPEN),
+    getMcpStatus: () => sendControlRequest({ subtype: 'mcp_status' }, 15000),
+    mcpAuthenticate: (serverName) => sendControlRequest({ subtype: 'mcp_authenticate', serverName }, 45000),
+    mcpSubmitOAuthCallback: (serverName, callbackUrl) => sendControlRequest({ subtype: 'mcp_oauth_callback_url', serverName, callbackUrl }, 60000),
+    mcpReconnect: (serverName) => sendControlRequest({ subtype: 'mcp_reconnect', serverName }, 30000),
+    mcpClearAuth: (serverName) => sendControlRequest({ subtype: 'mcp_clear_auth', serverName }, 25000),
     sendUserMessage(text) {
       return sendJson({
         type: 'user',

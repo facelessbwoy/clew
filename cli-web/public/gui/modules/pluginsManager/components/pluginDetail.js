@@ -154,6 +154,15 @@ export function renderPluginDetail({
   onToggle,
   onUninstall,
   onCopyText,
+  oauthFlows = {},
+  authBusyServer = '',
+  envOpen = false,
+  onToggleEnvForm,
+  onSaveEnv,
+  onOAuthStart,
+  onOAuthSubmit,
+  onOAuthCancel,
+  onOAuthClear,
 }) {
   const wrap = document.createElement('div');
   wrap.className = 'pl-detail';
@@ -191,6 +200,18 @@ export function renderPluginDetail({
 
   const isBusy = busyId === plugin.pluginId;
   if (plugin.installed) {
+    if (plugin.needsSetup && plugin.enabled) {
+      const setupBtn = document.createElement('button');
+      setupBtn.type = 'button';
+      setupBtn.className = 'pl-btn-primary';
+      setupBtn.textContent = 'Finish setup';
+      setupBtn.addEventListener('click', () => {
+        const target = body.querySelector('.pl-connectors-anchor');
+        if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      actions.append(setupBtn);
+    }
+
     const toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
     toggleBtn.className = 'pl-btn-secondary';
@@ -206,6 +227,13 @@ export function renderPluginDetail({
     rmBtn.textContent = 'Uninstall';
     rmBtn.addEventListener('click', () => onUninstall(plugin));
     actions.append(rmBtn);
+  } else if (plugin.installSupported === false) {
+    const unavailBtn = document.createElement('button');
+    unavailBtn.type = 'button';
+    unavailBtn.className = 'pl-btn-secondary';
+    unavailBtn.disabled = true;
+    unavailBtn.textContent = 'Unavailable here';
+    actions.append(unavailBtn);
   } else {
     let selectedScope = 'user';
     const scopeSel = createCustomSelect({
@@ -275,6 +303,13 @@ export function renderPluginDetail({
 
   body.append(heroTop, titleWrap, divider, desc);
 
+  if (!plugin.installed && plugin.installSupported === false) {
+    const note = document.createElement('div');
+    note.className = 'pl-unsupported-note';
+    note.textContent = plugin.unsupportedReason || 'This plugin requires a local host command and cannot be installed in this environment.';
+    body.append(note);
+  }
+
   if (loadingDetail) {
     const loading = document.createElement('div');
     loading.className = 'pl-detail-loading';
@@ -282,11 +317,11 @@ export function renderPluginDetail({
     body.append(loading);
   }
 
-  // Real Connectors card matching 050029 structure (URL, Capabilities, Sign-in)
+  // Real Connectors card matching 050029 structure (URL, Capabilities, Sign-in, live OAuth & env key setup)
   const mcpList = (detail && Array.isArray(detail.mcpServers)) ? detail.mcpServers : [];
   if (mcpList.length) {
     const sec = document.createElement('div');
-    sec.className = 'pl-detail-section';
+    sec.className = 'pl-detail-section pl-connectors-anchor';
     const sh = document.createElement('div');
     sh.className = 'pl-section-h';
     sh.textContent = mcpList.length === 1 ? 'Connectors' : `Connectors (${mcpList.length})`;
@@ -308,9 +343,28 @@ export function renderPluginDetail({
       nm.textContent = srv.name;
       const stTxt = document.createElement('div');
       stTxt.className = 'pl-connector-status';
-      stTxt.textContent = plugin.installed
-        ? (plugin.enabled ? 'Installed · active' : 'Installed · disabled')
-        : 'Not installed';
+      if (!plugin.installed) {
+        stTxt.textContent = 'Not installed';
+      } else if (!plugin.enabled) {
+        stTxt.textContent = 'Installed · disabled';
+      } else if (srv.authMode === 'oauth') {
+        if (srv.authenticated) {
+          stTxt.textContent = 'Signed in · active';
+          stTxt.classList.add('is-ok');
+        } else if (srv.authExpired) {
+          stTxt.textContent = 'Sign-in expired';
+          stTxt.classList.add('is-warn');
+        } else {
+          stTxt.textContent = 'Needs sign-in';
+          stTxt.classList.add('is-warn');
+        }
+      } else if (Array.isArray(srv.missingEnvVars) && srv.missingEnvVars.length) {
+        stTxt.textContent = `Missing ${srv.missingEnvVars.length} required key${srv.missingEnvVars.length === 1 ? '' : 's'}`;
+        stTxt.classList.add('is-warn');
+      } else {
+        stTxt.textContent = 'Installed · active';
+        stTxt.classList.add('is-ok');
+      }
       nameStack.append(nm, stTxt);
       left.append(mini, nameStack);
 
@@ -333,7 +387,102 @@ export function renderPluginDetail({
       }
       card.append(makeCardField('Sign-in', formatAuthMode(srv)));
 
+      // Live OAuth sign-in panel (uses clew-code's native mcp_authenticate + mcp_oauth_callback_url)
+      if (plugin.installed && plugin.enabled && srv.authMode === 'oauth' && srv.scopedName) {
+        const flow = oauthFlows[srv.scopedName] || null;
+        const srvBusy = authBusyServer === srv.scopedName;
+        const authBar = document.createElement('div');
+        authBar.className = 'pl-auth-actions';
+
+        if (!flow) {
+          if (srv.authenticated) {
+            const reBtn = document.createElement('button');
+            reBtn.type = 'button';
+            reBtn.className = 'pl-btn-secondary';
+            reBtn.disabled = srvBusy;
+            reBtn.textContent = srvBusy ? 'Working…' : 'Reconnect';
+            reBtn.addEventListener('click', () => onOAuthStart && onOAuthStart(srv.scopedName));
+
+            const outBtn = document.createElement('button');
+            outBtn.type = 'button';
+            outBtn.className = 'pl-btn-danger';
+            outBtn.disabled = srvBusy;
+            outBtn.textContent = 'Sign out';
+            outBtn.addEventListener('click', () => onOAuthClear && onOAuthClear(srv.scopedName));
+            authBar.append(reBtn, outBtn);
+          } else {
+            const inBtn = document.createElement('button');
+            inBtn.type = 'button';
+            inBtn.className = 'pl-btn-primary';
+            inBtn.disabled = srvBusy;
+            inBtn.textContent = srvBusy ? 'Starting sign-in…' : (srv.authExpired ? 'Sign in again' : 'Sign in');
+            inBtn.addEventListener('click', () => onOAuthStart && onOAuthStart(srv.scopedName));
+            authBar.append(inBtn);
+          }
+          card.append(authBar);
+        } else {
+          const panel = document.createElement('div');
+          panel.className = 'pl-oauth-panel';
+          if (flow.stage === 'starting') {
+            const p = document.createElement('div');
+            p.className = 'pl-oauth-note';
+            p.textContent = 'Preparing OAuth authorization URL…';
+            panel.append(p);
+          } else {
+            const safeUrl = flow.authUrl && /^https?:\/\//i.test(flow.authUrl) ? flow.authUrl : '';
+            if (safeUrl) {
+              const openLink = document.createElement('a');
+              openLink.className = 'pl-btn-primary pl-oauth-open';
+              openLink.href = safeUrl;
+              openLink.target = '_blank';
+              openLink.rel = 'noopener noreferrer';
+              openLink.textContent = 'Open sign-in page ↗';
+              panel.append(openLink);
+            }
+            const note = document.createElement('div');
+            note.className = 'pl-oauth-note';
+            note.textContent = 'After authorizing in your browser, if it redirects to a localhost URL that cannot load here, paste that full redirect URL below:';
+            panel.append(note);
+
+            const cbInput = document.createElement('input');
+            cbInput.type = 'url';
+            cbInput.className = 'pl-input pl-oauth-input mono';
+            cbInput.placeholder = 'http://localhost:.../callback?code=...&state=...';
+            cbInput.autocomplete = 'off';
+            cbInput.spellcheck = false;
+            panel.append(cbInput);
+
+            if (flow.error) {
+              const errEl = document.createElement('div');
+              errEl.className = 'pl-oauth-err';
+              errEl.textContent = flow.error;
+              panel.append(errEl);
+            }
+
+            const btnRow = document.createElement('div');
+            btnRow.className = 'pl-auth-actions';
+            const doneBtn = document.createElement('button');
+            doneBtn.type = 'button';
+            doneBtn.className = 'pl-btn-primary';
+            doneBtn.disabled = flow.stage === 'submitting';
+            doneBtn.textContent = flow.stage === 'submitting' ? 'Completing…' : 'Complete sign-in';
+            doneBtn.addEventListener('click', () => {
+              if (onOAuthSubmit) onOAuthSubmit(srv.scopedName, cbInput.value.trim());
+            });
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'pl-btn-secondary';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.addEventListener('click', () => onOAuthCancel && onOAuthCancel(srv.scopedName));
+            btnRow.append(doneBtn, cancelBtn);
+            panel.append(btnRow);
+          }
+          card.append(panel);
+        }
+      }
+
       if (Array.isArray(srv.envVarsNeeded) && srv.envVarsNeeded.length) {
+        const cfgSet = new Set(srv.configuredEnvVars || []);
         const evWrap = document.createElement('div');
         evWrap.className = 'pl-conn-field';
         const lbl = document.createElement('div');
@@ -343,11 +492,62 @@ export function renderPluginDetail({
         chips.className = 'pl-chip-row';
         for (const ev of srv.envVarsNeeded) {
           const ch = document.createElement('span');
-          ch.className = 'pl-chip mono';
-          ch.textContent = ev;
+          const hasIt = plugin.installed && cfgSet.has(ev);
+          ch.className = `pl-chip mono${plugin.installed ? (hasIt ? ' is-ok' : ' is-warn') : ''}`;
+          ch.textContent = plugin.installed ? `${hasIt ? '✓ ' : ''}${ev}` : ev;
           chips.append(ch);
         }
         evWrap.append(lbl, chips);
+
+        if (plugin.installed && plugin.enabled) {
+          const keyAct = document.createElement('div');
+          keyAct.className = 'pl-auth-actions';
+          const cfgBtn = document.createElement('button');
+          cfgBtn.type = 'button';
+          cfgBtn.className = 'pl-btn-secondary';
+          cfgBtn.textContent = envOpen ? 'Hide key setup' : 'Configure keys';
+          cfgBtn.addEventListener('click', () => onToggleEnvForm && onToggleEnvForm());
+          keyAct.append(cfgBtn);
+          evWrap.append(keyAct);
+
+          if (envOpen) {
+            const form = document.createElement('div');
+            form.className = 'pl-oauth-panel';
+            const inputs = {};
+            for (const ev of srv.envVarsNeeded) {
+              const fld = document.createElement('label');
+              fld.className = 'pl-env-field';
+              const l = document.createElement('span');
+              l.className = 'pl-env-lbl mono';
+              l.textContent = cfgSet.has(ev) ? `${ev} (set — leave blank to keep)` : ev;
+              const inp = document.createElement('input');
+              inp.type = 'password';
+              inp.className = 'pl-input mono';
+              inp.autocomplete = 'off';
+              inp.placeholder = cfgSet.has(ev) ? '••••••••' : `Enter ${ev}`;
+              inputs[ev] = inp;
+              fld.append(l, inp);
+              form.append(fld);
+            }
+            const saveRow = document.createElement('div');
+            saveRow.className = 'pl-auth-actions';
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'pl-btn-primary';
+            saveBtn.textContent = 'Save keys';
+            saveBtn.addEventListener('click', () => {
+              const vars = {};
+              for (const [k, inp] of Object.entries(inputs)) {
+                const v = inp.value.trim();
+                if (v) vars[k] = v;
+              }
+              if (onSaveEnv) onSaveEnv(plugin, vars);
+            });
+            saveRow.append(saveBtn);
+            form.append(saveRow);
+            evWrap.append(form);
+          }
+        }
         card.append(evWrap);
       }
       sec.append(card);

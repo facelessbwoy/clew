@@ -13,6 +13,7 @@ import {
   installPlugin,
   removeCustomConnector,
   removeMarketplace,
+  savePluginEnv,
   setMarketplaceAutoUpdate,
   togglePlugin,
   uninstallPlugin,
@@ -32,7 +33,7 @@ import {
 } from './components/addMenu.js';
 import { renderMarketplacesModal } from './components/marketplacesSheet.js';
 
-export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChanged, onCreateWithClaude }) {
+export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChanged, onCreateWithClaude, mcpAuth }) {
   const st = {
     open: false,
     loading: false,
@@ -54,6 +55,9 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     subView: null, // null | 'add-menu' | 'mkt-choice' | 'add-repo' | 'add-connector' | 'create-plugin' | 'upload-plugin' | 'marketplaces' | 'official' | 'connectors-mgr'
     busyId: '',
     busyKey: '',
+    oauthFlows: {}, // scopedName -> { stage, authUrl, error }
+    authBusyServer: '',
+    envOpen: false,
     toast: null,
   };
 
@@ -234,13 +238,150 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     return sec;
   }
 
+  async function refreshCurrentDetail() {
+    if (!st.detailPluginId) return;
+    try {
+      const resp = await fetchPluginDetail(st.detailPluginId);
+      if (st.detailPluginId && resp && resp.detail) {
+        st.detailData = resp.detail;
+      }
+    } catch {}
+  }
+
+  async function handleOAuthStart(scopedName) {
+    if (!mcpAuth || !mcpAuth.isConnected || !mcpAuth.isConnected()) {
+      showToast('Connect to Claude session first to start OAuth sign-in.', true);
+      return;
+    }
+    st.authBusyServer = scopedName;
+    st.oauthFlows = { ...st.oauthFlows, [scopedName]: { stage: 'starting', authUrl: '', error: '' } };
+    render();
+    try {
+      const res = await mcpAuth.authenticate(scopedName);
+      if (res && res.requiresUserAction === false) {
+        const next = { ...st.oauthFlows };
+        delete next[scopedName];
+        st.oauthFlows = next;
+        await mcpAuth.reconnect(scopedName).catch(() => {});
+        const cat = await fetchCatalog();
+        applyCatalog(cat);
+        await refreshCurrentDetail();
+        showToast('Already authenticated & connected');
+      } else if (res && res.authUrl) {
+        st.oauthFlows = {
+          ...st.oauthFlows,
+          [scopedName]: { stage: 'waiting', authUrl: String(res.authUrl), error: '' },
+        };
+      } else {
+        throw new Error('Server did not return an OAuth URL');
+      }
+    } catch (err) {
+      const next = { ...st.oauthFlows };
+      delete next[scopedName];
+      st.oauthFlows = next;
+      showToast(err.message || 'OAuth sign-in failed to start', true);
+    } finally {
+      st.authBusyServer = '';
+      render();
+    }
+  }
+
+  async function handleOAuthSubmit(scopedName, callbackUrl) {
+    if (!callbackUrl || !/^https?:\/\//i.test(callbackUrl)) {
+      st.oauthFlows = {
+        ...st.oauthFlows,
+        [scopedName]: { ...(st.oauthFlows[scopedName] || {}), error: 'Paste the full redirect URL (starting with http:// or https://).' },
+      };
+      render();
+      return;
+    }
+    st.oauthFlows = {
+      ...st.oauthFlows,
+      [scopedName]: { ...(st.oauthFlows[scopedName] || {}), stage: 'submitting', error: '' },
+    };
+    render();
+    try {
+      await mcpAuth.submitCallback(scopedName, callbackUrl);
+      await mcpAuth.reconnect(scopedName).catch(() => {});
+      const next = { ...st.oauthFlows };
+      delete next[scopedName];
+      st.oauthFlows = next;
+      const cat = await fetchCatalog();
+      applyCatalog(cat);
+      await refreshCurrentDetail();
+      if (onPluginsChanged) onPluginsChanged();
+      showToast('Signed in & connected');
+    } catch (err) {
+      st.oauthFlows = {
+        ...st.oauthFlows,
+        [scopedName]: { ...(st.oauthFlows[scopedName] || {}), stage: 'waiting', error: err.message || 'Could not complete sign-in' },
+      };
+      render();
+    }
+  }
+
+  function handleOAuthCancel(scopedName) {
+    const next = { ...st.oauthFlows };
+    delete next[scopedName];
+    st.oauthFlows = next;
+    render();
+  }
+
+  async function handleOAuthClear(scopedName) {
+    if (!mcpAuth || !mcpAuth.isConnected || !mcpAuth.isConnected()) {
+      showToast('Connect to Claude session first to sign out.', true);
+      return;
+    }
+    st.authBusyServer = scopedName;
+    render();
+    try {
+      await mcpAuth.clearAuth(scopedName);
+      const cat = await fetchCatalog();
+      applyCatalog(cat);
+      await refreshCurrentDetail();
+      if (onPluginsChanged) onPluginsChanged();
+      showToast('Signed out');
+    } catch (err) {
+      showToast(err.message || 'Failed to sign out', true);
+    } finally {
+      st.authBusyServer = '';
+      render();
+    }
+  }
+
+  async function handleSaveEnv(plugin, vars) {
+    if (!vars || !Object.keys(vars).length) {
+      showToast('Enter at least one value to save.', true);
+      return;
+    }
+    st.busyId = plugin.pluginId;
+    render();
+    try {
+      const resp = await savePluginEnv(plugin.pluginId, vars);
+      if (resp && resp.catalog) applyCatalog(resp.catalog);
+      await refreshCurrentDetail();
+      st.envOpen = false;
+      if (onPluginsChanged) onPluginsChanged();
+      showToast(`Saved ${resp.updatedKeys.length} key${resp.updatedKeys.length === 1 ? '' : 's'}`);
+    } catch (err) {
+      showToast(err.message || 'Failed to save keys', true);
+    } finally {
+      st.busyId = '';
+      render();
+    }
+  }
+
   function render() {
     if (!st.open) {
       root.hidden = true;
       return;
     }
+    const prevScroll = root.querySelector('.pl-scroll');
+    const prevDetailId = root.getAttribute('data-detail-id') || '';
+    const keepScrollTop = prevScroll && prevDetailId === (st.detailPluginId || '') ? prevScroll.scrollTop : 0;
     root.hidden = false;
     root.className = 'pl-overlay';
+    root.setAttribute('data-detail-id', st.detailPluginId || '');
     root.innerHTML = '';
 
     const shell = document.createElement('div');
@@ -268,11 +409,21 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
           onBack: () => {
             st.detailPluginId = null;
             st.detailData = null;
+            st.envOpen = false;
             render();
           },
           onInstall: handleInstall,
           onToggle: handleToggle,
           onUninstall: handleUninstall,
+          oauthFlows: st.oauthFlows,
+          authBusyServer: st.authBusyServer,
+          envOpen: st.envOpen,
+          onToggleEnvForm: () => { st.envOpen = !st.envOpen; render(); },
+          onSaveEnv: handleSaveEnv,
+          onOAuthStart: handleOAuthStart,
+          onOAuthSubmit: handleOAuthSubmit,
+          onOAuthCancel: handleOAuthCancel,
+          onOAuthClear: handleOAuthClear,
           onCopyText: async (txt, msg) => {
             try {
               await navigator.clipboard.writeText(txt);
@@ -550,6 +701,11 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     renderToastOnly();
 
     root.append(shell);
+    if (keepScrollTop > 0) {
+      scroll.scrollTop = keepScrollTop;
+      const sticky = scroll.querySelector('.pl-sticky-top');
+      if (sticky) sticky.classList.toggle('is-scrolled', keepScrollTop > 6);
+    }
 
     // Sub-modals / bottom sheets
     const closeSub = () => { st.subView = null; render(); };

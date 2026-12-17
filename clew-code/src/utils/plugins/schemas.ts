@@ -1109,6 +1109,13 @@ export const PluginSourceSchema = lazySchema(() =>
       // See note on MarketplaceSourceSchema source:'git' re: .endsWith('.git')
       // — dropped to support Azure DevOps / CodeCommit URLs (gh-31256).
       url: z.string().describe('Full git repository URL (https:// or git@)'),
+      path: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          'Optional subdirectory within the git repository containing the plugin.',
+        ),
       ref: z
         .string()
         .optional()
@@ -1155,6 +1162,21 @@ export const PluginSourceSchema = lazySchema(() =>
         'Plugin located in a subdirectory of a larger repository (monorepo). ' +
           'Only the specified subdirectory is materialized; the rest of the repo is not downloaded.',
       ),
+    z
+      .object({
+        source: z.literal('command'),
+        command: z
+          .string()
+          .min(1)
+          .describe(
+            'Host command that resolves a local plugin directory path (e.g., xcrun agent plugin path).',
+          ),
+        mode: z
+          .enum(['link', 'copy'])
+          .optional()
+          .describe('Whether to link or copy the resolved directory.'),
+      })
+      .describe('Host-command plugin source resolved locally at install time.'),
     // TODO (future work) gist
     // TODO (future work) single file?
   ]),
