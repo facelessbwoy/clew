@@ -17,6 +17,32 @@
   background: var(--bg);
 }
 
+.gui-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Keep the top bar's sidebar toggle visible on Plugins (matches claude.ai/plugins) */
+.gui-shell.plugins-open .gui-header {
+  border-bottom-color: transparent;
+}
+
+.gui-shell.plugins-open .hdr-center,
+.gui-shell.plugins-open .hdr-folder-btn {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.gui-shell.plugins-open .gui-transcript,
+.gui-shell.plugins-open .gui-composer-wrap {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* Minimal 3-slot top bar: [sidebar]  [Chat Title ▾]  [folder] */
 .gui-header {
   position: relative;

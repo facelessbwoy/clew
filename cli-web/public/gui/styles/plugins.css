@@ -1,12 +1,15 @@
 /* Shared Plugins Manager styles (responsive splits live in mobile/ and desktop/) */
 .pl-overlay {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 56;
-  background: var(--scrim);
+  background: var(--bg);
   display: flex;
   align-items: stretch;
   justify-content: center;
+}
+
+.pl-overlay[hidden] {
+  display: none;
 }
 
 .pl-shell {

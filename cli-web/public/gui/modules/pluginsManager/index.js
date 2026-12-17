@@ -32,7 +32,7 @@ import {
 } from './components/addMenu.js';
 import { renderMarketplacesModal } from './components/marketplacesSheet.js';
 
-export function mountPluginsManager(root, { onClose, onPluginsChanged, onCreateWithClaude }) {
+export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChanged, onCreateWithClaude }) {
   const st = {
     open: false,
     loading: false,
@@ -837,6 +837,7 @@ export function mountPluginsManager(root, { onClose, onPluginsChanged, onCreateW
 
   function setOpen(open) {
     st.open = Boolean(open);
+    if (typeof onOpenChange === 'function') onOpenChange(st.open);
     if (st.open) {
       if (!st.catalog) loadCatalog(false);
       else render();

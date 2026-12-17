@@ -1,10 +1,10 @@
-/* Mobile Plugins Manager styles (<= 860px) — full-screen sheet & sticky header */
+/* Mobile Plugins Manager styles (<= 860px) — full-pane below top bar & sticky header */
 .pl-scroll {
   padding: 0;
 }
 
 .pl-browse-sticky {
-  padding: 14px 14px 10px;
+  padding: 6px 14px 10px;
 }
 
 .pl-browse-body {
@@ -12,7 +12,7 @@
 }
 
 .pl-detail-nav {
-  padding: 10px 14px;
+  padding: 8px 14px;
 }
 
 .pl-detail-body {

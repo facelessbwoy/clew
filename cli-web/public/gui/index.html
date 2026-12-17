@@ -21,24 +21,24 @@
   <link rel="preload" href="/vendor/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/vendor/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/gui/styles/tokens.css?v=5" />
-  <link rel="stylesheet" href="/gui/styles/layout.css?v=5" />
+  <link rel="stylesheet" href="/gui/styles/layout.css?v=6" />
   <link rel="stylesheet" href="/gui/styles/sidebar.css?v=5" />
   <link rel="stylesheet" href="/gui/styles/messages.css?v=8" />
   <link rel="stylesheet" href="/gui/styles/cards.css?v=13" />
   <link rel="stylesheet" href="/gui/styles/controls.css?v=8" />
   <link rel="stylesheet" href="/gui/styles/workspace.css?v=3" />
   <link rel="stylesheet" href="/gui/styles/mini-browser.css?v=2" />
-  <link rel="stylesheet" href="/gui/styles/plugins.css?v=3" />
+  <link rel="stylesheet" href="/gui/styles/plugins.css?v=4" />
   <link rel="stylesheet" href="/gui/styles/mobile/base.css?v=2" media="(max-width: 860px)" />
   <link rel="stylesheet" href="/gui/styles/mobile/sidebar.css?v=1" media="(max-width: 860px)" />
   <link rel="stylesheet" href="/gui/styles/mobile/cards.css?v=1" media="(max-width: 860px)" />
   <link rel="stylesheet" href="/gui/styles/mobile/workspace.css?v=3" media="(max-width: 860px)" />
-  <link rel="stylesheet" href="/gui/styles/mobile/plugins.css?v=3" media="(max-width: 860px)" />
+  <link rel="stylesheet" href="/gui/styles/mobile/plugins.css?v=4" media="(max-width: 860px)" />
   <link rel="stylesheet" href="/gui/styles/desktop/base.css?v=1" media="(min-width: 861px)" />
   <link rel="stylesheet" href="/gui/styles/desktop/sidebar.css?v=1" media="(min-width: 861px)" />
   <link rel="stylesheet" href="/gui/styles/desktop/cards.css?v=1" media="(min-width: 861px)" />
   <link rel="stylesheet" href="/gui/styles/desktop/workspace.css?v=3" media="(min-width: 861px)" />
-  <link rel="stylesheet" href="/gui/styles/desktop/plugins.css?v=3" media="(min-width: 861px)" />
+  <link rel="stylesheet" href="/gui/styles/desktop/plugins.css?v=4" media="(min-width: 861px)" />
 </head>
 <body>
   <div class="gui-shell" id="gui-shell">
@@ -47,16 +47,18 @@
 
     <div class="gui-main">
       <header class="gui-header" id="gui-header"></header>
-      <section class="gui-transcript" id="gui-transcript" aria-live="polite" aria-label="Conversation"></section>
-      <footer class="gui-composer-wrap" id="gui-composer-wrap"></footer>
+      <div class="gui-body">
+        <section class="gui-transcript" id="gui-transcript" aria-live="polite" aria-label="Conversation"></section>
+        <footer class="gui-composer-wrap" id="gui-composer-wrap"></footer>
+        <div id="gui-plugins-root" hidden></div>
+      </div>
     </div>
 
     <div class="gui-modal-root" id="gui-settings-root" hidden></div>
     <div class="gui-modal-root" id="gui-inspector-root" hidden></div>
     <div id="gui-workspace-root" hidden></div>
-    <div id="gui-plugins-root" hidden></div>
   </div>
 
-  <script type="module" src="/gui/js/main.js?v=28"></script>
+  <script type="module" src="/gui/js/main.js?v=29"></script>
 </body>
 </html>

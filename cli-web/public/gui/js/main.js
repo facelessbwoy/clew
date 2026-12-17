@@ -109,8 +109,16 @@ function setSidebarOpen(open) {
 scrim.addEventListener('click', () => setSidebarOpen(false));
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (pluginsManager.isOpen() && pluginsManager.hasSubView()) {
+    pluginsManager.closeTop();
+    return;
+  }
+  if (store.getState().sidebarOpen && settingsRoot.hidden) {
+    setSidebarOpen(false);
+    return;
+  }
   if (pluginsManager.isOpen()) {
-    if (!pluginsManager.closeTop()) pluginsManager.setOpen(false);
+    pluginsManager.setOpen(false);
     return;
   }
   if (!workspaceRoot.hidden) {
@@ -121,17 +129,18 @@ document.addEventListener('keydown', (e) => {
     inspector.setOpen(false);
     return;
   }
-  if (settingsRoot.hidden && store.getState().sidebarOpen) {
-    setSidebarOpen(false);
-  }
 });
 
 const pluginsManager = mountPluginsManager(pluginsRoot, {
   onClose: () => pluginsManager.setOpen(false),
+  onOpenChange: (open) => {
+    shell.classList.toggle('plugins-open', Boolean(open));
+  },
   onPluginsChanged: () => {
     if (transport.isOpen()) transport.reloadPlugins();
   },
   onCreateWithClaude: () => {
+    pluginsManager.setOpen(false);
     composer.setValue('Help me create and validate a custom Claude Code plugin (plugin.json + skill/command/hook/MCP connector). Start by asking what it should do.');
   },
 });
@@ -178,6 +187,7 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
 function startNewChat() {
   persistCurrentChat();
   messageQueue.clear();
+  pluginsManager.setOpen(false);
   setSidebarOpen(false);
   store.resetConversation(prefs);
   transport.connect();
@@ -216,6 +226,7 @@ function selectChat(id) {
   if (!target) return;
   persistCurrentChat();
   messageQueue.clear();
+  pluginsManager.setOpen(false);
   setSidebarOpen(false);
   store.resetConversation(prefs, target);
   transport.connect();
