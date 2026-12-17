@@ -111,15 +111,7 @@ export function mountComposer(root, {
     }
   });
 
-  const attachBtn = document.createElement('button');
-  attachBtn.type = 'button';
-  attachBtn.className = 'composer-attach-btn';
-  attachBtn.setAttribute('aria-label', 'Attach files (max 10 MB, up to 10)');
-  attachBtn.title = 'Attach files (PNG, JPG, GIF, WebP, PDF, text/code · max 10 MB)';
-  attachBtn.innerHTML = ICONS.paperclip;
-  attachBtn.addEventListener('click', () => uploads.openPicker());
-
-  left.append(plusBtn, attachBtn);
+  left.append(plusBtn);
 
   const right = document.createElement('div');
   right.className = 'composer-bar-right';

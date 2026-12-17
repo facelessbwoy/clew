@@ -381,10 +381,9 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
             const explicitOpen = item.openGroups && Object.prototype.hasOwnProperty.call(item.openGroups, seg.key)
               ? Boolean(item.openGroups[seg.key])
               : null;
-            const hasError = seg.blocks.some((b) => b.isError);
             const isOpen = explicitOpen !== null
               ? explicitOpen
-              : (attachSpinner || hasError || (workIndices.length === 1 && Boolean(item.workedOpen)));
+              : (attachSpinner || (workIndices.length === 1 && Boolean(item.workedOpen)));
 
             const group = document.createElement('div');
             group.className = `worked-group${isOpen ? ' open' : ''}`;
