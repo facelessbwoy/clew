@@ -14,6 +14,7 @@ const { setRuntimeKey, clearRuntimeKey, getRuntimeKey, getKeyInfo } = require('.
 const { createPluginsApi } = require('./plugins-api');
 const { createUploadService } = require('./server-modules/uploads');
 const { createSkillsService } = require('./server-modules/skills');
+const { createBuddyService } = require('./server-modules/buddy/routes');
 
 const PORT = Number(process.env.PORT || 3000);
 const ACCESS_PASSWORD = String(process.env.CLEW_ACCESS_PASSWORD || '').trim();
@@ -1217,6 +1218,11 @@ const skillsService = createSkillsService({
   pluginsApi,
   sendJson,
 });
+const buddyService = createBuddyService({
+  ensureIsolatedClaudeConfig,
+  sendJson,
+  readJsonBody,
+});
 
 function validateBaseUrl(raw) {
   const s = String(raw || '').trim();
@@ -1502,20 +1508,9 @@ const server = http.createServer(async (req, res) => {
       if (handled) return;
     }
 
-    if (pathname === '/api/buddy' && req.method === 'GET') {
-      const cfgDir = ensureIsolatedClaudeConfig(null);
-      let companion = null;
-      let muted = false;
-      if (cfgDir) {
-        try {
-          const parsed = JSON.parse(fs.readFileSync(path.join(cfgDir, '.claude.json'), 'utf8'));
-          companion = parsed && parsed.companion ? parsed.companion : null;
-          muted = Boolean(parsed && parsed.companionMuted);
-        } catch {
-          companion = null;
-        }
-      }
-      return sendJson(res, 200, { companion, muted });
+    if (pathname.startsWith('/api/buddy')) {
+      const handled = await buddyService.handleRequest(req, res, pathname);
+      if (handled) return;
     }
 
     if ((pathname === '/gui' || pathname === '/gui/') && (req.method === 'GET' || req.method === 'HEAD')) {

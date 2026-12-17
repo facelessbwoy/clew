@@ -532,22 +532,6 @@ store.subscribe((state) => {
   }
 });
 
-fetch('/api/buddy')
-  .then((r) => r.json())
-  .then((data) => {
-    if (data && data.companion) {
-      store.update((s) => ({
-        ...s,
-        buddy: {
-          ...s.buddy,
-          name: data.companion.name || 'Pip',
-          muted: Boolean(data.muted),
-        },
-      }));
-    }
-  })
-  .catch(() => {});
-
 sidebarEl.setAttribute('aria-hidden', 'true');
 header.update(store.getState());
 sidebar.update(store.getState());

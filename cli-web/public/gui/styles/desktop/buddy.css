@@ -1,0 +1,15 @@
+/* Desktop /buddy overrides (>= 861px) */
+
+.buddy-overlay {
+  align-items: center;
+  padding: 24px;
+}
+
+.buddy-sheet {
+  border-radius: 20px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.42);
+}
+
+.buddy-stage-sprite {
+  font-size: 19px;
+}

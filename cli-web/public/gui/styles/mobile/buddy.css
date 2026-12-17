@@ -1,0 +1,25 @@
+/* Mobile /buddy overrides (<= 860px) */
+
+.buddy-sheet {
+  max-width: 100%;
+  border-radius: 22px 22px 0 0;
+  padding: 16px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+.buddy-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.buddy-btn {
+  padding: 11px 10px;
+  font-size: 13px;
+}
+
+.buddy-stage-sprite {
+  font-size: 17px;
+}
+
+.buddy-bubble {
+  max-width: calc(100vw - 36px);
+  font-size: 12px;
+}
