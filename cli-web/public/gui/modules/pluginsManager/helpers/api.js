@@ -89,6 +89,13 @@ export function uploadPlugin(payload) {
   });
 }
 
+export function savePluginEnv(pluginId, vars) {
+  return requestJson('/api/plugins/env', {
+    method: 'POST',
+    body: JSON.stringify({ pluginId, vars }),
+  });
+}
+
 export function addCustomConnector(payload) {
   return requestJson('/api/plugins/mcp/add', {
     method: 'POST',

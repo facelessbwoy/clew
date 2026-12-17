@@ -143,6 +143,13 @@ const pluginsManager = mountPluginsManager(pluginsRoot, {
     pluginsManager.setOpen(false);
     composer.setValue('Help me create and validate a custom Claude Code plugin (plugin.json + skill/command/hook/MCP connector). Start by asking what it should do.');
   },
+  mcpAuth: {
+    isConnected: () => transport.isOpen(),
+    authenticate: (serverName) => transport.mcpAuthenticate(serverName),
+    submitCallback: (serverName, callbackUrl) => transport.mcpSubmitOAuthCallback(serverName, callbackUrl),
+    reconnect: (serverName) => transport.mcpReconnect(serverName),
+    clearAuth: (serverName) => transport.mcpClearAuth(serverName),
+  },
 });
 
 const workspaceManager = mountWorkspaceManager(workspaceRoot, {

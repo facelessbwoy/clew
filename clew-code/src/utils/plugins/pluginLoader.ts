@@ -897,6 +897,9 @@ export function generateTemporaryCacheNameForPlugin(
       case 'git-subdir':
         prefix = 'subdir'
         break
+      case 'command':
+        prefix = 'command'
+        break
       default:
         prefix = 'unknown'
     }
@@ -945,7 +948,17 @@ export async function cachePlugin(
           await installFromGitHub(source.repo, tempPath, source.ref, source.sha)
           break
         case 'url':
-          await installFromGit(source.url, tempPath, source.ref, source.sha)
+          if (source.path) {
+            gitCommitSha = await installFromGitSubdir(
+              source.url,
+              tempPath,
+              source.path,
+              source.ref,
+              source.sha,
+            )
+          } else {
+            await installFromGit(source.url, tempPath, source.ref, source.sha)
+          }
           break
         case 'git-subdir':
           gitCommitSha = await installFromGitSubdir(
@@ -958,6 +971,10 @@ export async function cachePlugin(
           break
         case 'pip':
           throw new Error('Python package plugins are not yet supported')
+        case 'command':
+          throw new Error(
+            'This plugin requires a local host command source and cannot be installed in this environment.',
+          )
         default:
           throw new Error(`Unsupported plugin source type`)
       }

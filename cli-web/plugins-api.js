@@ -10,6 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const https = require('https');
 const tls = require('tls');
 const { spawn } = require('child_process');
@@ -395,8 +396,67 @@ function normalizeEntry(entry, marketplaceName, marketplaceRepo, isOfficialMkt, 
     sourceSubPath: sourceInfo.subPath,
     sourceRef: sourceInfo.ref,
     sourceLabel: sourceInfo.sourceLabel,
+    installSupported: sourceInfo.sourceType !== 'command',
+    unsupportedReason: sourceInfo.sourceType === 'command'
+      ? 'Requires a local host command (not available in this environment)'
+      : '',
     installs,
     iconUrls,
+  };
+}
+
+const FORBIDDEN_ENV_KEYS = new Set([
+  'PATH', 'HOME', 'USER', 'SHELL', 'PWD', 'TMPDIR', 'NODE_OPTIONS', 'NODE_PATH',
+  'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES', 'CLAUDE_CONFIG_DIR',
+  'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL',
+]);
+
+function computeMcpServerKey(serverName, cfg) {
+  const configJson = JSON.stringify({
+    type: cfg.type || (cfg.url ? 'http' : 'stdio'),
+    url: cfg.url,
+    headers: cfg.headers || {},
+  });
+  const hash = crypto.createHash('sha256').update(configJson).digest('hex').slice(0, 16);
+  return `${serverName}|${hash}`;
+}
+
+function summarizeMcpAuth(scopedName, rawCfg, masked, authSnap) {
+  const creds = (authSnap && authSnap.mcpOAuth) || {};
+  const envKeys = (authSnap && authSnap.envKeys) || new Set();
+  const configuredEnvVars = [];
+  const missingEnvVars = [];
+  for (const k of masked.envVarsNeeded || []) {
+    if (envKeys.has(k)) configuredEnvVars.push(k);
+    else missingEnvVars.push(k);
+  }
+  let authenticated = false;
+  let authExpired = false;
+  let hasRefreshToken = false;
+  if (masked.authMode === 'oauth' && rawCfg && rawCfg.url) {
+    const key = computeMcpServerKey(scopedName, rawCfg);
+    const entry = creds[key];
+    if (entry && typeof entry === 'object') {
+      hasRefreshToken = Boolean(entry.refreshToken);
+      const expired = Boolean(entry.expiresAt && Number(entry.expiresAt) <= Date.now());
+      if (entry.accessToken && !expired) {
+        authenticated = true;
+      } else if ((entry.accessToken || entry.refreshToken) && expired) {
+        authExpired = true;
+      }
+    }
+  } else if (masked.authMode === 'env') {
+    authenticated = missingEnvVars.length === 0 && configuredEnvVars.length > 0;
+  } else if (masked.authMode === 'header' || masked.authMode === 'none' || masked.authMode === 'stdio') {
+    authenticated = true;
+  }
+  return {
+    scopedName,
+    authenticated,
+    authExpired,
+    hasRefreshToken,
+    configuredEnvVars,
+    missingEnvVars,
   };
 }
 
@@ -562,6 +622,43 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         resolve({ code, stdout: stdout.trim(), stderr: stderr.trim() });
       });
     });
+  }
+
+  function getAuthSnapshot() {
+    const cfgDir = getConfigDir();
+    const creds = safeReadJson(path.join(cfgDir, '.credentials.json'), {});
+    const userSettings = safeReadJson(path.join(cfgDir, 'settings.json'), {});
+    const envKeys = new Set();
+    if (userSettings && userSettings.env && typeof userSettings.env === 'object') {
+      for (const [k, v] of Object.entries(userSettings.env)) {
+        if (v !== undefined && v !== null && String(v).trim() !== '') envKeys.add(k);
+      }
+    }
+    for (const [k, v] of Object.entries(process.env)) {
+      if (v !== undefined && v !== null && String(v).trim() !== '') envKeys.add(k);
+    }
+    return {
+      mcpOAuth: (creds && creds.mcpOAuth && typeof creds.mcpOAuth === 'object') ? creds.mcpOAuth : {},
+      envKeys,
+    };
+  }
+
+  function inspectLocalMcpAuthSummary(installPath, pluginName, authSnap) {
+    if (!installPath || !fs.existsSync(installPath)) return { mcpCount: 0, needsSetup: false, allAuthed: true };
+    const mcpRaw = safeReadJson(path.join(installPath, '.mcp.json'), null);
+    if (!mcpRaw || typeof mcpRaw !== 'object') return { mcpCount: 0, needsSetup: false, allAuthed: true };
+    const dict = mcpRaw.mcpServers && typeof mcpRaw.mcpServers === 'object' ? mcpRaw.mcpServers : mcpRaw;
+    let mcpCount = 0;
+    let needsSetup = false;
+    for (const [name, cfg] of Object.entries(dict)) {
+      if (!cfg || typeof cfg !== 'object') continue;
+      mcpCount += 1;
+      const masked = maskMcpConfig(cfg);
+      const st = summarizeMcpAuth(`plugin:${pluginName}:${name}`, cfg, masked, authSnap);
+      if (masked.authMode === 'oauth' && !st.authenticated) needsSetup = true;
+      if (st.missingEnvVars.length > 0) needsSetup = true;
+    }
+    return { mcpCount, needsSetup, allAuthed: !needsSetup };
   }
 
   function readLocalState() {
@@ -784,17 +881,21 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
       }
     }
 
-    // 3. Merge installed status (enrich with real local plugin.json & bundled logo!)
+    // 3. Merge installed status (enrich with real local plugin.json, bundled logo & masked auth state!)
+    const authSnap = getAuthSnapshot();
     const plugins = [];
     for (const [pluginId, item] of pluginMap.entries()) {
       const inst = local.installedMap.get(pluginId);
       let enriched = item;
+      let needsSetup = false;
       if (inst && inst.installPath && fs.existsSync(inst.installPath)) {
         const localManifest = safeReadJson(path.join(inst.installPath, '.claude-plugin', 'plugin.json'), null);
         const logoRel = findLocalPluginLogo(inst.installPath);
         const iconUrls = logoRel
           ? [`/api/plugins/asset?pluginId=${encodeURIComponent(pluginId)}&file=${encodeURIComponent(logoRel)}`, ...(item.iconUrls || [])]
           : (item.iconUrls || []);
+        const pName = (localManifest && localManifest.name) || item.name;
+        needsSetup = inspectLocalMcpAuthSummary(inst.installPath, pName, authSnap).needsSetup;
         enriched = {
           ...item,
           authorName: (localManifest && localManifest.author && localManifest.author.name) || item.authorName,
@@ -812,6 +913,7 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         ...enriched,
         installed: Boolean(inst),
         enabled: inst ? inst.enabled : false,
+        needsSetup: inst ? needsSetup : false,
         scope: inst ? inst.scope : null,
         installPath: inst ? inst.installPath : '',
         installedVersion: inst ? inst.version : '',
@@ -892,9 +994,11 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     };
   }
 
-  function inspectLocalPluginDir(dir) {
+  function inspectLocalPluginDir(dir, fallbackName = '', authSnap = null) {
+    const manifest = safeReadJson(path.join(dir, '.claude-plugin', 'plugin.json'), null);
+    const pluginName = (manifest && manifest.name) || fallbackName || path.basename(dir);
     const out = {
-      manifest: safeReadJson(path.join(dir, '.claude-plugin', 'plugin.json'), null),
+      manifest,
       mcpServers: [],
       skills: [],
       commands: [],
@@ -912,7 +1016,9 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
       const dict = mcpRaw.mcpServers && typeof mcpRaw.mcpServers === 'object' ? mcpRaw.mcpServers : mcpRaw;
       for (const [name, cfg] of Object.entries(dict)) {
         if (cfg && typeof cfg === 'object') {
-          out.mcpServers.push({ name, ...maskMcpConfig(cfg) });
+          const masked = maskMcpConfig(cfg);
+          const auth = summarizeMcpAuth(`plugin:${pluginName}:${name}`, cfg, masked, authSnap);
+          out.mcpServers.push({ name, ...masked, ...auth });
         }
       }
     }
@@ -1111,7 +1217,7 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         }
         const cached = detailCache.get(pluginId);
         if (entry.installed && entry.installPath && fs.existsSync(entry.installPath)) {
-          const detail = inspectLocalPluginDir(entry.installPath);
+          const detail = inspectLocalPluginDir(entry.installPath, entry.name, getAuthSnapshot());
           sendJson(res, 200, { plugin: entry, detail });
           return true;
         }
@@ -1220,6 +1326,43 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         return true;
       }
 
+      // POST /api/plugins/env — save API keys / env vars for plugin MCP connectors (never echoes values)
+      if (pathname === '/api/plugins/env' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const pluginId = String(body.pluginId || '').trim();
+        const vars = body.vars && typeof body.vars === 'object' ? body.vars : null;
+        if (!pluginId || !vars) {
+          sendJson(res, 400, { error: 'Missing pluginId or vars object' });
+          return true;
+        }
+        const cfgDir = getConfigDir();
+        const settingsPath = path.join(cfgDir, 'settings.json');
+        const settings = safeReadJson(settingsPath, {});
+        const nextEnv = (settings.env && typeof settings.env === 'object') ? { ...settings.env } : {};
+        const updatedKeys = [];
+        for (const [k, rawVal] of Object.entries(vars)) {
+          const key = String(k || '').trim();
+          if (!/^[A-Z_][A-Z0-9_]*$/.test(key) || FORBIDDEN_ENV_KEYS.has(key)) {
+            sendJson(res, 400, { error: `Environment variable "${key}" is not allowed.` });
+            return true;
+          }
+          const val = String(rawVal ?? '').trim();
+          if (val) {
+            nextEnv[key] = val;
+            updatedKeys.push(key);
+          } else {
+            delete nextEnv[key];
+          }
+        }
+        settings.env = nextEnv;
+        safeWriteJson(settingsPath, settings);
+        try { fs.chmodSync(settingsPath, 0o600); } catch {}
+        detailCache.delete(pluginId);
+        const catalog = await buildCatalogResponse(false);
+        sendJson(res, 200, { ok: true, updatedKeys, catalog });
+        return true;
+      }
+
       // POST /api/plugins/install
       if (pathname === '/api/plugins/install' && req.method === 'POST') {
         const body = await readJsonBody(req);
@@ -1227,6 +1370,12 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         const scope = ['user', 'project', 'local'].includes(body.scope) ? body.scope : 'user';
         if (!/^[a-z0-9][-a-z0-9._]*@[a-z0-9][-a-z0-9._]*$/i.test(pluginId)) {
           sendJson(res, 400, { error: 'Plugin ID must be in format plugin@marketplace' });
+          return true;
+        }
+        const preCat = await buildCatalogResponse(false);
+        const target = preCat.plugins.find((p) => p.pluginId === pluginId);
+        if (target && target.installSupported === false) {
+          sendJson(res, 400, { error: target.unsupportedReason || 'This plugin cannot be installed in this environment.' });
           return true;
         }
         const [, mktName] = pluginId.split('@');

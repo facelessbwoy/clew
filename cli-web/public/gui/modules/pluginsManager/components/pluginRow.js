@@ -71,11 +71,31 @@ export function renderPluginRow(plugin, { busyId, onOpenDetail, onQuickAction })
     actBtn.disabled = true;
     actBtn.setAttribute('aria-label', 'Working…');
     actBtn.innerHTML = '<span class="pl-spin" aria-hidden="true"></span>';
+  } else if (plugin.installed && plugin.needsSetup && plugin.enabled) {
+    actBtn.className = 'pl-finish-btn';
+    actBtn.textContent = 'Finish setup';
+    actBtn.setAttribute('aria-label', `Finish setup for ${plugin.displayName || plugin.name}`);
+    actBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onOpenDetail(plugin);
+    });
+    row.append(mainBtn, actBtn);
+    return row;
   } else if (plugin.installed) {
     actBtn.classList.add(plugin.enabled ? 'is-on' : 'is-off');
     actBtn.setAttribute('aria-label', plugin.enabled ? 'Disable plugin' : 'Enable plugin');
     actBtn.title = plugin.enabled ? 'Installed — click to disable' : 'Disabled — click to enable';
     actBtn.innerHTML = plugin.enabled ? PLUGIN_ICONS.check : 'Off';
+  } else if (plugin.installSupported === false) {
+    actBtn.className = 'pl-host-only-pill';
+    actBtn.textContent = 'Host only';
+    actBtn.title = plugin.unsupportedReason || 'Requires a local host command';
+    actBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onOpenDetail(plugin);
+    });
+    row.append(mainBtn, actBtn);
+    return row;
   } else {
     actBtn.setAttribute('aria-label', `Install ${plugin.displayName || plugin.name}`);
     actBtn.title = `Install ${plugin.displayName || plugin.name}`;
