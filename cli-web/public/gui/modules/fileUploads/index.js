@@ -83,10 +83,14 @@ export function createFileUploads({ dropTarget, onChange } = {}) {
       const prepared = kind === 'image'
         ? await prepareImageForUpload(file, policy.imageTargetRawBytes || DEFAULT_POLICY.imageTargetRawBytes)
         : file;
+      let lastRenderedPct = -1;
       const saved = await uploadFile(prepared, {
         onProgress: (pct) => {
           entry.progress = pct;
-          chips.render(items);
+          if (pct === 0 || pct >= 100 || pct - lastRenderedPct >= 5) {
+            lastRenderedPct = pct;
+            chips.render(items);
+          }
         },
         onAbortRef: (abortFn) => {
           entry.abort = abortFn;

@@ -1,7 +1,7 @@
 # Claude Code Chat GUI (`/gui/`)
 
 Modular, zero-build ES-module web interface for `clew-code` over `/ws/stdio`.
-For the full project history and PR log (**PR #1–#15**), see [`docs/PROGRESS.md`](../../../docs/PROGRESS.md).
+For full project history (**PR #1–#40**), see [`CHANGELOG.md`](../../../CHANGELOG.md) and [`docs/PROGRESS.md`](../../../docs/PROGRESS.md).
 
 ## Directory Structure
 
@@ -9,49 +9,41 @@ For the full project history and PR log (**PR #1–#15**), see [`docs/PROGRESS.m
 cli-web/public/gui/
 ├── README.md                    # Architecture & module overview
 ├── index.html                   # Shell, flash-free theme boot, media-split CSS links
+├── assets/
+│   └── clue-corey.svg           # Mascot SVG used in sub-agent cards
 ├── styles/
 │   ├── tokens.css               # Dark (#141413) & Light (#faf9f5) tokens + syntax colors
 │   ├── layout.css               # Shared header, title popover, shell, transcript container
-│   ├── sidebar.css              # Shared drawer visuals (brand, nav, chats, footer)
+│   ├── sidebar.css              # Shared drawer visuals
 │   ├── messages.css             # Shared bubbles, rails, thinking verbs, 10-line code blocks
-│   ├── cards.css                # Shared tool rows, diffs, permission, AskUser, inspector
-│   ├── controls.css             # Shared floating composer, theme picker, Settings modal
-│   ├── mobile/                  # Viewport <= 860px (loaded via media="(max-width: 860px)")
-│   │   ├── base.css             # Compact paddings, safe-area inset, smaller code font
-│   │   ├── sidebar.css          # Full-height slide-over overlay drawer
-│   │   └── cards.css            # Touch-sized buttons, stacked AskUser grid, compact diffs
-│   └── desktop/                 # Viewport >= 861px (loaded via media="(min-width: 861px)")
-│       ├── base.css             # Hidden scrim, roomy transcript width & padding
-│       ├── sidebar.css          # Collapsible inline side rail
-│       └── cards.css            # 2-column AskUser grid, taller diff pane
-└── js/
-    ├── main.js                  # Entry point: theme, chat persistence, UI & transport wiring
-    ├── state/
-    │   ├── prefs.js             # Shared prefs (`claude-cli-web-prefs-v1`) + applyTheme()
-    │   ├── sessions.js          # localStorage chat history (Today/Yesterday/Earlier, search)
-    │   └── store.js             # Pub/sub session state (timeline, turns, tools, usage, buddy)
-    ├── protocol/
-    │   ├── mapper.js            # Claude Code stream-json → store (LLM timer, full can_use_tool)
-    │   └── transport.js         # Resilient /ws/stdio client (15s keepalive, backoff, queue)
-    ├── components/
-    │   ├── icons.js             # Stroke SVG icon library
-    │   ├── spinner-verbs.js     # Exact 187 Claude Code spinner verbs & glyph frames
-    │   ├── header.js            # [sidebar-open] [Chat Title ▾] [folder]
-    │   ├── sidebar.js           # Brand, New chat, Search, Tools & map, Chats, Settings
-    │   ├── inspector.js         # Workspace & Tools modal (session info, usage, tools, map)
-    │   ├── transcript.js        # Interleaved flow, N× file dedupe, trailing >, bottom spinner
-    │   ├── markdown.js          # Safe markdown + copyable 10-line scrollable code blocks
-    │   ├── syntax.js            # Zero-dep single-pass syntax highlighter
-    │   ├── thinking-card.js     # Collapsible "Thought for Xs >" block
-    │   ├── tool-card.js         # Tense-aware verbs (Writing… → Wrote) + N× pill + JSON
-    │   ├── diff-view.js         # LCS line-by-line unified diff viewer with +/- stats
-    │   ├── permission-card.js   # Dynamic can_use_tool card (diffs, suggestions, amend, deny)
-    │   ├── ask-user-card.js     # Interactive AskUserQuestion card (tabs, multi, Other, preview)
-    │   ├── composer.js          # Floating rounded composer (+, model pill ▾, ↑ send / ■ stop)
-    │   ├── buddy-badge.js       # Compact Buddy micro-strip synced with /api/buddy
-    │   └── custom-select.js     # Flat ARIA listbox menu (document click-outside / Escape)
-    └── views/
-        └── settings-panel.js    # Theme (Light/Dark/System), Provider, Effort, Mode, API key
+│   ├── cards.css                # Shared tool rows, diffs, permission, AskUser, agent cards
+│   ├── controls.css             # Shared floating composer, + popover, Settings modal
+│   ├── workspace.css            # Shared Workspace Manager layout & tabs
+│   ├── workspace-previews.css   # Shared image, PDF canvas, .ipynb notebook & doc card styles
+│   ├── mini-browser.css         # Shared Mini Browser styles
+│   ├── plugins.css              # Shared Plugins & MCP manager styles
+│   ├── uploads.css              # Shared upload chips, badges (NB/DOC/XLS/PPT/EPUB/ZIP) & errors
+│   ├── mobile/                  # Viewport <= 860px (media="(max-width: 860px)")
+│   │   └── {base,sidebar,cards,workspace,workspace-previews,plugins,uploads}.css
+│   └── desktop/                 # Viewport >= 861px (media="(min-width: 861px)")
+│       └── {base,sidebar,cards,workspace,workspace-previews,plugins,uploads}.css
+├── js/
+│   ├── main.js                  # Entry point: theme, sessions, skills count, modules & transport
+│   ├── state/                   # prefs.js, sessions.js, store.js, messageQueue.js
+│   ├── protocol/                # mapper.js (stream-json), transport.js (keepalive/reconnect)
+│   ├── components/              # header, sidebar, composer, transcript, tool/agent/permission/
+│   │                            # ask-user/thinking cards, markdown, syntax, diff-view, icons,
+│   │                            # spinner-verbs, buddy-badge, custom-select, inspector
+│   └── views/
+│       └── settings-panel.js    # Theme, Provider, Effort, Mode, RAM-only API key
+└── modules/
+    ├── fileUploads/             # Strict validator, canvas image prep, resilient multipart/fetch
+    │                            # API (buffer + retry + fallback), chips, camera/file/drop/paste
+    ├── workspaceManager/        # File tree, pill tabs, editor, toolbar, preview router,
+    │   └── helpers/             # uploadsFolder, imagePreview, pdfPreview (local pdfjs-dist),
+    │                            # notebookPreview (.ipynb), documentCard, fileIcons, api,
+    │                            # touchedFiles, miniBrowser/
+    └── pluginsManager/          # Plugins, Marketplaces & MCP Connectors UI
 ```
 
 ## Theme Tokens
@@ -60,9 +52,12 @@ cli-web/public/gui/
 - **Light (`data-theme="light"`, milk white):** `--bg: #faf9f5`, `--sidebar-bg: #f3f2ec`, `--surface: #ffffff`, `--user-bubble: #eeece3`, `--fg: #141413`, `--accent: #c6613f`.
 - **System:** Follows `prefers-color-scheme` live.
 
-## Server Endpoints Used
+## Key Server Endpoints
 
-- `GET /api/buddy` — Buddy name, face, and status text.
-- `GET /api/providers`, `POST/DELETE /api/providers/key`, `POST /api/providers/test` — Provider config & RAM-only key testing.
-- `POST /api/tool/file-raw` — Workspace-scoped, symlink-safe raw file reader (`200 KB` cap) powering live `Write` overwrite diffs.
-- `WS /ws/stdio` — Structured `stream-json` bridge with `15s` JSON heartbeat and `ping`/`pong` keepalive.
+- `GET /api/buddy` — Buddy companion state.
+- `GET /api/providers`, `POST/DELETE /api/providers/key`, `POST /api/providers/test` — Provider config & RAM-only keys.
+- `GET /api/plugins/catalog` (+ `/api/plugins/*`) — Plugins, marketplaces, `installedCount`, and MCP auth.
+- `GET /api/uploads/policy`, `GET /api/uploads`, `POST /api/uploads` (multipart & raw binary), `GET/DELETE /api/uploads/:id` — File uploads (`10 MB`/file, `10` files, `4h` TTL).
+- `GET /vendor/pdfjs/pdf.min.mjs`, `GET /vendor/pdfjs/pdf.worker.min.mjs` — Locally vendored `pdfjs-dist` ESM assets.
+- `POST /api/tool/file-raw` — Workspace-scoped raw file reader (`200 KB` cap) for live `Write` diffs.
+- `WS /ws/stdio` — Structured `stream-json` bridge with keepalive and upload enrichment (`attachmentIds` → native blocks / `@<absPath>`).

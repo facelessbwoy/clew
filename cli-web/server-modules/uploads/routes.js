@@ -1,7 +1,8 @@
 /**
  * HTTP route handlers for /api/uploads:
  * - GET    /api/uploads/policy
- * - POST   /api/uploads         (streaming raw binary body + X-File-Name header)
+ * - GET    /api/uploads         (list active uploads for Workspace Uploads/)
+ * - POST   /api/uploads         (accepts both multipart/form-data and raw binary body)
  * - GET    /api/uploads/:id     (sandboxed preview/download with nosniff)
  * - DELETE /api/uploads/:id
  */
@@ -13,14 +14,44 @@ const {
   validateUploadMeta,
   validateUploadContent,
 } = require('./policy');
+const { extractBoundary, parseMultipartSingleFile } = require('./multipart');
+
+const MULTIPART_OVERHEAD_BYTES = 256 * 1024;
+const MAX_DRAIN_BYTES = MAX_FILE_SIZE_BYTES + 2 * 1024 * 1024;
 
 function decodeHeaderFilename(rawHeader, queryName) {
-  const candidate = rawHeader || queryName || '';
+  const candidate = queryName || rawHeader || '';
   try {
     return decodeURIComponent(String(candidate));
   } catch {
     return String(candidate);
   }
+}
+
+function drainRequest(req, maxBytes = MAX_DRAIN_BYTES) {
+  return new Promise((resolve) => {
+    if (req.complete || req.readableEnded || req.destroyed) return resolve();
+    let drained = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, 4000);
+    req.on('data', (chunk) => {
+      drained += chunk.length;
+      if (drained >= maxBytes) {
+        req.pause();
+        finish();
+      }
+    });
+    req.on('end', finish);
+    req.on('error', finish);
+    req.on('close', finish);
+    req.resume();
+  });
 }
 
 function readBinaryBody(req, limitBytes) {
@@ -42,7 +73,6 @@ function readBinaryBody(req, limitBytes) {
         const err = new Error('File exceeds the 10 MB per-file limit.');
         err.statusCode = 413;
         fail(err);
-        req.resume(); // drain cleanly so HTTP 413 can be sent reliably
         return;
       }
       chunks.push(chunk);
@@ -57,6 +87,10 @@ function readBinaryBody(req, limitBytes) {
     req.on('error', fail);
     req.on('aborted', () => fail(Object.assign(new Error('Upload aborted'), { statusCode: 400 })));
   });
+}
+
+function logUploadFailure(status, detail) {
+  console.warn(`[uploads] POST /api/uploads -> ${status} (${detail})`);
 }
 
 function createUploadRoutes({ store, sendJson }) {
@@ -74,29 +108,62 @@ function createUploadRoutes({ store, sendJson }) {
     }
 
     if (pathname === '/api/uploads' && req.method === 'POST') {
-      const rawName = decodeHeaderFilename(req.headers['x-file-name'], url.searchParams.get('name'));
+      const contentType = String(req.headers['content-type'] || '');
+      const boundary = extractBoundary(contentType);
+      const headerName = decodeHeaderFilename(req.headers['x-file-name'], url.searchParams.get('name'));
       const contentLengthHeader = Number(req.headers['content-length']);
       const declaredSize = Number.isFinite(contentLengthHeader) && contentLengthHeader >= 0
         ? contentLengthHeader
         : undefined;
+      const bodyLimit = boundary ? MAX_FILE_SIZE_BYTES + MULTIPART_OVERHEAD_BYTES : MAX_FILE_SIZE_BYTES;
 
-      const metaCheck = validateUploadMeta({ name: rawName, size: declaredSize });
-      if (!metaCheck.ok) {
-        req.resume();
-        sendJson(res, metaCheck.status || 415, { ok: false, error: metaCheck.error });
+      if (headerName) {
+        const metaCheck = validateUploadMeta({
+          name: headerName,
+          size: boundary && declaredSize !== undefined
+            ? (declaredSize > bodyLimit ? declaredSize : undefined)
+            : declaredSize,
+        });
+        if (!metaCheck.ok) {
+          await drainRequest(req);
+          logUploadFailure(metaCheck.status || 415, `meta name=${metaCheck.name || headerName} size=${declaredSize}`);
+          sendJson(res, metaCheck.status || 415, { ok: false, error: metaCheck.error });
+          return true;
+        }
+      } else if (declaredSize !== undefined && declaredSize > bodyLimit) {
+        await drainRequest(req);
+        logUploadFailure(413, `declaredSize=${declaredSize} limit=${bodyLimit}`);
+        sendJson(res, 413, { ok: false, error: 'File exceeds the 10 MB per-file limit.' });
         return true;
       }
 
-      let buffer;
+      let rawBody;
       try {
-        buffer = await readBinaryBody(req, MAX_FILE_SIZE_BYTES);
+        rawBody = await readBinaryBody(req, bodyLimit);
       } catch (err) {
-        sendJson(res, err.statusCode || 400, { ok: false, error: err.message || 'Upload failed' });
+        await drainRequest(req);
+        const st = err.statusCode || 400;
+        logUploadFailure(st, `body=${err.message} ct=${contentType}`);
+        sendJson(res, st, { ok: false, error: err.message || 'Upload failed' });
         return true;
       }
 
-      const contentCheck = validateUploadContent({ name: rawName, buffer });
+      let fileName = headerName;
+      let fileBuffer = rawBody;
+      if (boundary) {
+        const parsed = parseMultipartSingleFile(rawBody, boundary);
+        if (!parsed.ok) {
+          logUploadFailure(400, `multipart=${parsed.error} bytes=${rawBody.length}`);
+          sendJson(res, 400, { ok: false, error: parsed.error });
+          return true;
+        }
+        fileName = fileName || parsed.filename || 'upload';
+        fileBuffer = parsed.buffer;
+      }
+
+      const contentCheck = validateUploadContent({ name: fileName, buffer: fileBuffer });
       if (!contentCheck.ok) {
+        logUploadFailure(contentCheck.status || 415, `content name=${fileName} bytes=${fileBuffer.length} err=${contentCheck.error}`);
         sendJson(res, contentCheck.status || 415, { ok: false, error: contentCheck.error });
         return true;
       }
@@ -107,10 +174,11 @@ function createUploadRoutes({ store, sendJson }) {
           kind: contentCheck.kind,
           mimeType: contentCheck.mimeType,
           ext: contentCheck.ext,
-          buffer,
+          buffer: fileBuffer,
         });
         sendJson(res, 201, { ok: true, file: saved });
       } catch (err) {
+        logUploadFailure(500, `store=${err.message}`);
         sendJson(res, 500, { ok: false, error: `Failed to store file: ${err.message}` });
       }
       return true;
