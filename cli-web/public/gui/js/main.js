@@ -97,6 +97,7 @@ const transport = createStdioTransport({
   getPrefs: () => prefs,
   onMessage: (raw) => mapper.handleServerMessage(raw),
   onStateChange: (conn) => store.update((s) => ({ ...s, connection: conn })),
+  onOAuthComplete: (ev) => pluginsManager.handleOAuthComplete(ev),
 });
 
 function setSidebarOpen(open) {

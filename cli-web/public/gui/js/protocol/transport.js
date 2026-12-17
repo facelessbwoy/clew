@@ -24,7 +24,7 @@ function buildWsUrl(prefs) {
   return `${proto}//${location.host}/ws/stdio${qs ? `?${qs}` : ''}`;
 }
 
-export function createStdioTransport({ getPrefs, onMessage, onStateChange }) {
+export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAuthComplete }) {
   let ws = null;
   let intentionalClose = false;
   let keepaliveTimer = null;
@@ -146,6 +146,10 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange }) {
       let handledControl = false;
       try {
         const outer = JSON.parse(raw);
+        if (outer && outer.type === 'oauth_complete') {
+          if (typeof onOAuthComplete === 'function') onOAuthComplete(outer);
+          return;
+        }
         if (outer && outer.type === 'stdout' && typeof outer.data === 'string') {
           const lines = outer.data.split('\n');
           const passthrough = [];

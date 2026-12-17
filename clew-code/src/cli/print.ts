@@ -3357,9 +3357,24 @@ function runHeadlessStreaming(
               ])
 
               if (authUrl) {
+                let redirectMode: 'automatic' | 'manual' = 'manual'
+                let oauthState: string | undefined
+                try {
+                  const parsedAuth = new URL(authUrl)
+                  const ru = parsedAuth.searchParams.get('redirect_uri') || ''
+                  oauthState = parsedAuth.searchParams.get('state') || undefined
+                  const pubCb = (process.env.MCP_OAUTH_PUBLIC_CALLBACK_URL || '').trim()
+                  if (pubCb && ru === pubCb) {
+                    redirectMode = 'automatic'
+                  }
+                } catch {
+                  // keep manual fallback
+                }
                 sendControlResponseSuccess(message, {
                   authUrl,
                   requiresUserAction: true,
+                  redirectMode,
+                  ...(oauthState ? { oauthState } : {}),
                 })
               } else {
                 sendControlResponseSuccess(message, {
