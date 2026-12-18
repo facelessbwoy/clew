@@ -1,0 +1,279 @@
+'use strict';
+
+// Plugins UI tests (PR #61):
+// 1. Filter bottom-sheet component (Verified / Community, claude.ai style)
+// 2. Full mount: infinite-scroll sentinel replaces "Show more",
+//    filter sheet toggles Verified/Community result sets.
+
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+
+function makeEl(tag) {
+  const classSet = new Set();
+  const el = {
+    tagName: String(tag).toUpperCase(),
+    children: [],
+    attrs: {},
+    listeners: {},
+    style: {},
+    _text: '',
+    className: '',
+    hidden: false,
+    type: '',
+    value: '',
+    title: '',
+    disabled: false,
+    get textContent() {
+      if (el._text) return el._text;
+      return el.children.map((c) => (c && c.textContent) || '').join('');
+    },
+    set textContent(v) {
+      el._text = String(v);
+      el.children = [];
+    },
+    _html: '',
+    get innerHTML() {
+      return el._html;
+    },
+    set innerHTML(v) {
+      el._html = String(v);
+      if (el._html === '') el.children = [];
+    },
+    append(...nodes) {
+      for (const n of nodes) if (n) el.children.push(n);
+      return el;
+    },
+    appendChild(n) {
+      el.children.push(n);
+      return n;
+    },
+    addEventListener(ev, fn) {
+      (el.listeners[ev] ||= []).push(fn);
+    },
+    setAttribute(k, v) {
+      el.attrs[k] = String(v);
+    },
+    getAttribute(k) {
+      return el.attrs[k];
+    },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    closest: () => null,
+    classList: {
+      add: (...cs) => cs.forEach((c) => classSet.add(c)),
+      remove: (...cs) => cs.forEach((c) => classSet.delete(c)),
+      toggle: (c, force) => {
+        const on = force === undefined ? !classSet.has(c) : Boolean(force);
+        if (on) classSet.add(c);
+        else classSet.delete(c);
+        return on;
+      },
+      contains: (c) => classSet.has(c),
+    },
+  };
+  return el;
+}
+
+function walk(el, out = []) {
+  out.push(el);
+  for (const c of el.children || []) walk(c, out);
+  return out;
+}
+
+function fakeCatalog() {
+  const plugins = [];
+  for (let i = 0; i < 100; i++) {
+    plugins.push({
+      pluginId: `p${i}`,
+      name: `plug-${i}`,
+      displayName: `Plugin ${i}`,
+      description: 'Test connector for the suite',
+      kind: 'connector',
+      verified: i % 2 === 0,
+      installed: false,
+      installs: 1000 - i,
+      authorName: 'tester',
+      category: 'test',
+      marketplaceName: 'main',
+      sourceLabel: 'main',
+      tags: [],
+      iconUrls: [],
+      officialAuthor: false,
+      installSupported: true,
+      components: ['Connector'],
+    });
+  }
+  return {
+    plugins,
+    installedCount: 0,
+    categories: [],
+    marketplaces: [],
+    officialSources: [],
+    mcpServers: [],
+  };
+}
+
+function withDom(fn) {
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: (t) => makeEl(t),
+    addEventListener: () => {},
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      if (prevDoc === undefined) delete globalThis.document;
+      else globalThis.document = prevDoc;
+    });
+}
+
+test('filter sheet: Verified / Community rows with active check + callbacks', () =>
+  withDom(async () => {
+    const { renderFilterSheet } = await import(
+      '../../public/gui/modules/pluginsManager/components/filterSheet.js'
+    );
+    const picks = [];
+    let closed = false;
+    const bd = renderFilterSheet({
+      officialOnly: true,
+      communityOnly: false,
+      onPick: (id) => picks.push(id),
+      onClose: () => { closed = true; },
+    });
+    assert.equal(bd.className, 'pl-sheet-backdrop');
+    const all = walk(bd);
+    const items = all.filter((e) => String(e.className).split(/\s+/).includes('pl-sheet-item'));
+    assert.equal(items.length, 2, 'two menu rows');
+    assert.equal(items[0].textContent, 'Verified');
+    assert.equal(items[1].textContent, 'Community');
+    assert.match(String(items[0].className), /is-active/, 'Verified active');
+    assert.ok(!String(items[1].className).includes('is-active'), 'Community inactive');
+    assert.equal(items[0].attrs['aria-checked'], 'true');
+    assert.equal(items[1].attrs['aria-checked'], 'false');
+    assert.ok(
+      all.some((e) => e.className === 'pl-sheet-check'),
+      'active row shows the check icon'
+    );
+
+    items[1].listeners.click[0]();
+    assert.deepEqual(picks, ['community']);
+    bd.listeners.click[0]({ target: bd });
+    assert.equal(closed, true, 'backdrop click closes');
+  }));
+
+test('browse: infinite-scroll sentinel + filter sheet Verified/Community', () =>
+  withDom(async () => {
+    const prevFetch = globalThis.fetch;
+    const catalog = fakeCatalog();
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => catalog });
+    try {
+      const { mountPluginsManager } = await import(
+        '../../public/gui/modules/pluginsManager/index.js'
+      );
+      const root = makeEl('div');
+      const mgr = mountPluginsManager(root, {
+        onClose: () => {},
+        onOpenChange: () => {},
+        onPluginsChanged: () => {},
+        onCreateWithClaude: () => {},
+        mcpAuth: null,
+      });
+      mgr.setOpen(true);
+      await new Promise((r) => setImmediate(r));
+      await new Promise((r) => setImmediate(r));
+
+      // Home view: no manual load-more anywhere
+      let all = walk(root);
+      assert.ok(
+        !all.some((e) => String(e.textContent).includes('Show more')),
+        '"Show more" button removed'
+      );
+      assert.ok(!all.some((e) => String(e.className).includes('pl-load-more')), 'no load-more class');
+
+      // Switch to Connectors → full results list with a tail sentinel
+      const seg = all.find(
+        (e) => String(e.className).split(/\s+/).includes('pl-seg') && e.textContent === 'Connectors'
+      );
+      assert.ok(seg, 'Connectors tab exists');
+      seg.listeners.click[0]();
+      all = walk(root);
+      const title = all.find((e) => e.className === 'pl-section-title');
+      assert.equal(title.textContent, 'Connectors (100)');
+      assert.ok(all.some((e) => e.className === 'pl-load-sentinel'), 'sentinel present at list tail');
+      assert.ok(!all.some((e) => String(e.className).includes('pl-load-more')), 'no Show more button');
+
+      const filterBtn = () =>
+        walk(root).find(
+          (e) => String(e.className).includes('pl-icon-btn') && e.title === 'Filter plugins'
+        );
+
+      // Filter button opens the bottom sheet (Verified / Community)
+      let fb = filterBtn();
+      assert.ok(fb, 'filter button exists');
+      fb.listeners.click[0]();
+      all = walk(root);
+      const rows = all.filter((e) => String(e.className).split(/\s+/).includes('pl-sheet-item'));
+      assert.equal(rows.length, 2, 'sheet has exactly the two screenshot rows');
+      assert.deepEqual(rows.map((r) => r.textContent), ['Verified', 'Community']);
+
+      // Pick Verified → only the 50 verified connectors, sheet closes, button active
+      rows[0].listeners.click[0]();
+      all = walk(root);
+      assert.ok(!all.some((e) => e.className === 'pl-sheet-backdrop'), 'sheet closed after pick');
+      assert.equal(
+        all.find((e) => e.className === 'pl-section-title').textContent,
+        'Connectors (50)',
+        'Verified filter applied'
+      );
+      fb = filterBtn();
+      assert.match(String(fb.className), /active/, 'filter button shows active state');
+
+      // Pick Community → the other 50
+      fb.listeners.click[0]();
+      all = walk(root);
+      const communityRow = all
+        .filter((e) => String(e.className).split(/\s+/).includes('pl-sheet-item'))
+        .find((r) => r.textContent === 'Community');
+      communityRow.listeners.click[0]();
+      all = walk(root);
+      assert.equal(
+        all.find((e) => e.className === 'pl-section-title').textContent,
+        'Connectors (50)',
+        'Community filter applied'
+      );
+
+      // Switching to Verified replaces Community; tapping the active row clears the filter
+      filterBtn().listeners.click[0]();
+      all = walk(root);
+      all
+        .filter((e) => String(e.className).split(/\s+/).includes('pl-sheet-item'))
+        .find((r) => r.textContent === 'Verified')
+        .listeners.click[0]();
+      all = walk(root);
+      assert.equal(
+        all.find((e) => e.className === 'pl-section-title').textContent,
+        'Connectors (50)',
+        'Verified replaces Community'
+      );
+      filterBtn().listeners.click[0]();
+      all = walk(root);
+      all
+        .filter((e) => String(e.className).split(/\s+/).includes('pl-sheet-item'))
+        .find((r) => r.textContent === 'Verified')
+        .listeners.click[0]();
+      all = walk(root);
+      assert.equal(
+        all.find((e) => e.className === 'pl-section-title').textContent,
+        'Connectors (100)',
+        'tapping the active row clears the filter'
+      );
+      assert.ok(!all.some((e) => e.className === 'pl-sheet-backdrop'), 'sheet closed');
+
+      mgr.setOpen(false);
+    } finally {
+      if (prevFetch === undefined) delete globalThis.fetch;
+      else globalThis.fetch = prevFetch;
+    }
+  }));

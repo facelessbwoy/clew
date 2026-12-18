@@ -3,7 +3,6 @@
  * real Anthropic marketplace data + clew-code's native plugin & MCP commands.
  */
 import { ICONS } from '../../js/components/icons.js';
-import { createCustomSelect } from '../../js/components/custom-select.js';
 import {
   addCustomConnector,
   addMarketplace,
@@ -20,7 +19,7 @@ import {
   updateMarketplace,
   uploadPlugin,
 } from './helpers/api.js';
-import { PLUGIN_ICONS, buildTile, createSwitchToggle } from './helpers/format.js';
+import { PLUGIN_ICONS, buildTile } from './helpers/format.js';
 import { renderPluginRow } from './components/pluginRow.js';
 import { renderPluginDetail } from './components/pluginDetail.js';
 import {
@@ -32,6 +31,7 @@ import {
   renderUploadPluginModal,
 } from './components/addMenu.js';
 import { renderMarketplacesModal } from './components/marketplacesSheet.js';
+import { renderFilterSheet } from './components/filterSheet.js';
 
 export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChanged, onCreateWithClaude, mcpAuth }) {
   const st = {
@@ -42,10 +42,9 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     tab: 'all', // 'all' | 'connectors' | 'skills' | 'installed'
     query: '',
     suggestOpen: false,
-    filterOpen: false,
-    category: '',
-    marketplace: '',
+    filterOpen: false, // filter bottom sheet open (Verified / Community)
     officialOnly: false,
+    communityOnly: false,
     showAllSection: '', // '' | 'most-used' | 'connectors' | 'knowledge'
     listLimit: 40,
     moreMenuOpen: false,
@@ -66,6 +65,27 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
 
   const flowGens = {}; // scopedName -> monotonic int for cancel/stale-response safety
   let toastTimer = null;
+
+  // Infinite scroll: watch the list-tail sentinel and grow st.listLimit
+  // as it approaches the viewport — no manual "Show more" button.
+  let scrollEl = null;
+  let listObserver = null;
+  function observeListSentinel() {
+    if (listObserver) {
+      listObserver.disconnect();
+      listObserver = null;
+    }
+    if (typeof IntersectionObserver === 'undefined' || !scrollEl) return;
+    const sentinel = scrollEl.querySelector('.pl-load-sentinel');
+    if (!sentinel) return;
+    listObserver = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      st.listLimit += 40;
+      render();
+    }, { root: scrollEl, rootMargin: '300px 0px' });
+    listObserver.observe(sentinel);
+  }
+
   function bumpFlowGen(scopedName) {
     flowGens[scopedName] = (flowGens[scopedName] || 0) + 1;
     return flowGens[scopedName];
@@ -275,9 +295,8 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       if (st.tab === 'connectors' && p.kind !== 'connector') return false;
       if (st.tab === 'skills' && p.kind !== 'skill') return false;
       if (st.tab === 'installed' && !p.installed) return false;
-      if (st.category && p.category !== st.category) return false;
-      if (st.marketplace && p.marketplaceName !== st.marketplace) return false;
       if (st.officialOnly && !p.verified) return false;
+      if (st.communityOnly && p.verified) return false;
       if (q) {
         const hay = `${p.name} ${p.displayName} ${p.description} ${p.authorName} ${p.category} ${p.sourceLabel} ${(p.tags || []).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -561,6 +580,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
 
     const scroll = document.createElement('div');
     scroll.className = 'pl-scroll';
+    scrollEl = scroll;
     scroll.addEventListener('scroll', () => {
       const sticky = scroll.querySelector('.pl-sticky-top');
       if (sticky) sticky.classList.toggle('is-scrolled', scroll.scrollTop > 6);
@@ -757,12 +777,12 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
 
       const filterBtn = document.createElement('button');
       filterBtn.type = 'button';
-      filterBtn.className = `pl-icon-btn${(st.filterOpen || st.category || st.marketplace || st.officialOnly) ? ' active' : ''}`;
+      filterBtn.className = `pl-icon-btn${(st.filterOpen || st.officialOnly || st.communityOnly) ? ' active' : ''}`;
       filterBtn.title = 'Filter plugins';
       filterBtn.setAttribute('aria-label', 'Filter plugins');
       filterBtn.innerHTML = PLUGIN_ICONS.filter;
       filterBtn.addEventListener('click', () => {
-        st.filterOpen = !st.filterOpen;
+        st.filterOpen = true;
         render();
       });
 
@@ -807,60 +827,6 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       const browseBody = document.createElement('div');
       browseBody.className = 'pl-browse-body';
 
-      // Expandable filter bar (custom dropdowns + pill switch, zero native <select>)
-      if (st.filterOpen && st.catalog) {
-        const fBar = document.createElement('div');
-        fBar.className = 'pl-filter-bar';
-
-        const catSel = createCustomSelect({
-          label: 'Filter by category',
-          value: st.category,
-          options: [
-            { value: '', label: 'All categories' },
-            ...(st.catalog.categories || []).map((c) => ({ value: c.name, label: `${c.label} (${c.count})` })),
-          ],
-          onChange: (val) => { st.category = val; st.listLimit = 40; render(); },
-        });
-        catSel.el.classList.add('pl-cselect-filter');
-
-        const mkts = [...new Set((st.catalog.plugins || []).map((p) => p.marketplaceName))];
-        const mktSel = createCustomSelect({
-          label: 'Filter by marketplace',
-          value: st.marketplace,
-          options: [
-            { value: '', label: 'All marketplaces' },
-            ...mkts.map((m) => ({ value: m, label: m })),
-          ],
-          onChange: (val) => { st.marketplace = val; st.listLimit = 40; render(); },
-        });
-        mktSel.el.classList.add('pl-cselect-filter');
-
-        const offWrap = document.createElement('div');
-        offWrap.className = 'pl-mini-toggle';
-        const offSw = createSwitchToggle({
-          checked: st.officialOnly,
-          ariaLabel: 'Verified only',
-          onChange: (val) => { st.officialOnly = val; render(); },
-        });
-        const offSpan = document.createElement('span');
-        offSpan.textContent = 'Verified';
-        offWrap.append(offSw.el, offSpan);
-
-        const clearBtn = document.createElement('button');
-        clearBtn.type = 'button';
-        clearBtn.className = 'pl-link-btn';
-        clearBtn.textContent = 'Reset';
-        clearBtn.addEventListener('click', () => {
-          st.category = '';
-          st.marketplace = '';
-          st.officialOnly = false;
-          render();
-        });
-
-        fBar.append(catSel.el, mktSel.el, offWrap, clearBtn);
-        browseBody.append(fBar);
-      }
-
       browseBody.append(buildBodyContent());
       scroll.append(stickyTop, browseBody);
     }
@@ -881,8 +847,31 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       if (sticky) sticky.classList.toggle('is-scrolled', keepScrollTop > 6);
     }
 
-    // Sub-modals / bottom sheets
-    const closeSub = () => { st.subView = null; render(); };
+    observeListSentinel();
+
+    // Filter bottom sheet — Verified / Community (claude.ai style)
+    if (!st.subView && !st.detailPluginId && st.filterOpen && st.catalog) {
+        root.append(renderFilterSheet({
+          officialOnly: st.officialOnly,
+          communityOnly: st.communityOnly,
+          onPick: (id) => {
+            if (id === 'verified') {
+              st.officialOnly = !st.officialOnly;
+              st.communityOnly = false;
+            } else {
+              st.communityOnly = !st.communityOnly;
+              st.officialOnly = false;
+            }
+            st.filterOpen = false;
+            st.listLimit = 40;
+            render();
+          },
+          onClose: () => { st.filterOpen = false; render(); },
+        }));
+      }
+
+      // Sub-modals / bottom sheets
+      const closeSub = () => { st.subView = null; render(); };
     if (st.subView === 'add-menu') {
       root.append(renderAddMenuSheet({
         onClose: closeSub,
@@ -1078,7 +1067,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       slot.append(wb);
     }
 
-    const hasFilter = Boolean(st.query.trim() || st.category || st.marketplace || st.officialOnly);
+    const hasFilter = Boolean(st.query.trim() || st.officialOnly || st.communityOnly);
     const isHome = st.tab === 'all' && !hasFilter && !st.showAllSection;
 
     if (isHome) {
@@ -1153,16 +1142,13 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
         : 'No plugins match your search.',
     }));
 
+    // Infinite scroll: a sentinel at the list tail auto-loads the next
+    // page while the user scrolls (replaces the old "Show more" button).
     if (list.length > st.listLimit) {
-      const moreBtn = document.createElement('button');
-      moreBtn.type = 'button';
-      moreBtn.className = 'pl-btn-secondary pl-btn-block pl-load-more';
-      moreBtn.textContent = `Show more (${list.length - st.listLimit} remaining)`;
-      moreBtn.addEventListener('click', () => {
-        st.listLimit += 40;
-        render();
-      });
-      slot.append(moreBtn);
+      const sentinel = document.createElement('div');
+      sentinel.className = 'pl-load-sentinel';
+      sentinel.setAttribute('aria-hidden', 'true');
+      slot.append(sentinel);
     }
 
     return slot;
@@ -1186,6 +1172,11 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       st.moreMenuOpen = false;
       st.subView = null;
       st.suggestOpen = false;
+      st.filterOpen = false;
+      if (listObserver) {
+        listObserver.disconnect();
+        listObserver = null;
+      }
       root.hidden = true;
     }
   }

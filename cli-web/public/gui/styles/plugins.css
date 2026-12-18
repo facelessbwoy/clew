@@ -277,38 +277,6 @@
   color: var(--fg);
 }
 
-/* Expandable filter bar */
-.pl-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 9px 10px;
-  border: 1px solid var(--rule);
-  border-radius: 11px;
-  background: var(--surface-subtle);
-}
-
-.pl-filter-sel {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 12px;
-}
-
-.pl-mini-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--fg-muted);
-  cursor: pointer;
-}
-
 .pl-link-btn {
   border: none;
   background: transparent;
@@ -1089,25 +1057,6 @@
   z-index: 90;
 }
 
-.pl-cselect-filter {
-  width: auto;
-  min-width: 132px;
-  flex: 1 1 132px;
-}
-
-.pl-cselect-filter .cselect-btn {
-  height: 31px;
-  padding: 0 10px;
-  background: var(--surface);
-  border-radius: 9px;
-  font-size: 12px;
-}
-
-.pl-cselect-filter .cselect-menu {
-  border-radius: 11px;
-  z-index: 90;
-}
-
 /* Pill toggle switch matching screenshot 045910 */
 .pl-pill-switch {
   position: relative;
@@ -1470,8 +1419,22 @@
   height: 38px;
 }
 
-.pl-load-more {
-  margin: 4px 0 24px;
+/* Infinite-scroll sentinel: invisible tail marker that triggers the
+   next page load as it enters the viewport (replaces Show more) */
+.pl-load-sentinel {
+  height: 1px;
+}
+
+/* Filter bottom-sheet (Verified / Community) active row */
+.pl-sheet-item.is-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.pl-sheet-check {
+  margin-left: auto;
+  display: inline-flex;
+  color: var(--accent);
 }
 
 .pl-state-msg {

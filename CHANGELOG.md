@@ -1,7 +1,15 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to its merged pull request on `main` (PR `#1`–`#60`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#61`). Dates in UTC.
+
+## [Unreleased] — 2026-12-18
+
+### Changed (Plugins: Infinite Scroll + Filter Bottom Sheet — PR #61)
+- **Infinite scroll on the plugins browse list:** the `Show more (N remaining)` button is gone — a `.pl-load-sentinel` div at the list tail is watched by an `IntersectionObserver` (`root: .pl-scroll`, `rootMargin: 300px`) that grows `st.listLimit` by 40 as it approaches the viewport, so results keep loading while you scroll. Observer re-armed every render, disconnected when the list ends / overlays open / panel closes; `IntersectionObserver`-less environments no-op safely.
+- **Filter → claude.ai-style bottom sheet (replaces the old inline filter bar):** clicking the toolbar filter icon now opens a bottom sheet (reusing `.pl-sheet-backdrop`/`.pl-add-sheet`/`.pl-sheet-handle` from the Add menu) with exactly the screenshot's rows — **Verified** and **Community** — active row highlighted with accent color + check icon (`menuitemradio`); picking a row applies it (mutually exclusive), tapping the active row clears the filter, backdrop tap cancels. Category/marketplace selects, the Verified switch, and Reset are removed with the bar (state simplified to `officialOnly` + new `communityOnly`).
+- **CSS cleanup:** deleted `.pl-filter-bar`/`.pl-filter-sel`/`.pl-mini-toggle`/`.pl-cselect-filter`/`.pl-load-more`; added `.pl-load-sentinel`, `.pl-sheet-item.is-active`, `.pl-sheet-check`. Bump `plugins.css?v=9`.
+- **Tests:** new `plugins-ui.test.js` **2/2** — sheet structure/active-check/callbacks; full mount with stubbed fetch (100-plugin catalog): no "Show more" anywhere, sentinel on the results list, filter sheet toggles Verified(50)/Community(50)/replace/clear with active button state. **44/44** across eight suites + `proxy.test.js`.
 
 ## [Unreleased] — 2026-12-18
 

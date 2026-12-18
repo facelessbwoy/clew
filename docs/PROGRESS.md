@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#60**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#61**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -84,7 +84,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#57** | `22d035c` | Claude-style welcome screen (sans greeting, 2-column icon-chip grid, no name/mark/subtitle), header border removed, folder icon hidden while no chat is active. |
 | **#58** | `7fd57b4` | Chip grid removed (greeting-only welcome), New-chat chevron hidden while no chat is active. |
 | **#59** | `8d82c4a` | Whole title button (dot + "New chat" + chevron) hidden while no chat is active. |
-| **#60** | _this PR_ | Single CSS entry point: `styles/base.css` `@import`s all 34 stylesheets; `index.html` reduced to one stylesheet link (+ drift-guard test). |
+| **#60** | `d4d4e86` | Single CSS entry point: `styles/base.css` `@import`s all 34 stylesheets; `index.html` reduced to one stylesheet link (+ drift-guard test). |
+| **#61** | _this PR_ | Plugins: infinite scroll (sentinel + IntersectionObserver) replacing "Show more"; filter icon opens Verified/Community bottom sheet (old inline filter bar removed). |
 
 ---
 
@@ -410,3 +411,23 @@ Research only, per request:
 - New `css-entry.test.js` **3/3**: (1) index.html has exactly one stylesheet link and it is versioned `base.css`; (2) every `.css` file under `styles/` (except base.css) is `@import`ed, every target exists on disk, no duplicates/orphans; (3) media conditions unchanged (`max-width: 860px` / `min-width: 861px`).
 - Full suites: **42/42** (`gui-markdown` 7 + `web-search` 19 + `settings-panel` 3 + `notifications` 3 + `memory-codex` 5 + `welcome-header` 2 + `css-entry` 3) + `proxy.test.js`.
 - Live: served `/gui` has **1** stylesheet link; served `base.css` has **34** `@import`s; loop-curl of every import target → all **HTTP 200**.
+
+---
+
+## 13. Plugins: Infinite Scroll + Filter Bottom Sheet (PR #61)
+
+### 13.1 Infinite scroll (`pluginsManager/index.js`)
+- Removed the `Show more (N remaining)` button (`.pl-load-more` CSS too). The results list now appends a `.pl-load-sentinel` (1px) whenever `list.length > st.listLimit`.
+- Mount-scope `observeListSentinel()` creates an `IntersectionObserver` (`root: scrollEl` = `.pl-scroll`, `rootMargin: 300px 0px`) on that sentinel; on intersect it does `st.listLimit += 40; render()` — each render re-arms the observer on the fresh sentinel, so loading continues until the tail scrolls out of prefetch range. Guarded `typeof IntersectionObserver === 'undefined'` (node tests), disconnected when no sentinel / on `setOpen(false)`.
+- `scrollEl` captured at render; existing `listLimit = 40` resets (search, tab change, filter pick) keep paging correct.
+
+### 13.2 Filter bottom sheet (`components/filterSheet.js`, new)
+- Toolbar filter icon now sets `st.filterOpen = true` → render appends `renderFilterSheet(...)` (only when browse view + catalog, no subView/detail) — reuses the Add-menu sheet classes `.pl-sheet-backdrop` / `.pl-add-sheet` / `.pl-sheet-handle`.
+- Rows exactly like the claude.ai screenshot: **Verified** / **Community** (`role=menuitemradio`, `aria-checked`, active row `.is-active` accent + `.pl-sheet-check` icon). `onPick`: mutually exclusive set, tapping the active row clears both; resets `listLimit` and closes. Backdrop click closes.
+- State: removed `category`/`marketplace` (+ `createCustomSelect`/`createSwitchToggle` imports and the whole `.pl-filter-bar` block/CSS incl. `.pl-cselect-filter`); added `communityOnly` — `filteredPlugins` now: `officialOnly → p.verified`, `communityOnly → !p.verified`. `hasFilter`/active-class updated.
+- `plugins.css?v=9` (base.css import bumped).
+
+### 13.3 Verification (PR #61)
+- New `plugins-ui.test.js` **2/2**: (1) sheet structure — 2 rows in order, active check on Verified, click → `onPick('community')`, backdrop → close; (2) full `mountPluginsManager` with stubbed `fetch` (100 fake connectors, 50 verified): no "Show more"/`pl-load-more` anywhere, Connectors tab → `Connectors (100)` heading + sentinel present, filter sheet opens with exactly Verified/Community, picks yield `Connectors (50)` each, switching Verified↔Community replaces, tapping active clears to 100, filter button gets `.active`, sheet closes after picks.
+- Full suites: **44/44** (`gui-markdown` 7 + `web-search` 19 + `settings-panel` 3 + `notifications` 3 + `memory-codex` 5 + `welcome-header` 2 + `css-entry` 3 + `plugins-ui` 2) + `proxy.test.js` + `node --check`.
+- Live: served `base.css` → `plugins.css?v=9`; served CSS has `.pl-load-sentinel`/`.is-active` and zero `pl-filter-bar`/`pl-load-more`; served `index.js` has no `Show more` code (comments only); `filterSheet.js` served.
