@@ -773,7 +773,30 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       searchInput.addEventListener('blur', () => {
         setTimeout(() => { suggestBox.hidden = true; }, 120);
       });
-      searchWrap.append(sIcon, searchInput, suggestBox);
+      // Active filter chip inside the search bar (claude.ai style):
+      // shows the bottom-sheet filter with an × that clears it.
+      if (st.officialOnly || st.communityOnly) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'pl-filter-chip';
+        const chipLabel = st.officialOnly ? 'Verified' : 'Community';
+        chip.setAttribute('aria-label', `Clear ${chipLabel} filter`);
+        const chipTxt = document.createElement('span');
+        chipTxt.textContent = chipLabel;
+        const chipX = document.createElement('span');
+        chipX.className = 'pl-filter-chip-x';
+        chipX.innerHTML = ICONS.close;
+        chip.append(chipTxt, chipX);
+        chip.addEventListener('click', () => {
+          st.officialOnly = false;
+          st.communityOnly = false;
+          st.listLimit = 40;
+          render();
+        });
+        searchWrap.append(sIcon, chip, searchInput, suggestBox);
+      } else {
+        searchWrap.append(sIcon, searchInput, suggestBox);
+      }
 
       const filterBtn = document.createElement('button');
       filterBtn.type = 'button';
@@ -848,6 +871,14 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     }
 
     observeListSentinel();
+
+    // Pad the search input around the filter chip (measure after attach)
+    const fChip = root.querySelector('.pl-filter-chip');
+    const sInput = root.querySelector('.pl-search-input');
+    if (fChip && sInput) {
+      const pad = fChip.offsetLeft + fChip.offsetWidth + 8;
+      if (Number.isFinite(pad) && pad > 34) sInput.style.paddingLeft = `${pad}px`;
+    }
 
     // Filter bottom sheet — Verified / Community (claude.ai style)
     if (!st.subView && !st.detailPluginId && st.filterOpen && st.catalog) {

@@ -1,9 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#61`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#62`). Dates in UTC.
 
 ## [Unreleased] — 2026-12-18
+
+### Changed (Filter Chip in Search Bar — PR #62)
+- **Active filter shows as a chip inside the plugins search bar** (claude.ai style): picking Verified/Community from the bottom sheet renders a rounded `.pl-filter-chip` pill (label + ×) inside the search input; results load automatically (existing filter path). Clicking the chip's × clears the filter → full results restore, chip and toolbar active-state disappear. Input `padding-left` is measured post-attach so typed text never overlaps the chip; chip CSS in `plugins.css?v=10`.
+- **Tests:** `plugins-ui.test.js` extended — no chip when unfiltered, chip labeled with active filter, auto-loaded count behind it, × clears filter/chip/active-state. **44/44** green + `proxy.test.js`.
+
 
 ### Changed (Plugins: Infinite Scroll + Filter Bottom Sheet — PR #61)
 - **Infinite scroll on the plugins browse list:** the `Show more (N remaining)` button is gone — a `.pl-load-sentinel` div at the list tail is watched by an `IntersectionObserver` (`root: .pl-scroll`, `rootMargin: 300px`) that grows `st.listLimit` by 40 as it approaches the viewport, so results keep loading while you scroll. Observer re-armed every render, disconnected when the list ends / overlays open / panel closes; `IntersectionObserver`-less environments no-op safely.

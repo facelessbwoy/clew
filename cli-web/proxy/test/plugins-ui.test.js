@@ -270,6 +270,42 @@ test('browse: infinite-scroll sentinel + filter sheet Verified/Community', () =>
         'tapping the active row clears the filter'
       );
       assert.ok(!all.some((e) => e.className === 'pl-sheet-backdrop'), 'sheet closed');
+      assert.ok(
+        !all.some((e) => String(e.className).split(/\s+/).includes('pl-filter-chip')),
+        'no chip while no filter is active'
+      );
+
+      // Pick Community → chip appears inside the search bar; × clears it
+      filterBtn().listeners.click[0]();
+      all = walk(root);
+      all
+        .filter((e) => String(e.className).split(/\s+/).includes('pl-sheet-item'))
+        .find((r) => r.textContent === 'Community')
+        .listeners.click[0]();
+      all = walk(root);
+      const chip = all.find((e) => String(e.className).split(/\s+/).includes('pl-filter-chip'));
+      assert.ok(chip, 'filter chip shown in the search bar');
+      assert.equal(chip.textContent, 'Community', 'chip labels the active filter');
+      assert.equal(
+        all.find((e) => e.className === 'pl-section-title').textContent,
+        'Connectors (50)',
+        'filtered plugins loaded automatically'
+      );
+      chip.listeners.click[0]();
+      all = walk(root);
+      assert.equal(
+        all.find((e) => e.className === 'pl-section-title').textContent,
+        'Connectors (100)',
+        'chip × clears the filter and restores all results'
+      );
+      assert.ok(
+        !all.some((e) => String(e.className).split(/\s+/).includes('pl-filter-chip')),
+        'chip removed after clearing'
+      );
+      assert.ok(
+        !String(filterBtn().className).includes('active'),
+        'filter button inactive after clearing'
+      );
 
       mgr.setOpen(false);
     } finally {
