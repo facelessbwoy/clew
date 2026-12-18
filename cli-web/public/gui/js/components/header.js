@@ -122,8 +122,10 @@ export function mountHeader(root, { onToggleSidebar, onOpenInspector, onOpenSett
       const shortModel = String(state.session.model || 'default').split('/').pop();
       meta.textContent = `${state.session.provider} · ${shortModel} · ${state.session.permissionMode}`;
 
-      // Hide the workspace folder button while no chat is active (welcome screen)
-      folderBtn.hidden = !(state.items && state.items.length);
+      // Welcome screen (no chat active): hide workspace folder + title chevron
+      const noChat = !(state.items && state.items.length);
+      folderBtn.hidden = noChat;
+      chev.hidden = noChat;
     },
   };
 }

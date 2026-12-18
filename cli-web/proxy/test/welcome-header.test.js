@@ -76,7 +76,7 @@ function walk(el, out = []) {
   return out;
 }
 
-test('welcome screen: sans greeting, no mark/subtitle, 5 icon chips in grid order', async () => {
+test('welcome screen: greeting only — no mark, no subtitle, no chips', async () => {
   const prevDoc = globalThis.document;
   globalThis.document = {
     createElement: (t) => makeEl(t),
@@ -100,31 +100,16 @@ test('welcome screen: sans greeting, no mark/subtitle, 5 icon chips in grid orde
     tx.update({ items: [] });
     const all = walk(root);
 
-    // Greeting present, no brand mark, no technical subtitle
+    // Greeting only — no brand mark, no subtitle, no chip grid
     const title = all.find((e) => e.className === 'tx-empty-title');
     assert.ok(title, 'greeting rendered');
     assert.equal(title.textContent, 'How can I help?');
     assert.ok(!all.some((e) => e.className === 'tx-empty-mark'), 'asterisk mark removed');
     assert.ok(!all.some((e) => e.className === 'tx-empty-sub'), 'subtitle removed');
-
-    // 5 chips, screenshot order, each with icon + label
-    const chips = all.filter((e) => e.className === 'tx-starter');
-    assert.equal(chips.length, 5, 'five starter chips');
-    const labels = chips.map((c) => walk(c).find((e) => e.tagName === 'SPAN' && e.className !== 'tx-starter-icon')?.textContent);
-    assert.deepEqual(labels, ['Build a website', 'Write or edit', 'Search the web', 'Plan a project', 'Ask a question']);
-    for (const chip of chips) {
-      const icon = walk(chip).find((e) => e.className === 'tx-starter-icon');
-      assert.ok(icon, 'chip has icon');
-      assert.match(String(icon.innerHTML), /<svg/, 'icon is an svg');
-    }
-
-    // Clicking fills the composer with the PROMPT, not the label
-    chips[0].listeners.click[0]();
-    chips[4].listeners.click[0]();
-    assert.deepEqual(starters, [
-      'Build a simple responsive website',
-      'Explain how /proxy/nim works',
-    ]);
+    assert.ok(!all.some((e) => e.className === 'tx-starters'), 'chip grid removed');
+    assert.equal(all.filter((e) => e.className === 'tx-starter').length, 0, 'no starter chips');
+    assert.equal(all.filter((e) => e.tagName === 'H1').length, 1, 'greeting is the only content block');
+    assert.equal(starters.length, 0, 'nothing to click');
 
     // Non-empty timeline renders items instead of welcome
     tx.update({ items: [{ id: 'u1', kind: 'user', text: 'hi' }] });
@@ -155,6 +140,8 @@ test('header hides the folder button while no chat is active', async () => {
     });
     const folder = walk(root).find((e) => String(e.className).includes('hdr-folder-btn'));
     assert.ok(folder, 'folder button exists');
+    const chev = walk(root).find((e) => e.className === 'hdr-title-chev');
+    assert.ok(chev, 'title chevron exists');
 
     const base = {
       sidebarOpen: false,
@@ -164,13 +151,16 @@ test('header hides the folder button while no chat is active', async () => {
       session: { model: 'default', provider: 'anthropic', permissionMode: 'auto' },
     };
     hdr.update({ ...base, items: [] });
-    assert.equal(folder.hidden, true, 'hidden on welcome screen');
+    assert.equal(folder.hidden, true, 'folder hidden on welcome screen');
+    assert.equal(chev.hidden, true, 'chevron hidden on welcome screen');
 
     hdr.update({ ...base, items: [{ id: 'u1', kind: 'user', text: 'hi' }] });
-    assert.equal(folder.hidden, false, 'visible once a chat is active');
+    assert.equal(folder.hidden, false, 'folder visible once a chat is active');
+    assert.equal(chev.hidden, false, 'chevron visible once a chat is active');
 
     hdr.update({ ...base, items: [] });
-    assert.equal(folder.hidden, true, 'hidden again on new chat');
+    assert.equal(folder.hidden, true, 'folder hidden again on new chat');
+    assert.equal(chev.hidden, true, 'chevron hidden again on new chat');
   } finally {
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;

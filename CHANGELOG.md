@@ -1,7 +1,15 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to its merged pull request on `main` (PR `#1`–`#57`). Dates are in UTC.
+Every entry maps to its merged pull request on `main` (PR `#1`–`#58`). Dates are in UTC.
+
+## [Unreleased] — 2026-12-18
+
+### Changed (Welcome Cleanup — PR #58)
+- **Removed the 2-column icon-chip grid** (Build a website · Write or edit · Search the web · Plan a project · Ask a question) and its CSS — the welcome/empty state is now just the centered **"How can I help?"** greeting, clean like claude.ai. `STARTERS` array and `.tx-starters`/`.tx-starter`/`.tx-starter-icon` rules deleted.
+- **New-chat chevron hidden when no chat is active:** `.hdr-title-chev` gets `hidden` on the same `noChat` condition as the workspace folder button (`!items.length`), restored when messages exist.
+- **Cache-busts:** `messages.css?v=14`, `main.js?v=57`.
+- **Tests:** `welcome-header.test.js` updated — greeting is the only content block (no mark/subtitle/chips), chevron hidden→visible→hidden alongside the folder. **39/39** green + `proxy.test.js`.
 
 ## [Unreleased] — 2026-12-18
 
