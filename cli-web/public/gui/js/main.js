@@ -622,6 +622,8 @@ function flushRenderNow(state = store.getState()) {
     || state.activeChatId !== lastRenderedRef.activeChatId
     || state.activeTitle !== lastRenderedRef.activeTitle
     || state.session.permissionMode !== lastRenderedRef.permMode
+    // Folder button visibility flips when crossing empty <-> active chat
+    || (state.items.length === 0) !== (lastRenderedRef.itemsLen === 0)
   );
   const composerChanged = chromeChanged || state.buddy !== lastRenderedRef.buddyRef;
   const sidebarChanged = (

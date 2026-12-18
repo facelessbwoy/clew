@@ -17,9 +17,11 @@ import { renderMessageAttachments } from '../../modules/fileUploads/messageDispl
 import { renderMessageSkills } from '../../modules/skillsMenu/chipView.js';
 
 const STARTERS = [
-  'Summarize this repository layout',
-  'Explain how /proxy/nim works',
-  'List all scripts in cli-web/',
+  { label: 'Build a website', icon: ICONS.layout, prompt: 'Build a simple responsive website' },
+  { label: 'Write or edit', icon: ICONS.edit, prompt: 'Help me write or edit a file in this repository' },
+  { label: 'Search the web', icon: ICONS.globe, prompt: 'Search the web for the latest news on AI agents' },
+  { label: 'Plan a project', icon: ICONS.clipboard, prompt: 'Plan a project: outline the steps and files to create' },
+  { label: 'Ask a question', icon: ICONS.question, prompt: 'Explain how /proxy/nim works' },
 ];
 
 const TOOL_COUNTS = {
@@ -206,26 +208,25 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
   function renderEmpty() {
     const empty = document.createElement('div');
     empty.className = 'tx-empty';
-    const mark = document.createElement('div');
-    mark.className = 'tx-empty-mark';
-    mark.innerHTML = ICONS.brand;
     const h = document.createElement('h1');
     h.className = 'tx-empty-title';
     h.textContent = 'How can I help?';
-    const p = document.createElement('p');
-    p.className = 'tx-empty-sub';
-    p.textContent = 'Claude Code over /ws/stdio. Thoughts, tool calls, permissions, and replies render in order.';
     const starters = document.createElement('div');
     starters.className = 'tx-starters';
     for (const s of STARTERS) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'tx-starter';
-      b.textContent = s;
-      b.addEventListener('click', () => onStarter(s));
+      const icon = document.createElement('span');
+      icon.className = 'tx-starter-icon';
+      icon.innerHTML = s.icon;
+      const label = document.createElement('span');
+      label.textContent = s.label;
+      b.append(icon, label);
+      b.addEventListener('click', () => onStarter(s.prompt));
       starters.append(b);
     }
-    empty.append(mark, h, p, starters);
+    empty.append(h, starters);
     return empty;
   }
 

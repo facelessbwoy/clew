@@ -1,59 +1,70 @@
 /* Editorial message flow: user pill, Claude Code header, Worked/Thought rails, markdown */
 .tx-empty {
-  min-height: 54vh;
+  min-height: 56vh;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   text-align: center;
-  gap: 10px;
-  padding: 20px 10px;
+  gap: 0;
+  padding: 24px 14px;
 }
 
-.tx-empty-mark {
-  color: var(--accent);
-  margin-bottom: 2px;
-}
-
+/* Claude-style welcome: large sans greeting, no name, no subtitle */
 .tx-empty-title {
-  font-family: var(--serif);
-  font-size: 26px;
-  font-weight: 400;
+  font-family: var(--sans);
+  font-size: clamp(30px, 7.6vw, 38px);
+  font-weight: 450;
   color: var(--fg);
   margin: 0;
   letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
-.tx-empty-sub {
-  font-size: 12.5px;
-  color: var(--fg-muted);
-  max-width: 390px;
-  margin: 0;
-}
-
+/* 2-column chip grid; 5th chip centered on its own row (like claude.ai) */
 .tx-starters {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: min(460px, 100%);
+  margin-top: 30px;
 }
 
 .tx-starter {
   appearance: none;
-  background: var(--surface-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 11px 14px;
+  background: var(--surface);
   border: 1px solid var(--rule-strong);
   border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 12px;
-  color: var(--fg-muted);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--fg);
   cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.tx-starter:last-child {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: fit-content;
+  padding-inline: 22px;
 }
 
 .tx-starter:hover {
-  color: var(--fg);
   border-color: var(--rule-hover);
   background: var(--surface-press);
+}
+
+.tx-starter-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-muted);
 }
 
 /* Right-aligned user bubble + frontend truncation fade + subtle action icons */
