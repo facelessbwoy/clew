@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#57**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#58**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -81,7 +81,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#54** | `086edea` | Search-result display polish: one-line ellipsized titles/URLs, sanitization of malformed extracted markdown in WebSearch snippets/prose, scrollable rounded-corner tables with hidden scrollbars on mobile. |
 | **#55** | `a65c5d5` | Claude.ai-style Settings sheet: sectioned rows (Appearance/Model/Notifications/API access), instant apply for every setting (no reload), browser notifications for finished responses + permission prompts, RAM-only key badge. |
 | **#56** | `5691d4f` | Typography settings (text scale + font stack, live), notifications module (one file per category, tags + fire-time gating), Memory dialog with exact claude.ai import/export flow and Codex `AGENTS.md` ↔ `CLAUDE.md` mapping (+ `/api/workspace/read`). |
-| **#57** | _this PR_ | Claude-style welcome screen (sans greeting, 2-column icon-chip grid, no name/mark/subtitle), header border removed, folder icon hidden while no chat is active. |
+| **#57** | `22d035c` | Claude-style welcome screen (sans greeting, 2-column icon-chip grid, no name/mark/subtitle), header border removed, folder icon hidden while no chat is active. |
+| **#58** | _this PR_ | Chip grid removed (greeting-only welcome), New-chat chevron hidden while no chat is active. |
 
 ---
 
@@ -383,3 +384,8 @@ Research only, per request:
 - New `welcome-header.test.js` **2/2**: welcome renders (greeting, no mark, no subtitle, 5 chips in screenshot order, every chip has an svg icon, click → prompt not label, welcome gone when timeline active); folder hidden→visible→hidden across `items` changes (DOM stub with functional `innerHTML` clearing).
 - Full suites: **39/39** (`gui-markdown` 7 + `web-search` 19 + `settings-panel` 3 + `notifications` 3 + `memory-codex` 5 + `welcome-header` 2) + `proxy.test.js` + `node --check` on `main/transcript/header/icons`.
 - Live: `layout.css?v=7`, `messages.css?v=13`, `main.js?v=56` served; `.gui-header` block confirmed borderless; `tx-starter-icon` present in served transcript.
+
+### 11.4 Welcome Cleanup (PR #58)
+- **Chip grid removed entirely:** `STARTERS` array + the starters block in `renderEmpty()` + `.tx-starters`/`.tx-starter`/`.tx-starter-icon` CSS deleted — welcome = centered `.tx-empty-title` greeting only (clean like claude.ai; no elements added).
+- **Title chevron on no chat:** `header.update()` shares one `noChat = !items.length` flag across `folderBtn.hidden` and `chev.hidden` (`.hdr-title-chev`) — "New chat" shows with dot only until a chat is active, then the dropdown chevron returns.
+- **Bumps/verify:** `messages.css?v=14`, `main.js?v=57`; `welcome-header.test.js` reworked (greeting-only block, chevron hidden↔visible with folder); **39/39** + proxy green; live curl confirms zero `tx-starter`/`STARTERS` in served JS/CSS and `chev.hidden = noChat` present.

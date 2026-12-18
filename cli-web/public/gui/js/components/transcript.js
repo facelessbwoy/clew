@@ -16,14 +16,6 @@ import { renderToolCard } from './tool-card.js';
 import { renderMessageAttachments } from '../../modules/fileUploads/messageDisplay.js';
 import { renderMessageSkills } from '../../modules/skillsMenu/chipView.js';
 
-const STARTERS = [
-  { label: 'Build a website', icon: ICONS.layout, prompt: 'Build a simple responsive website' },
-  { label: 'Write or edit', icon: ICONS.edit, prompt: 'Help me write or edit a file in this repository' },
-  { label: 'Search the web', icon: ICONS.globe, prompt: 'Search the web for the latest news on AI agents' },
-  { label: 'Plan a project', icon: ICONS.clipboard, prompt: 'Plan a project: outline the steps and files to create' },
-  { label: 'Ask a question', icon: ICONS.question, prompt: 'Explain how /proxy/nim works' },
-];
-
 const TOOL_COUNTS = {
   Read: { done: 'Read', active: 'Reading', sg: 'file', pl: 'files' },
   Write: { done: 'Wrote', active: 'Writing', sg: 'file', pl: 'files' },
@@ -211,22 +203,7 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
     const h = document.createElement('h1');
     h.className = 'tx-empty-title';
     h.textContent = 'How can I help?';
-    const starters = document.createElement('div');
-    starters.className = 'tx-starters';
-    for (const s of STARTERS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'tx-starter';
-      const icon = document.createElement('span');
-      icon.className = 'tx-starter-icon';
-      icon.innerHTML = s.icon;
-      const label = document.createElement('span');
-      label.textContent = s.label;
-      b.append(icon, label);
-      b.addEventListener('click', () => onStarter(s.prompt));
-      starters.append(b);
-    }
-    empty.append(h, starters);
+    empty.append(h);
     return empty;
   }
 
