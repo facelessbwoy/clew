@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#56**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#57**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -80,7 +80,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#53** | `6b0ff39` | GUI tool-card makeover: `Query:`/`Url:`/`Prompt:` labeled inputs, favicon search-style WebSearch results, markdown-rendered WebFetch output, app-wide markdown via vendored markdown-it (no CDN). |
 | **#54** | `086edea` | Search-result display polish: one-line ellipsized titles/URLs, sanitization of malformed extracted markdown in WebSearch snippets/prose, scrollable rounded-corner tables with hidden scrollbars on mobile. |
 | **#55** | `a65c5d5` | Claude.ai-style Settings sheet: sectioned rows (Appearance/Model/Notifications/API access), instant apply for every setting (no reload), browser notifications for finished responses + permission prompts, RAM-only key badge. |
-| **#56** | _this PR_ | Typography settings (text scale + font stack, live), notifications module (one file per category, tags + fire-time gating), Memory dialog with exact claude.ai import/export flow and Codex `AGENTS.md` ↔ `CLAUDE.md` mapping (+ `/api/workspace/read`). | |
+| **#56** | `5691d4f` | Typography settings (text scale + font stack, live), notifications module (one file per category, tags + fire-time gating), Memory dialog with exact claude.ai import/export flow and Codex `AGENTS.md` ↔ `CLAUDE.md` mapping (+ `/api/workspace/read`). |
+| **#57** | _this PR_ | Claude-style welcome screen (sans greeting, 2-column icon-chip grid, no name/mark/subtitle), header border removed, folder icon hidden while no chat is active. |
 
 ---
 
@@ -361,3 +362,24 @@ Research only, per request:
 - The **zero-core-change alternative** is the memory system we already shipped: custom instructions are exactly what `CLAUDE.md` injects, so a dedicated section/file managed through the Memory dialog covers most of the need.
 - `.claude/settings.json` (`utils/settings/types.ts`) has **no** system-prompt key (`.passthrough()` allows adding one only if clew-code reads it — it doesn't today).
 - Full `systemPrompt` (replace, not append) is also injectable via stdin but would strip the built-in tool/permission guidance — only sensible as an expert override.
+
+---
+
+## 11. Claude-Style Welcome Screen & Header Cleanup (PR #57)
+
+### 11.1 Welcome/empty state (`transcript.js` `renderEmpty()` + `messages.css`)
+- Removed: brand asterisk (`.tx-empty-mark`) and technical subtitle (`.tx-empty-sub`) — matching the claude.ai home screenshot (no name — no accounts yet).
+- Greeting stays **"How can I help?"** restyled: `var(--sans)`, `clamp(30px, 7.6vw, 38px)`, weight 450, `-0.02em` tracking (was serif 26px).
+- `STARTERS` restructured to `{ label, icon, prompt }` ×5 — screenshot labels, repo-aware prompts (click fills the composer with `prompt`, never the label): Build a website (`layout` icon) · Write or edit (`edit`) · Search the web (`globe`) · Plan a project (`clipboard`) · Ask a question (`question` → *Explain how /proxy/nim works*).
+- `.tx-starters` = `grid-template-columns: repeat(2, minmax(0,1fr))`, chips `min-height:46px` pills with icon+label; `:last-child` spans `1/-1`, `justify-self:center`, `width:fit-content` (centered 5th chip).
+- New icons in `icons.js`: `layout` (browser window), `clipboard`, `question` — 16px stroke SVGs, `currentColor`.
+
+### 11.2 Header (`layout.css` v7, `header.js`, `main.js` v56)
+- `.gui-header`: `border-bottom` removed entirely (dropdown `.hdr-menu-meta` rule untouched).
+- `header.update(state)`: `folderBtn.hidden = !(state.items && state.items.length)` — workspace folder only exists once a chat is active.
+- `main.js` `chromeChanged` adds `(state.items.length === 0) !== (lastRenderedRef.itemsLen === 0)` so the header re-renders exactly on the empty↔active crossing (not on every item append).
+
+### 11.3 Verification (PR #57)
+- New `welcome-header.test.js` **2/2**: welcome renders (greeting, no mark, no subtitle, 5 chips in screenshot order, every chip has an svg icon, click → prompt not label, welcome gone when timeline active); folder hidden→visible→hidden across `items` changes (DOM stub with functional `innerHTML` clearing).
+- Full suites: **39/39** (`gui-markdown` 7 + `web-search` 19 + `settings-panel` 3 + `notifications` 3 + `memory-codex` 5 + `welcome-header` 2) + `proxy.test.js` + `node --check` on `main/transcript/header/icons`.
+- Live: `layout.css?v=7`, `messages.css?v=13`, `main.js?v=56` served; `.gui-header` block confirmed borderless; `tx-starter-icon` present in served transcript.

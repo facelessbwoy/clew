@@ -1,7 +1,16 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to its merged pull request on `main` (PR `#1`–`#56`). Dates are in UTC.
+Every entry maps to its merged pull request on `main` (PR `#1`–`#57`). Dates are in UTC.
+
+## [Unreleased] — 2026-12-18
+
+### Changed (Claude-Style Welcome Screen & Header Cleanup — PR #57)
+- **Welcome/empty state redesigned** to match the claude.ai home layout (no name — no accounts yet): large sans-serif **"How can I help?"** greeting (replaces the serif heading), brand asterisk mark and the technical `/ws/stdio` subtitle removed, and a **2-column icon-chip grid** replaces the 3 stacked text pills — **Build a website · Write or edit · Search the web · Plan a project · Ask a question** (5th chip centered on its own row, `width:fit-content`), each with a new 16px stroke icon (`layout`/`clipboard`/`question` added to `icons.js`, existing `edit`/`globe` reused). Chips fill the composer with fitting starter prompts (repo-aware: e.g. *Ask a question → "Explain how /proxy/nim works"*).
+- **Header border removed:** `.gui-header` no longer has `border-bottom` (the dropdown menu's internal rule kept).
+- **Folder icon hidden when no chat is active:** `header.update()` sets `folderBtn.hidden = !state.items.length`, and `main.js` `chromeChanged` now includes the empty↔active crossing so visibility flips exactly when the welcome screen appears/disappears.
+- **Cache-busts:** `layout.css?v=7`, `messages.css?v=13`, `main.js?v=56`.
+- **Tests:** new `welcome-header.test.js` (2): greeting/no-mark/no-subtitle/5-chip order + icons + click fills prompt not label + welcome hides when timeline active; folder hidden→visible→hidden across state changes. **39/39** green across six suites + `proxy.test.js`.
 
 ## [Unreleased] — 2026-12-17
 

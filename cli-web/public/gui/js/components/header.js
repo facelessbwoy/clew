@@ -121,6 +121,9 @@ export function mountHeader(root, { onToggleSidebar, onOpenInspector, onOpenSett
       titleText.textContent = state.activeTitle || 'New chat';
       const shortModel = String(state.session.model || 'default').split('/').pop();
       meta.textContent = `${state.session.provider} · ${shortModel} · ${state.session.permissionMode}`;
+
+      // Hide the workspace folder button while no chat is active (welcome screen)
+      folderBtn.hidden = !(state.items && state.items.length);
     },
   };
 }
