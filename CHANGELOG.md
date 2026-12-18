@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to its merged pull request on `main` (PR `#1`–`#58`). Dates are in UTC.
+Every entry maps to its merged pull request on `main` (PR `#1`–`#59`). Dates are in UTC.
+
+## [Unreleased] — 2026-12-18
+
+### Changed (Hide Title on Welcome — PR #59)
+- **No title at all while no chat is active:** `header.update()` hides the entire title button (`titleBtn.hidden = noChat`) — the green status dot, the "New chat" word, and the chevron all disappear on the welcome screen; they return together once a chat has messages. Workspace folder stays hidden on the same flag.
+- **Cache-bust:** `main.js?v=58`.
+- **Tests:** `welcome-header.test.js` now asserts the whole title button (with dot + chevron inside) hidden→visible→hidden across state changes. **39/39** green + `proxy.test.js`.
 
 ## [Unreleased] — 2026-12-18
 

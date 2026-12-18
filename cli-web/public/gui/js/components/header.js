@@ -122,10 +122,11 @@ export function mountHeader(root, { onToggleSidebar, onOpenInspector, onOpenSett
       const shortModel = String(state.session.model || 'default').split('/').pop();
       meta.textContent = `${state.session.provider} · ${shortModel} · ${state.session.permissionMode}`;
 
-      // Welcome screen (no chat active): hide workspace folder + title chevron
+      // Welcome screen (no chat active): no title at all — hide the whole
+      // title button (dot + "New chat" + chevron) and the workspace folder
       const noChat = !(state.items && state.items.length);
+      titleBtn.hidden = noChat;
       folderBtn.hidden = noChat;
-      chev.hidden = noChat;
     },
   };
 }

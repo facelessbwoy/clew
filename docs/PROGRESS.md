@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#58**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#59**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -82,7 +82,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#55** | `a65c5d5` | Claude.ai-style Settings sheet: sectioned rows (Appearance/Model/Notifications/API access), instant apply for every setting (no reload), browser notifications for finished responses + permission prompts, RAM-only key badge. |
 | **#56** | `5691d4f` | Typography settings (text scale + font stack, live), notifications module (one file per category, tags + fire-time gating), Memory dialog with exact claude.ai import/export flow and Codex `AGENTS.md` ↔ `CLAUDE.md` mapping (+ `/api/workspace/read`). |
 | **#57** | `22d035c` | Claude-style welcome screen (sans greeting, 2-column icon-chip grid, no name/mark/subtitle), header border removed, folder icon hidden while no chat is active. |
-| **#58** | _this PR_ | Chip grid removed (greeting-only welcome), New-chat chevron hidden while no chat is active. |
+| **#58** | `7fd57b4` | Chip grid removed (greeting-only welcome), New-chat chevron hidden while no chat is active. |
+| **#59** | _this PR_ | Whole title button (dot + "New chat" + chevron) hidden while no chat is active. |
 
 ---
 
@@ -389,3 +390,7 @@ Research only, per request:
 - **Chip grid removed entirely:** `STARTERS` array + the starters block in `renderEmpty()` + `.tx-starters`/`.tx-starter`/`.tx-starter-icon` CSS deleted — welcome = centered `.tx-empty-title` greeting only (clean like claude.ai; no elements added).
 - **Title chevron on no chat:** `header.update()` shares one `noChat = !items.length` flag across `folderBtn.hidden` and `chev.hidden` (`.hdr-title-chev`) — "New chat" shows with dot only until a chat is active, then the dropdown chevron returns.
 - **Bumps/verify:** `messages.css?v=14`, `main.js?v=57`; `welcome-header.test.js` reworked (greeting-only block, chevron hidden↔visible with folder); **39/39** + proxy green; live curl confirms zero `tx-starter`/`STARTERS` in served JS/CSS and `chev.hidden = noChat` present.
+
+### 11.5 Full Title Hidden on Welcome (PR #59)
+- `header.update()`: `titleBtn.hidden = noChat` replaces the per-chevron flag — the entire `.hdr-title-btn` subtree (`.hdr-dot` status dot, "New chat" label, `.hdr-title-chev`) is hidden on the welcome screen; `folderBtn` shares the same `noChat = !items.length` flag. Header center is empty until a chat is active.
+- Bump `main.js?v=58`; test now finds `.hdr-title-btn`/`.hdr-dot`/`.hdr-title-chev` and asserts the button hidden→visible→hidden; **39/39** + proxy green; live curl confirms `titleBtn.hidden = noChat` served.
