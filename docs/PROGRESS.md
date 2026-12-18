@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#61**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#62**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -85,7 +85,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#58** | `7fd57b4` | Chip grid removed (greeting-only welcome), New-chat chevron hidden while no chat is active. |
 | **#59** | `8d82c4a` | Whole title button (dot + "New chat" + chevron) hidden while no chat is active. |
 | **#60** | `d4d4e86` | Single CSS entry point: `styles/base.css` `@import`s all 34 stylesheets; `index.html` reduced to one stylesheet link (+ drift-guard test). |
-| **#61** | _this PR_ | Plugins: infinite scroll (sentinel + IntersectionObserver) replacing "Show more"; filter icon opens Verified/Community bottom sheet (old inline filter bar removed). |
+| **#61** | `e3cfd52` | Plugins: infinite scroll (sentinel + IntersectionObserver) replacing "Show more"; filter icon opens Verified/Community bottom sheet (old inline filter bar removed). |
+| **#62** | _this PR_ | Active filter shown as an ×-clearable chip inside the plugins search bar (claude.ai style). |
 
 ---
 
@@ -431,3 +432,10 @@ Research only, per request:
 - New `plugins-ui.test.js` **2/2**: (1) sheet structure — 2 rows in order, active check on Verified, click → `onPick('community')`, backdrop → close; (2) full `mountPluginsManager` with stubbed `fetch` (100 fake connectors, 50 verified): no "Show more"/`pl-load-more` anywhere, Connectors tab → `Connectors (100)` heading + sentinel present, filter sheet opens with exactly Verified/Community, picks yield `Connectors (50)` each, switching Verified↔Community replaces, tapping active clears to 100, filter button gets `.active`, sheet closes after picks.
 - Full suites: **44/44** (`gui-markdown` 7 + `web-search` 19 + `settings-panel` 3 + `notifications` 3 + `memory-codex` 5 + `welcome-header` 2 + `css-entry` 3 + `plugins-ui` 2) + `proxy.test.js` + `node --check`.
 - Live: served `base.css` → `plugins.css?v=9`; served CSS has `.pl-load-sentinel`/`.is-active` and zero `pl-filter-bar`/`pl-load-more`; served `index.js` has no `Show more` code (comments only); `filterSheet.js` served.
+
+
+### 13.4 Filter chip in the search bar (PR #62)
+- When `st.officialOnly || st.communityOnly`, the toolbar search wrap renders a `.pl-filter-chip` pill (absolute, `left:32px` after the search icon) labeled with the active filter + `ICONS.close` ×; click → clears both filters, `listLimit=40`, render (results auto-restore — filtering itself already applied on sheet pick).
+- Post-attach measure (`root.querySelector` after `root.append(shell)`): `searchInput.style.paddingLeft = chip.offsetLeft + width + 8` so typed text flows after the chip (skipped when non-finite / detached — tests no-op).
+- CSS: `.pl-filter-chip` / `-x` (pill, `--surface-press`, 11px svg) in `plugins.css?v=10` (base.css import bumped).
+- Test additions: no chip unfiltered → pick Community → chip present + labeled + `Connectors (50)` auto-loaded → × clears to `(100)`, chip gone, filter button inactive. **44/44** + proxy.

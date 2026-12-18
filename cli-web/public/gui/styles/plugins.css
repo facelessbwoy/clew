@@ -1419,6 +1419,43 @@
   height: 38px;
 }
 
+/* Active filter chip inside the search bar (claude.ai style) */
+.pl-filter-chip {
+  position: absolute;
+  left: 32px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 60px);
+  padding: 3px 7px 3px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--surface-press);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pl-filter-chip:hover {
+  border-color: var(--rule-hover);
+}
+
+.pl-filter-chip-x {
+  display: inline-flex;
+  color: var(--fg-muted);
+}
+
+.pl-filter-chip-x svg {
+  width: 11px;
+  height: 11px;
+}
+
 /* Infinite-scroll sentinel: invisible tail marker that triggers the
    next page load as it enters the viewport (replaces Show more) */
 .pl-load-sentinel {
