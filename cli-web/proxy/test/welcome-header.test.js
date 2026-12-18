@@ -140,8 +140,12 @@ test('header hides the folder button while no chat is active', async () => {
     });
     const folder = walk(root).find((e) => String(e.className).includes('hdr-folder-btn'));
     assert.ok(folder, 'folder button exists');
+    const titleBtn = walk(root).find((e) => e.className === 'hdr-title-btn');
+    assert.ok(titleBtn, 'title button exists');
+    const dot = walk(root).find((e) => e.className === 'hdr-dot');
+    assert.ok(dot, 'status dot exists inside title');
     const chev = walk(root).find((e) => e.className === 'hdr-title-chev');
-    assert.ok(chev, 'title chevron exists');
+    assert.ok(chev, 'chevron exists inside title');
 
     const base = {
       sidebarOpen: false,
@@ -151,16 +155,16 @@ test('header hides the folder button while no chat is active', async () => {
       session: { model: 'default', provider: 'anthropic', permissionMode: 'auto' },
     };
     hdr.update({ ...base, items: [] });
+    assert.equal(titleBtn.hidden, true, 'whole title (dot + New chat + chevron) hidden on welcome screen');
     assert.equal(folder.hidden, true, 'folder hidden on welcome screen');
-    assert.equal(chev.hidden, true, 'chevron hidden on welcome screen');
 
     hdr.update({ ...base, items: [{ id: 'u1', kind: 'user', text: 'hi' }] });
+    assert.equal(titleBtn.hidden, false, 'title visible once a chat is active');
     assert.equal(folder.hidden, false, 'folder visible once a chat is active');
-    assert.equal(chev.hidden, false, 'chevron visible once a chat is active');
 
     hdr.update({ ...base, items: [] });
+    assert.equal(titleBtn.hidden, true, 'title hidden again on new chat');
     assert.equal(folder.hidden, true, 'folder hidden again on new chat');
-    assert.equal(chev.hidden, true, 'chevron hidden again on new chat');
   } finally {
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
