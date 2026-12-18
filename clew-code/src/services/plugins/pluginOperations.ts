@@ -13,6 +13,7 @@
  */
 import { dirname, join } from 'path'
 import { getOriginalCwd } from '../../bootstrap/state.js'
+import { findPluginManifestPath } from '../../utils/plugins/codexCompat.js'
 import { isBuiltinPluginId } from '../../plugins/builtinPlugins.js'
 import type { LoadedPlugin, PluginManifest } from '../../types/plugin.js'
 import { isENOENT, toError } from '../../utils/errors.js'
@@ -984,9 +985,12 @@ async function performPluginUpdate({
       throw e
     }
 
-    // Try to load manifest from plugin directory (for version info)
+    // Try to load manifest from plugin directory (for version info).
+    // Claude .claude-plugin first, then Codex .codex-plugin.
     let pluginManifest: PluginManifest | undefined
-    const manifestPath = join(sourcePath, '.claude-plugin', 'plugin.json')
+    const manifestPath =
+      (await findPluginManifestPath(sourcePath)) ??
+      join(sourcePath, '.claude-plugin', 'plugin.json')
     try {
       pluginManifest = await loadPluginManifest(
         manifestPath,

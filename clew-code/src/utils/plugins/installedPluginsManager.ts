@@ -1012,16 +1012,26 @@ function getPluginVersionFromManifest(
   pluginId: string,
 ): string {
   const fs = getFsImplementation()
-  const manifestPath = join(pluginCachePath, '.claude-plugin', 'plugin.json')
+  // Claude-native manifest first, then Codex (.codex-plugin/plugin.json)
+  const manifestPaths = [
+    join(pluginCachePath, '.claude-plugin', 'plugin.json'),
+    join(pluginCachePath, '.codex-plugin', 'plugin.json'),
+  ]
 
-  try {
-    const manifestContent = fs.readFileSync(manifestPath, { encoding: 'utf-8' })
-    const manifest = jsonParse(manifestContent)
-    return manifest.version || 'unknown'
-  } catch {
-    logForDebugging(`Could not read version from manifest for ${pluginId}`)
-    return 'unknown'
+  for (const manifestPath of manifestPaths) {
+    try {
+      const manifestContent = fs.readFileSync(manifestPath, {
+        encoding: 'utf-8',
+      })
+      const manifest = jsonParse(manifestContent)
+      return manifest.version || 'unknown'
+    } catch {
+      // Try the next candidate (Claude → Codex)
+    }
   }
+
+  logForDebugging(`Could not read version from manifest for ${pluginId}`)
+  return 'unknown'
 }
 
 /**
@@ -1220,8 +1230,11 @@ export async function migrateFromEnabledPlugins(): Promise<void> {
 
           installPath = pluginCachePath
 
-          // Only read manifest if the .claude-plugin dir is present
-          if (dirEntries.includes('.claude-plugin')) {
+          // Only read manifest if a manifest dir is present (Claude or Codex)
+          if (
+            dirEntries.includes('.claude-plugin') ||
+            dirEntries.includes('.codex-plugin')
+          ) {
             version = getPluginVersionFromManifest(pluginCachePath, pluginId)
           }
 

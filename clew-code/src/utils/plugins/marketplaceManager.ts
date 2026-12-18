@@ -25,6 +25,7 @@ import memoize from 'lodash-es/memoize.js'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'path'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from '../../services/analytics/growthbook.js'
 import { logForDebugging } from '../debug.js'
+import { pathExists } from '../file.js'
 import { isEnvTruthy } from '../envUtils.js'
 import {
   ConfigParseError,
@@ -1595,6 +1596,16 @@ async function loadAndCacheMarketplace(
           temporaryCachePath,
           source.path || '.claude-plugin/marketplace.json',
         )
+        // Codex marketplaces keep the manifest at .agents/plugins/marketplace.json
+        if (!source.path && !(await pathExists(marketplacePath))) {
+          const codexPath = join(
+            temporaryCachePath,
+            '.agents',
+            'plugins',
+            'marketplace.json',
+          )
+          if (await pathExists(codexPath)) marketplacePath = codexPath
+        }
         break
       }
 
@@ -1612,6 +1623,16 @@ async function loadAndCacheMarketplace(
           temporaryCachePath,
           source.path || '.claude-plugin/marketplace.json',
         )
+        // Codex marketplaces keep the manifest at .agents/plugins/marketplace.json
+        if (!source.path && !(await pathExists(marketplacePath))) {
+          const codexPath = join(
+            temporaryCachePath,
+            '.agents',
+            'plugins',
+            'marketplace.json',
+          )
+          if (await pathExists(codexPath)) marketplacePath = codexPath
+        }
         break
       }
 
@@ -1639,6 +1660,11 @@ async function loadAndCacheMarketplace(
         // (legacy known_marketplaces.json entries may have relative paths)
         const absPath = resolve(source.path)
         marketplacePath = join(absPath, '.claude-plugin', 'marketplace.json')
+        // Codex marketplaces keep the manifest at .agents/plugins/marketplace.json
+        if (!(await pathExists(marketplacePath))) {
+          const codexPath = join(absPath, '.agents', 'plugins', 'marketplace.json')
+          if (await pathExists(codexPath)) marketplacePath = codexPath
+        }
         temporaryCachePath = absPath
         cleanupNeeded = false
         break
@@ -2065,6 +2091,15 @@ async function readCachedMarketplace(
   const nestedPath = join(installLocation, '.claude-plugin', 'marketplace.json')
   try {
     return await parseFileWithSchema(nestedPath, PluginMarketplaceSchema())
+  } catch (e) {
+    if (e instanceof ConfigParseError) throw e
+    const code = getErrnoCode(e)
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw e
+  }
+  // Codex marketplaces keep the manifest at .agents/plugins/marketplace.json
+  const codexPath = join(installLocation, '.agents', 'plugins', 'marketplace.json')
+  try {
+    return await parseFileWithSchema(codexPath, PluginMarketplaceSchema())
   } catch (e) {
     if (e instanceof ConfigParseError) throw e
     const code = getErrnoCode(e)

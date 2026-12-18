@@ -1,9 +1,20 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#62`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#63`). Dates in UTC.
 
 ## [Unreleased] — 2026-12-18
+
+### Added (OpenAI Codex Plugin Support — PR #63)
+- **clew-code can now load OpenAI Codex plugins** — Codex (v0.117+, 2026) and Claude share the same plugin design (identical component layout, `./`-prefixed paths, marketplace entry schema), so the bridge is discovery + normalization only:
+  - **New `src/utils/plugins/codexCompat.ts`:** `findPluginManifestPath` (`.claude-plugin/plugin.json` → **`.codex-plugin/plugin.json`**), `findMarketplaceManifestPath` (`.claude-plugin/marketplace.json` → **`.agents/plugins/marketplace.json`**), `isPluginManifestDirName` — Claude-native always wins, Codex paths are pure fallbacks.
+  - **Manifest discovery patched at every load site:** pluginLoader (cache-install with preserved error messages, `createPluginFromPath`, marketplace-entry `hasManifest`, local-copy version probe), pluginOperations version probe, installedPluginsManager version reader + manifest-dir check, `plugin validate` directory/file-type/content flows, `cli/handlers/plugins.ts`, zipCacheAdapters marketplace reader, GUI `plugins-api.js` local-marketplace reader.
+  - **Marketplace sources:** `PluginSourceSchema` normalizes Codex `{source:'local', path}` → Claude's bare `'./path'` (with `./` prefixing); `PluginMarketplaceSchema.owner` defaults to `{name:'unknown'}` when absent (Codex files use `interface.displayName` instead) — no output-type change.
+  - **`plugin validate` accepts Codex manifests:** `$schema`/`apps`/`interface`/`extensions` stripped before the strict check as targeted *warnings* (same pattern as the existing marketplace-only-field warnings); marketplace validate likewise warns+strips Codex `interface` and entry `policy`.
+  - Runtime path unchanged for Claude plugins: unknown keys were already stripped by zod; only discovery order + the two normalizations are new.
+- **Tests:** new `clew-code/test/codex-compat.test.mjs` **5/5** — E2E against the built CLI in an isolated `CLAUDE_CODE_PLUGIN_CACHE_DIR`: codex manifest discovered at `.codex-plugin`, Claude wins when both exist, Codex marketplace (`.agents/plugins` + local-source entries) registers, `plugin install` loads + lists it, Claude fixture regression. `node build.mjs` green (2 pre-existing warnings). GUI suites **44/44** + `proxy.test.js`.
+- **Deploy:** Render Docker stage 1 rebuilds `dist/main.js` from `src`, so the compat layer ships on merge; `dist/` stays gitignored.
+
 
 ### Changed (Filter Chip in Search Bar — PR #62)
 - **Active filter shows as a chip inside the plugins search bar** (claude.ai style): picking Verified/Community from the bottom sheet renders a rounded `.pl-filter-chip` pill (label + ×) inside the search input; results load automatically (existing filter path). Clicking the chip's × clears the filter → full results restore, chip and toolbar active-state disappear. Input `padding-left` is measured post-attach so typed text never overlaps the chip; chip CSS in `plugins.css?v=10`.

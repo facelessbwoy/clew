@@ -69,6 +69,7 @@ import {
 } from '../errors.js'
 import { execFileNoThrow, execFileNoThrowWithCwd } from '../execFileNoThrow.js'
 import { pathExists } from '../file.js'
+import { findPluginManifestPath } from './codexCompat.js'
 import { getFsImplementation } from '../fsOperations.js'
 import { gitExe } from '../git.js'
 import { lazySchema } from '../lazySchema.js'
@@ -993,11 +994,20 @@ export async function cachePlugin(
     throw error
   }
 
-  const manifestPath = join(tempPath, '.claude-plugin', 'plugin.json')
+  const claudeManifestPath = join(tempPath, '.claude-plugin', 'plugin.json')
+  const codexManifestPath = join(tempPath, '.codex-plugin', 'plugin.json')
   const legacyManifestPath = join(tempPath, 'plugin.json')
+  // Claude-native manifest first, then Codex (.codex-plugin/plugin.json)
+  const manifestPath = (await pathExists(claudeManifestPath))
+    ? claudeManifestPath
+    : (await pathExists(codexManifestPath))
+      ? codexManifestPath
+      : null
+  const isCodexManifest =
+    manifestPath !== null && manifestPath !== claudeManifestPath
   let manifest: PluginManifest
 
-  if (await pathExists(manifestPath)) {
+  if (manifestPath) {
     try {
       const content = await readFile(manifestPath, { encoding: 'utf-8' })
       const parsed = jsonParse(content)
@@ -1016,7 +1026,7 @@ export async function cachePlugin(
         })
 
         throw new Error(
-          `Plugin has an invalid manifest file at ${manifestPath}. Validation errors: ${errors}`,
+          `Plugin has an invalid ${isCodexManifest ? 'Codex manifest' : 'manifest'} file at ${manifestPath}. Validation errors: ${errors}`,
         )
       }
     } catch (error) {
@@ -1373,7 +1383,10 @@ export async function createPluginFromPath(
 
   // Step 1: Load or create the plugin manifest
   // This provides metadata about the plugin (name, version, etc.)
-  const manifestPath = join(pluginPath, '.claude-plugin', 'plugin.json')
+  // Claude-native .claude-plugin first, then Codex .codex-plugin
+  const manifestPath =
+    (await findPluginManifestPath(pluginPath)) ??
+    join(pluginPath, '.claude-plugin', 'plugin.json')
   const manifest = await loadPluginManifest(manifestPath, fallbackName, source)
 
   // Step 2: Create the base plugin object
@@ -2244,11 +2257,10 @@ async function loadPluginFromMarketplaceEntry(
     // Always copy local plugins to versioned cache
     try {
       // Try to load manifest from plugin directory to check for version field first
-      const manifestPath = join(
-        sourcePluginPath,
-        '.claude-plugin',
-        'plugin.json',
-      )
+      // (Claude .claude-plugin, then Codex .codex-plugin)
+      const manifestPath =
+        (await findPluginManifestPath(sourcePluginPath)) ??
+        join(sourcePluginPath, '.claude-plugin', 'plugin.json')
       let pluginManifest: PluginManifest | undefined
       try {
         pluginManifest = await loadPluginManifest(
@@ -2443,9 +2455,9 @@ async function finishLoadingPluginFromPath(
 ): Promise<LoadedPlugin | null> {
   const errors: PluginError[] = []
 
-  // Check if plugin.json exists to determine if we should use marketplace manifest
-  const manifestPath = join(pluginPath, '.claude-plugin', 'plugin.json')
-  const hasManifest = await pathExists(manifestPath)
+  // Check if plugin.json exists to determine if we should use marketplace
+  // manifest (Claude .claude-plugin or Codex .codex-plugin both count)
+  const hasManifest = (await findPluginManifestPath(pluginPath)) !== null
 
   const { plugin, errors: pluginErrors } = await createPluginFromPath(
     pluginPath,

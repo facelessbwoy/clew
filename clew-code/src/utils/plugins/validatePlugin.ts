@@ -29,6 +29,20 @@ const MARKETPLACE_ONLY_MANIFEST_FIELDS = new Set([
   'id',
 ])
 
+/**
+ * Fields that exist only in OpenAI Codex plugin manifests
+ * (.codex-plugin/plugin.json). The runtime load path strips them via zod's
+ * default behavior (Claude Code ignores them; the Codex CLI reads them).
+ * `claude plugin validate` surfaces them as warnings instead of strict
+ * unrecognized-key errors, so Codex-authored manifests validate cleanly.
+ */
+const CODEX_MANIFEST_FIELDS = new Set([
+  '$schema',
+  'apps',
+  'interface',
+  'extensions',
+])
+
 export type ValidationResult = {
   success: boolean
   errors: ValidationError[]
@@ -61,8 +75,8 @@ function detectManifestType(
   if (fileName === 'plugin.json') return 'plugin'
   if (fileName === 'marketplace.json') return 'marketplace'
 
-  // Check if it's in .claude-plugin directory
-  if (dirName === '.claude-plugin') {
+  // Check if it's in a plugin manifest directory (Claude or Codex)
+  if (dirName === '.claude-plugin' || dirName === '.codex-plugin') {
     return 'plugin' // Most likely plugin.json
   }
 
@@ -221,20 +235,32 @@ export async function validatePluginManifest(
   let toValidate = parsed
   if (typeof parsed === 'object' && parsed !== null) {
     const obj = parsed as Record<string, unknown>
-    const strayKeys = Object.keys(obj).filter(k =>
-      MARKETPLACE_ONLY_MANIFEST_FIELDS.has(k),
+    const strayKeys = Object.keys(obj).filter(
+      k =>
+        MARKETPLACE_ONLY_MANIFEST_FIELDS.has(k) ||
+        CODEX_MANIFEST_FIELDS.has(k),
     )
     if (strayKeys.length > 0) {
       const stripped = { ...obj }
       for (const key of strayKeys) {
         delete stripped[key]
-        warnings.push({
-          path: key,
-          message:
-            `Field '${key}' belongs in the marketplace entry (marketplace.json), ` +
-            `not plugin.json. It's harmless here but unused — Claude Code ` +
-            `ignores it at load time.`,
-        })
+        if (CODEX_MANIFEST_FIELDS.has(key)) {
+          warnings.push({
+            path: key,
+            message:
+              `Field '${key}' is an OpenAI Codex plugin manifest field. ` +
+              `Claude Code ignores it at load time (the Codex CLI reads it) ` +
+              `— harmless here.`,
+          })
+        } else {
+          warnings.push({
+            path: key,
+            message:
+              `Field '${key}' belongs in the marketplace entry (marketplace.json), ` +
+              `not plugin.json. It's harmless here but unused — Claude Code ` +
+              `ignores it at load time.`,
+          })
+        }
       }
       toValidate = stripped
     }
@@ -405,7 +431,44 @@ export async function validateMarketplaceManifest(
       plugins: z.array(PluginMarketplaceEntrySchema().strict()),
     })
     .strict()
-  const result = strictMarketplaceSchema.safeParse(parsed)
+  // Codex-only marketplace fields — surfaced as warnings and stripped so the
+  // strict parse doesn't reject them (the runtime schema strips them anyway).
+  let marketplaceToValidate: unknown = parsed
+  if (parsed && typeof parsed === 'object') {
+    const obj: Record<string, unknown> = {
+      ...(parsed as Record<string, unknown>),
+    }
+    let changed = false
+    if ('interface' in obj) {
+      delete obj.interface
+      changed = true
+      warnings.push({
+        path: 'interface',
+        message:
+          `Field 'interface' is an OpenAI Codex marketplace presentation field. ` +
+          `Claude Code ignores it — harmless.`,
+      })
+    }
+    if (Array.isArray(obj.plugins)) {
+      obj.plugins = (obj.plugins as unknown[]).map((entry, i) => {
+        if (entry && typeof entry === 'object' && 'policy' in entry) {
+          const e = { ...(entry as Record<string, unknown>) }
+          delete e.policy
+          changed = true
+          warnings.push({
+            path: `plugins[${i}].policy`,
+            message:
+              `Field 'policy' is an OpenAI Codex install/auth policy field. ` +
+              `Claude Code ignores it — harmless.`,
+          })
+          return e
+        }
+        return entry
+      })
+    }
+    if (changed) marketplaceToValidate = obj
+  }
+  const result = strictMarketplaceSchema.safeParse(marketplaceToValidate)
 
   if (!result.success) {
     errors.push(...formatZodErrors(result.error))
@@ -446,10 +509,15 @@ export async function validateMarketplaceManifest(
       // shows one version, /status shows another after install).
       // Only local sources: remote sources would need cloning to check.
       const manifestDir = path.dirname(absolutePath)
+      // Marketplace manifest lives at <root>/.claude-plugin/ or (Codex)
+      // <root>/.agents/plugins/ — walk up to the marketplace root either way.
       const marketplaceRoot =
         path.basename(manifestDir) === '.claude-plugin'
           ? path.dirname(manifestDir)
-          : manifestDir
+          : path.basename(manifestDir) === 'plugins' &&
+              path.basename(path.dirname(manifestDir)) === '.agents'
+            ? path.dirname(path.dirname(manifestDir))
+            : manifestDir
       for (const [i, entry] of marketplace.plugins.entries()) {
         if (
           !entry.version ||
@@ -458,20 +526,27 @@ export async function validateMarketplaceManifest(
         ) {
           continue
         }
-        const pluginJsonPath = path.join(
-          marketplaceRoot,
-          entry.source,
-          '.claude-plugin',
-          'plugin.json',
-        )
+        const pluginRoot = path.join(marketplaceRoot, entry.source)
         let manifestVersion: string | undefined
-        try {
-          const raw = await readFile(pluginJsonPath, { encoding: 'utf-8' })
-          const parsed = jsonParse(raw) as { version?: unknown }
-          if (typeof parsed.version === 'string') {
-            manifestVersion = parsed.version
+        let manifestRead = false
+        // Claude .claude-plugin first, then Codex .codex-plugin
+        for (const manifestDirName of ['.claude-plugin', '.codex-plugin']) {
+          try {
+            const raw = await readFile(
+              path.join(pluginRoot, manifestDirName, 'plugin.json'),
+              { encoding: 'utf-8' },
+            )
+            manifestRead = true
+            const parsed = jsonParse(raw) as { version?: unknown }
+            if (typeof parsed.version === 'string') {
+              manifestVersion = parsed.version
+              break
+            }
+          } catch {
+            // Missing/unreadable at this candidate — try the next one
           }
-        } catch {
+        }
+        if (!manifestRead) {
           // Missing/unreadable plugin.json is someone else's error to report
           continue
         }
@@ -827,21 +902,30 @@ export async function validateManifest(
   }
 
   if (stats?.isDirectory()) {
-    // Look for manifest files in .claude-plugin directory
+    // Look for manifest files in the Claude (.claude-plugin/) or Codex
+    // (.agents/plugins/, .codex-plugin/) locations.
     // Prefer marketplace.json over plugin.json
-    const marketplacePath = path.join(
-      absolutePath,
-      '.claude-plugin',
-      'marketplace.json',
+    let marketplaceResult = await validateMarketplaceManifest(
+      path.join(absolutePath, '.claude-plugin', 'marketplace.json'),
     )
-    const marketplaceResult = await validateMarketplaceManifest(marketplacePath)
+    if (marketplaceResult.errors[0]?.code === 'ENOENT') {
+      marketplaceResult = await validateMarketplaceManifest(
+        path.join(absolutePath, '.agents', 'plugins', 'marketplace.json'),
+      )
+    }
     // Only fall through if the marketplace file was not found (ENOENT)
     if (marketplaceResult.errors[0]?.code !== 'ENOENT') {
       return marketplaceResult
     }
 
-    const pluginPath = path.join(absolutePath, '.claude-plugin', 'plugin.json')
-    const pluginResult = await validatePluginManifest(pluginPath)
+    let pluginResult = await validatePluginManifest(
+      path.join(absolutePath, '.claude-plugin', 'plugin.json'),
+    )
+    if (pluginResult.errors[0]?.code === 'ENOENT') {
+      pluginResult = await validatePluginManifest(
+        path.join(absolutePath, '.codex-plugin', 'plugin.json'),
+      )
+    }
     if (pluginResult.errors[0]?.code !== 'ENOENT') {
       return pluginResult
     }
@@ -851,7 +935,7 @@ export async function validateManifest(
       errors: [
         {
           path: 'directory',
-          message: `No manifest found in directory. Expected .claude-plugin/marketplace.json or .claude-plugin/plugin.json`,
+          message: `No manifest found in directory. Expected .claude-plugin/marketplace.json, .agents/plugins/marketplace.json (Codex), .claude-plugin/plugin.json, or .codex-plugin/plugin.json`,
         },
       ],
       warnings: [],
