@@ -837,10 +837,19 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         if (!info || typeof info !== 'object') continue;
         const src = info.source || {};
         const repo = src.source === 'github' ? src.repo : (src.source === 'git' ? parseGitHubOwnerRepo(src.url) : null);
-        const manifestPath = info.installLocation
-          ? path.join(info.installLocation, '.claude-plugin', 'marketplace.json')
-          : null;
-        const manifest = manifestPath ? safeReadJson(manifestPath, null) : null;
+        let manifest = null;
+        if (info.installLocation) {
+          // Claude-native manifest first, then Codex (.agents/plugins/)
+          manifest =
+            safeReadJson(
+              path.join(info.installLocation, '.claude-plugin', 'marketplace.json'),
+              null,
+            ) ||
+            safeReadJson(
+              path.join(info.installLocation, '.agents', 'plugins', 'marketplace.json'),
+              null,
+            );
+        }
         marketplaces.push({
           name,
           source: src,

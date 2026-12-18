@@ -1060,7 +1060,20 @@ export const gitSha = lazySchema(() =>
  * local paths, npm packages, Python packages, git URLs, and GitHub repos.
  */
 export const PluginSourceSchema = lazySchema(() =>
-  z.union([
+  z.preprocess(
+    // Codex marketplace entries express local sources as
+    // { source: 'local', path: './plugins/x' }; Claude uses the bare
+    // './plugins/x' string. Normalize Codex → Claude before validation.
+    value =>
+      value &&
+      typeof value === 'object' &&
+      (value as { source?: unknown }).source === 'local' &&
+      typeof (value as { path?: unknown }).path === 'string'
+        ? (value as { path: string }).path.startsWith('./')
+          ? (value as { path: string }).path
+          : `./${(value as { path: string }).path}`
+        : value,
+    z.union([
     RelativePath().describe(
       'Path to the plugin root, relative to the marketplace root (the directory containing .claude-plugin/, not .claude-plugin/ itself)',
     ),
@@ -1179,7 +1192,8 @@ export const PluginSourceSchema = lazySchema(() =>
       .describe('Host-command plugin source resolved locally at install time.'),
     // TODO (future work) gist
     // TODO (future work) single file?
-  ]),
+    ]),
+  ),
 )
 
 /**
@@ -1315,9 +1329,12 @@ export const PluginMarketplaceEntrySchema = lazySchema(() =>
 export const PluginMarketplaceSchema = lazySchema(() =>
   z.object({
     name: MarketplaceNameSchema(),
-    owner: PluginAuthorSchema().describe(
-      'Marketplace maintainer or curator information',
-    ),
+    // Codex marketplace.json files carry no `owner` (they use
+    // interface.displayName instead) — default it so Codex marketplaces
+    // parse through Claude's schema without changing the output type.
+    owner: z
+      .preprocess(value => value ?? { name: 'unknown' }, PluginAuthorSchema())
+      .describe('Marketplace maintainer or curator information'),
     plugins: z
       .array(PluginMarketplaceEntrySchema())
       .describe('Collection of available plugins in this marketplace'),

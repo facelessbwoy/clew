@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#62**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#63**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -86,7 +86,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#59** | `8d82c4a` | Whole title button (dot + "New chat" + chevron) hidden while no chat is active. |
 | **#60** | `d4d4e86` | Single CSS entry point: `styles/base.css` `@import`s all 34 stylesheets; `index.html` reduced to one stylesheet link (+ drift-guard test). |
 | **#61** | `e3cfd52` | Plugins: infinite scroll (sentinel + IntersectionObserver) replacing "Show more"; filter icon opens Verified/Community bottom sheet (old inline filter bar removed). |
-| **#62** | _this PR_ | Active filter shown as an ×-clearable chip inside the plugins search bar (claude.ai style). |
+| **#62** | `c299506` | Active filter shown as an ×-clearable chip inside the plugins search bar (claude.ai style). |
+| **#63** | _this PR_ | OpenAI Codex plugin support in clew-code: `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` discovery, `{source:'local'}`/`owner` normalization, validate warnings for Codex-only keys (+ E2E suite). |
 
 ---
 
@@ -439,3 +440,29 @@ Research only, per request:
 - Post-attach measure (`root.querySelector` after `root.append(shell)`): `searchInput.style.paddingLeft = chip.offsetLeft + width + 8` so typed text flows after the chip (skipped when non-finite / detached — tests no-op).
 - CSS: `.pl-filter-chip` / `-x` (pill, `--surface-press`, 11px svg) in `plugins.css?v=10` (base.css import bumped).
 - Test additions: no chip unfiltered → pick Community → chip present + labeled + `Connectors (50)` auto-loaded → × clears to `(100)`, chip gone, filter button inactive. **44/44** + proxy.
+
+
+---
+
+## 14. OpenAI Codex Plugin Support (PR #63)
+
+### 14.1 Research: the two systems are the same design
+- **Codex plugins (v0.117+, Mar 2026):** manifest at `.codex-plugin/plugin.json` (only `name` required); component keys `skills`/`mcpServers`/`hooks`/`commands` + conventional defaults (`skills/`, `.mcp.json`, `hooks/hooks.json`); paths must start `./` — **identical to Claude's `RelativePath` (`z.string().startsWith('./')`)**. Marketplaces: `.agents/plugins/marketplace.json` (Codex) or `.claude-plugin/marketplace.json` (legacy/Claude); entry `source` = relative string or `{source:'local'|'url'|'git-subdir'|'npm'}`. Codex already reads Claude manifests natively (`.claude-plugin` in its discovery chain) — the gap was one-directional.
+- Claude side (`clew-code`): `src/utils/plugins/{schemas,pluginLoader,marketplaceManager,validatePlugin,installedPluginsManager}.ts` + `src/services/plugins/pluginOperations.ts` + `src/cli/handlers/plugins.ts`; GUI reader `cli-web/plugins-api.js`. Component/manifest schemas already strip unknown keys (zod default) and accept every Codex component shape → **only discovery +2 normalizations were missing**.
+
+### 14.2 Implementation
+- **`src/utils/plugins/codexCompat.ts` (new):** `findPluginManifestPath` (claude → codex), `findMarketplaceManifestPath` (claude → `.agents/plugins`), `isPluginManifestDirName`, `CODEX_MANIFEST_DIR`, `CODEX_MARKETPLACE_REL`.
+- **Manifest discovery sites patched** (Claude first everywhere): `pluginLoader.ts` ×4 (cache-install candidate chain with preserved legacy error labels via `isCodexManifest`; `createPluginFromPath`; marketplace-entry `hasManifest`; local-copy version probe), `pluginOperations.ts` version probe, `installedPluginsManager.ts` (sync version-reader candidate loop + `dirEntries` includes `.codex-plugin`), `validatePlugin.ts` (file-type dirName, marketplace-root walk-up for `.agents/plugins`, version-check manifest candidates, directory validate flow claude→codex for marketplace+plugin), `cli/handlers/plugins.ts:120`, `zipCacheAdapters.ts` reader candidates, `cli-web/plugins-api.js` local-marketplace reader fallback.
+- **Marketplace source normalization:** `PluginSourceSchema` wrapped in `z.preprocess` — `{source:'local', path}` → bare `'./path'` (prefix added when missing); `PluginMarketplaceSchema.owner` field = `z.preprocess(v => v ?? {name:'unknown'}, PluginAuthorSchema())` (Codex files have no `owner`). Field-level preprocess keeps the schema a ZodObject so `PluginMarketplaceSchema().extend().strict()` callers still work.
+- **Validate (developer tool) strictness:** `CODEX_MANIFEST_FIELDS = {$schema, apps, interface, extensions}` stripped before `PluginManifestSchema().strict()` as targeted warnings (mirrors existing `MARKETPLACE_ONLY_MANIFEST_FIELDS` pattern); marketplace strict parse pre-strips Codex top-level `interface` + entry `policy` with warnings.
+- **Not touched:** core loop, prompts, Claude load behavior (unknown keys were already stripped at runtime).
+
+### 14.3 Verification (PR #63)
+- **`clew-code/test/codex-compat.test.mjs` 5/5** — spawns built `dist/main.js` with isolated `HOME`/`CLAUDE_CONFIG_DIR`/`CLAUDE_CODE_PLUGIN_CACHE_DIR` + no-telemetry env, fixtures on disk:
+  1. `plugin validate` on codex-only plugin → resolves `.codex-plugin/plugin.json`, exit 0 (Codex keys → warnings not errors);
+  2. both-manifests plugin → resolves `.claude-plugin` (priority);
+  3. `plugin marketplace add` on codex marketplace (`.agents/plugins/marketplace.json` + `{source:'local',path}` + `policy`/`interface`) → registers, `marketplace list` shows `codex-test-mkt`;
+  4. `plugin install demo-codex-plugin@codex-test-mkt` → exit 0, `plugin list` shows it;
+  5. claude marketplace+plugin regression → add/install/list unchanged.
+- `cd clew-code && node build.mjs` → `dist/main.js` 25.9 MB (2 pre-existing warnings); `dist/` gitignored; **Render Docker stage 1 rebuilds dist from src** so the layer deploys on merge.
+- GUI suites **44/44** + `proxy.test.js`; live server restarted (new `plugins-api.js`) — `/api/plugins/catalog` → 439 plugins, `warnings: []`.
