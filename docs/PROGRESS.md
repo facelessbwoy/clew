@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#59**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#60**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -83,7 +83,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#56** | `5691d4f` | Typography settings (text scale + font stack, live), notifications module (one file per category, tags + fire-time gating), Memory dialog with exact claude.ai import/export flow and Codex `AGENTS.md` ↔ `CLAUDE.md` mapping (+ `/api/workspace/read`). |
 | **#57** | `22d035c` | Claude-style welcome screen (sans greeting, 2-column icon-chip grid, no name/mark/subtitle), header border removed, folder icon hidden while no chat is active. |
 | **#58** | `7fd57b4` | Chip grid removed (greeting-only welcome), New-chat chevron hidden while no chat is active. |
-| **#59** | _this PR_ | Whole title button (dot + "New chat" + chevron) hidden while no chat is active. |
+| **#59** | `8d82c4a` | Whole title button (dot + "New chat" + chevron) hidden while no chat is active. |
+| **#60** | _this PR_ | Single CSS entry point: `styles/base.css` `@import`s all 34 stylesheets; `index.html` reduced to one stylesheet link (+ drift-guard test). |
 
 ---
 
@@ -394,3 +395,18 @@ Research only, per request:
 ### 11.5 Full Title Hidden on Welcome (PR #59)
 - `header.update()`: `titleBtn.hidden = noChat` replaces the per-chevron flag — the entire `.hdr-title-btn` subtree (`.hdr-dot` status dot, "New chat" label, `.hdr-title-chev`) is hidden on the welcome screen; `folderBtn` shares the same `noChat = !items.length` flag. Header center is empty until a chat is active.
 - Bump `main.js?v=58`; test now finds `.hdr-title-btn`/`.hdr-dot`/`.hdr-title-chev` and asserts the button hidden→visible→hidden; **39/39** + proxy green; live curl confirms `titleBtn.hidden = noChat` served.
+
+---
+
+## 12. Single CSS Entry Point (PR #60)
+
+### 12.1 `styles/base.css` — the app's only stylesheet
+- `index.html`: the 34 `<link rel="stylesheet">` tags (14 shared + 10 `mobile/*` `media=(max-width:860px)` + 10 `desktop/*` `media=(min-width:861px)`) collapsed into **one** link: `<link rel="stylesheet" href="/gui/styles/base.css?v=1" />` — mirroring `main.js` as the single JS entry.
+- `base.css` contains **only** `@import url(...)` rules in exact original cascade order; each import keeps its `?v=` (per-file cache-busting survives the merge); media-scoped imports use CSS media conditions — `@import url("mobile/…") (max-width: 860px)` / `(min-width: 861px)` — semantically identical to the old HTML `media` attributes.
+- **Fonts:** `@font-face` lives in `tokens.css` (first import) so font CSS comes with the chain; the three `<link rel="preload" …font…>` hints remain in HTML deliberately — preload is an HTML-only resource hint CSS cannot express (removing them would delay font discovery until tokens.css parses).
+- Cascade order note: `@import` must precede all other rules — `base.css` is imports-only by design.
+
+### 12.2 Guard test + verification
+- New `css-entry.test.js` **3/3**: (1) index.html has exactly one stylesheet link and it is versioned `base.css`; (2) every `.css` file under `styles/` (except base.css) is `@import`ed, every target exists on disk, no duplicates/orphans; (3) media conditions unchanged (`max-width: 860px` / `min-width: 861px`).
+- Full suites: **42/42** (`gui-markdown` 7 + `web-search` 19 + `settings-panel` 3 + `notifications` 3 + `memory-codex` 5 + `welcome-header` 2 + `css-entry` 3) + `proxy.test.js`.
+- Live: served `/gui` has **1** stylesheet link; served `base.css` has **34** `@import`s; loop-curl of every import target → all **HTTP 200**.
