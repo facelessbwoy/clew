@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to its merged pull request on `main` (PR `#1`–`#59`). Dates are in UTC.
+Every entry maps to its merged pull request on `main` (PR `#1`–`#60`). Dates in UTC.
+
+## [Unreleased] — 2026-12-18
+
+### Changed (Single CSS Entry Point — PR #60)
+- **`styles/base.css` created as the app's only stylesheet** (mirrors how `main.js` is the single JS entry): `index.html` now has **one** `<link rel="stylesheet" href="/gui/styles/base.css?v=1">` instead of 34 — base.css `@import`s every stylesheet in exact cascade order (14 shared, 10 mobile `(max-width: 860px)`, 10 desktop `(min-width: 861px)`), preserving each file's `?v=` cache-bust. The `@font-face` declarations ride along inside `tokens.css` (first import); the three font `<link rel="preload">` hints stay in HTML because preload is an HTML-only mechanism CSS cannot express.
+- **New guard test `css-entry.test.js` (3):** index.html has exactly 1 stylesheet link (versioned base.css); every `.css` file on disk is imported by base.css and every import target exists (no orphans/duplicates); media conditions match the old `<link media>` values exactly.
+- **Verification:** **42/42** across seven suites + `proxy.test.js`; live curl — 1 stylesheet link served, 34 `@import`s, all 34 targets HTTP 200.
 
 ## [Unreleased] — 2026-12-18
 
