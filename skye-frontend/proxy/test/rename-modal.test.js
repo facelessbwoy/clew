@@ -46,6 +46,24 @@ test('rename-modal matches the reference shape (header ×, hint, label, stacked 
   assert.match(css, /\.rn-btn \{[^}]*width: 100%/s, 'buttons are full-width');
 });
 
+test('rename dialog stays a compact card (mobile full-screen sheet excluded)', () => {
+  const css = read('styles/controls.css');
+  assert.match(
+    css,
+    /\.settings-dialog\.rn-dialog \{[^}]*height: auto[^}]*\}/s,
+    'high-specificity override beats the ≤860px full-screen .settings-dialog sheet rule',
+  );
+  assert.match(
+    css,
+    /\.gui-modal-root:has\(\.settings-dialog\.rn-dialog\) \{[^}]*padding: 14px/s,
+    'root keeps its gutter for the rename dialog',
+  );
+  assert.match(css, /width: min\(640px, 100%\)/, 'card sized like the reference modal');
+  const mobile = read('styles/mobile/base.css');
+  assert.match(mobile, /\.settings-dialog \{[^}]*height: 100%/s,
+    'full-screen sheet rule still exists for Settings (renamed must opt out, not delete it)');
+});
+
 test('index.html mounts the rename modal root', () => {
   const html = read('index.html');
   assert.match(html, /id="gui-rename-root" hidden/);
