@@ -1,9 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#64`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#65`). Dates in UTC.
 
 ## [Unreleased] — 2026-12-20
+
+### Changed (Categories Page Sticky Header — PR #65)
+- **Categories page header now pins on scroll** like the browse view: `← Plugins` back link, `Categories` title, and Search + Add ▾ toolbar are wrapped in a `pl-cats-sticky pl-sticky-top` block reusing the shared sticky mechanism (`position: sticky`, `is-scrolled` border toggled by the existing scroll listener). The `Topic` label and rows scroll beneath it in a new `.pl-cats-body`.
+- Layout split: `.pl-cats-page` padding moved into `.pl-cats-sticky` / `.pl-cats-body` so the pinned block's background covers the full width; title/back/toolbar margins retuned so the stuck state has no transparent gaps. `plugins.css?v=12`.
+- Test: `plugins-ui.test.js` asserts the sticky wrapper exists, carries `pl-sticky-top`, and contains back + title + toolbar. GUI suite **45/45**.
 
 ### Added (Plugins Categories Section & Page — PR #64)
 - **All tab now ends with a Categories section** (claude.ai style): a `Categories` section header with an ×-less `Show all →` button plus inline icon rows for the top 10 real catalog categories (`/api/plugins/catalog` → `categories`, sorted by count). Tapping a row jumps straight to the plugin list filtered by that category.

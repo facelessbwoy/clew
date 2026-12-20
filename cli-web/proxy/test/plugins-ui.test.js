@@ -385,6 +385,22 @@ test('All tab: Categories section → Show all opens the page module; picking a 
       );
       assert.ok(all.some((e) => e.className === 'pl-search-input'), 'Search input on page');
       assert.ok(all.some((e) => e.className === 'pl-add-btn'), 'Add ▾ button on page');
+      const stickyWrap = all.find((e) =>
+        String(e.className).split(/\s+/).includes('pl-cats-sticky')
+      );
+      assert.ok(stickyWrap, 'sticky header wrapper present');
+      assert.ok(
+        String(stickyWrap.className).split(/\s+/).includes('pl-sticky-top'),
+        'wrapper uses the shared sticky mechanism'
+      );
+      assert.ok(
+        walk(stickyWrap).some((e) => e.className === 'pl-cats-back') &&
+          walk(stickyWrap).some((e) => e.className === 'pl-cats-title') &&
+          walk(stickyWrap).some((e) =>
+            String(e.className).split(/\s+/).includes('pl-cats-toolbar')
+          ),
+        'back link, title and toolbar live inside the sticky header'
+      );
       assert.ok(
         !all.some((e) => String(e.className).includes('pl-icon-btn')),
         'no filter icon button on the categories page'
