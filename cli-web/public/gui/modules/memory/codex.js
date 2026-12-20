@@ -1,17 +1,18 @@
 /**
  * Codex ↔ Claude memory mappings.
  *
- * Clew/claude-code memory file  = `CLAUDE.md` (durable instructions/memory
+ * Clew/claude-code memory file  = `SKEW.md` (durable instructions/memory
  *   injected into every session — clew-code's context loader reads it).
  * OpenAI Codex memory file     = `AGENTS.md` (repo-root instructions file
  *   Codex reads automatically; `clew-code` /init even treats it as an
- *   equivalent source to CLAUDE.md).
+ *   equivalent source to SKEW.md).
  *
  * Both are plain Markdown instruction files — mapping is structural:
  * provenance header + section normalization, content preserved verbatim.
  */
 
-export const MEMORY_FILE = 'CLAUDE.md';
+export const MEMORY_FILE = 'SKEW.md';
+export const LEGACY_MEMORY_FILE = 'CLAUDE.md';
 export const CODEX_FILE = 'AGENTS.md';
 
 /** Prompt shown in Import step 1 (mirrors claude.ai's "Import memory" flow). */
@@ -20,7 +21,7 @@ export const EXPORT_PROMPT = [
   'from past conversations. Preserve my words verbatim where possible, organized',
   'under clear Markdown headings.',
   '',
-  'If you maintain a memory or instructions file (AGENTS.md, CLAUDE.md, or',
+  'If you maintain a memory or instructions file (SKEW.md, AGENTS.md, CLAUDE.md, or',
   'similar), include its full contents. Output plain Markdown only — no code',
   'fences around the whole answer — so it can be saved directly as a memory file.',
 ].join('\n');
@@ -36,7 +37,7 @@ function ensureH1(text, title) {
 }
 
 /**
- * Codex `AGENTS.md` → claude memory (`CLAUDE.md` body to append).
+ * Codex `AGENTS.md` → claude memory (`SKEW.md` body to append).
  * Codex section conventions are kept; a provenance line records the import.
  */
 export function codexToClaude(agentsText) {
@@ -49,7 +50,7 @@ export function codexToClaude(agentsText) {
 }
 
 /**
- * claude memory (`CLAUDE.md`) → Codex `AGENTS.md` file content.
+ * claude memory (`SKEW.md`) → Codex `AGENTS.md` file content.
  */
 export function claudeToCodex(claudeText) {
   const raw = String(claudeText || '').trim();

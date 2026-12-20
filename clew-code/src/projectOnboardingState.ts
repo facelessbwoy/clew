@@ -5,6 +5,7 @@ import {
   saveCurrentProjectConfig,
 } from './utils/config.js'
 import { getCwd } from './utils/cwd.js'
+import { resolveExistingMemoryPath } from './utils/memoryPaths.js'
 import { isDirEmpty } from './utils/file.js'
 import { getFsImplementation } from './utils/fsOperations.js'
 
@@ -18,7 +19,7 @@ export type Step = {
 
 export function getSteps(): Step[] {
   const hasClaudeMd = getFsImplementation().existsSync(
-    join(getCwd(), 'CLAUDE.md'),
+    resolveExistingMemoryPath(join(getCwd(), 'SKEW.md')),
   )
   const isWorkspaceDirEmpty = isDirEmpty(getCwd())
 

@@ -478,8 +478,8 @@
       : `<div class="feed-line dim-line">No recent activity</div>`;
 
     const initLine = hasClaudeMd
-      ? `<div class="feed-line"><span class="c-success">✔</span> Run /init to create a CLAUDE.md file with instructions for Skew</div>`
-      : `<div class="feed-line">Run /init to create a CLAUDE.md file with instructions for Skew</div>`;
+      ? `<div class="feed-line"><span class="c-success">✔</span> Run /init to create a SKEW.md file with instructions for Skew</div>`
+      : `<div class="feed-line">Run /init to create a SKEW.md file with instructions for Skew</div>`;
 
     elLogo.innerHTML =
       `<div class="logo-box">` +
@@ -891,7 +891,7 @@
     return new Promise((resolve) => {
       if (state.mode === 'bypassPermissions') return resolve('allow');
       if (state.mode === 'acceptEdits' && (req.kind === 'write' || req.kind === 'edit')) return resolve('allow');
-      const ruleKey = req.kind === 'bash' ? `Bash(${String(req.command || '').split(' ')[0]})` : 'Write(CLAUDE.md)';
+      const ruleKey = req.kind === 'bash' ? `Bash(${String(req.command || '').split(' ')[0]})` : 'Write(SKEW.md)';
       if (state.allowRules.includes(ruleKey)) return resolve('allow');
 
       let bodyHtml = '';
@@ -1323,7 +1323,7 @@
             `<div>Permission mode:   ${escHtml(D.PERMISSION_MODES[state.mode].title)}</div>` +
             `<div>API connectivity:  ${i.hasApiKey ? `<span class="c-success">Credentials detected${i.hasBaseUrl ? ' (custom base URL)' : ''}</span>` : '<span class="c-warning">Local simulator (no ANTHROPIC_API_KEY)</span>'}</div>` +
             `<div>Source index:      ${i.srcFileCount} files in clew-code/src/</div>` +
-            `<div>CLAUDE.md:         ${i.hasClaudeMd ? '<span class="c-success">present</span>' : '<span class="dim">not created (run /init)</span>'}</div>` +
+            `<div>SKEW.md:         ${i.hasClaudeMd ? '<span class="c-success">present</span>' : '<span class="dim">not created (run /init)</span>'}</div>` +
           `</div>`
         );
         return;
@@ -1434,22 +1434,22 @@
           diff: lines,
         });
         if (decision === 'deny') {
-          appendToolBlock({ tool: 'Write', args: 'CLAUDE.md', summary: 'User rejected write', status: 'warn' });
+          appendToolBlock({ tool: 'Write', args: 'SKEW.md', summary: 'User rejected write', status: 'warn' });
           return;
         }
         const wr = await fetch('/api/tool/write', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: 'CLAUDE.md', content: data.content }),
+          body: JSON.stringify({ path: 'SKEW.md', content: data.content }),
         }).then((r) => r.json());
         if (wr.error) {
-          return appendToolBlock({ tool: 'Write', args: 'CLAUDE.md', summary: wr.error, status: 'err' });
+          return appendToolBlock({ tool: 'Write', args: 'SKEW.md', summary: wr.error, status: 'err' });
         }
         state.info.hasClaudeMd = true;
         state.contextTokens.memoryFiles = Math.round(wr.bytes / 4);
         renderLogo();
-        appendToolBlock({ tool: 'Write', args: 'CLAUDE.md', summary: `Wrote ${wr.bytes} bytes`, detail: data.content, status: 'ok' });
-        appendAssistant('Created `CLAUDE.md` with repository layout, build status findings, and `cli-web` instructions.');
+        appendToolBlock({ tool: 'Write', args: 'SKEW.md', summary: `Wrote ${wr.bytes} bytes`, detail: data.content, status: 'ok' });
+        appendAssistant('Created `SKEW.md` with repository layout, build status findings, and `cli-web` instructions.');
         return;
       }
 
@@ -1539,7 +1539,7 @@
           body: JSON.stringify({ pattern: '*CLAUDE*' }),
         }).then((r) => r.json());
         return appendAssistant(
-          `**Memory files:** ${files.files.length ? files.files.map((f) => `\`${f}\``).join(', ') : 'none yet — run `/init` to create `CLAUDE.md`'}\n\n` +
+          `**Memory files:** ${files.files.length ? files.files.map((f) => `\`${f}\``).join(', ') : 'none yet — run `/init` to create `SKEW.md`'}\n\n` +
           `Skew Agent's autoDream memory service lives in \`clew-code/src/services/autoDream/\`.`
         );
       }

@@ -282,7 +282,7 @@ function getDiagnostics() {
       distSizeBytes = 0;
     }
   }
-  const hasClaudeMd = fs.existsSync(path.join(WORKSPACE_ROOT, 'CLAUDE.md'));
+  const hasClaudeMd = fs.existsSync(path.join(WORKSPACE_ROOT, 'SKEW.md')) || fs.existsSync(path.join(WORKSPACE_ROOT, 'CLAUDE.md'));
   const hasApiKey = hasApiCredentials();
   const hasBaseUrl = Boolean(process.env.ANTHROPIC_BASE_URL);
   const realCliReady = hasDist && hasApiKey;
@@ -439,15 +439,15 @@ function generateRepoClaudeMd(diag) {
     }
     topDirs.sort();
   }
-  return `# CLAUDE.md
+  return `# SKEW.md
 
-This file provides guidance to Claude Code when working with code in this repository.
+This file provides guidance to Skew Agent when working with code in this repository.
 
 ## Repository Layout
 
 - \`claude-code-main.zip\` — Archived Claude Code npm sourcemap leak snapshot (2,209 files)
 - \`clew-code/\` — Unzipped source tree (\`README.md\`, \`assets/\`, \`src/\` with ${diag.srcFileCount} JS/TS files)
-- \`cli-web/\` — Zero-dependency interactive browser terminal mimicking the Claude Code CLI
+- \`cli-web/\` — Zero-dependency interactive browser terminal mimicking the Skew Agent CLI
 
 ## Build Status Notes
 
@@ -477,7 +477,7 @@ async function planLocalAgentTurn(prompt, mode) {
   const diag = getCachedDiagnostics();
 
   // Direct file read shortcut if prompt mentions a specific file path
-  const fileMatch = q.match(/(?:clew-code\/|cli-web\/|README\.md|CLAUDE\.md|src\/)[\w./-]+/);
+  const fileMatch = q.match(/(?:clew-code\/|cli-web\/|README\.md|SKEW\.md|CLAUDE\.md|src\/)[\w./-]+/);
   if (fileMatch) {
     let target = fileMatch[0].replace(/[.,:;!?)]+$/, '');
     if (target.startsWith('src/')) target = 'clew-code/' + target;
@@ -635,8 +635,8 @@ async function planLocalAgentTurn(prompt, mode) {
   }
 
   // Edit / write demo triggering real PermissionDialog
-  if (/(edit|update|create|write|modify|add a comment|claude\.md)/i.test(q) && !/how/i.test(lower)) {
-    if (lower.includes('claude.md') || lower.includes('/init')) {
+  if (/(edit|update|create|write|modify|add a comment|(?:skew|claude)\.md)/i.test(q) && !/how/i.test(lower)) {
+    if (lower.includes('skew.md') || lower.includes('claude.md') || lower.includes('/init')) {
       const content = generateRepoClaudeMd(diag);
       return {
         steps: [
@@ -652,7 +652,7 @@ async function planLocalAgentTurn(prompt, mode) {
             type: 'permission',
             kind: 'write',
             title: 'Create file',
-            filePath: 'CLAUDE.md',
+            filePath: 'SKEW.md',
             content,
             diff: content.split(/\r?\n/).map((line, i) => ({
               type: 'add',
@@ -663,8 +663,8 @@ async function planLocalAgentTurn(prompt, mode) {
         ],
         response:
           mode === 'plan'
-            ? `In **Plan Mode**, no files are modified. Here's the plan:\n\n1. Scan repository layout and \`clew-code/src/\`\n2. Write \`CLAUDE.md\` with build notes and architecture summary\n\nPress \`shift+tab\` to leave plan mode and run \`/init\`.`
-            : `Created \`CLAUDE.md\` with workspace layout, build-status findings, and key \`clew-code/src/\` directories.`,
+            ? `In **Plan Mode**, no files are modified. Here's the plan:\n\n1. Scan repository layout and \`clew-code/src/\`\n2. Write \`SKEW.md\` with build notes and architecture summary\n\nPress \`shift+tab\` to leave plan mode and run \`/init\`.`
+            : `Created \`SKEW.md\` with workspace layout, build-status findings, and key \`clew-code/src/\` directories.`,
       };
     }
 
@@ -688,8 +688,8 @@ async function planLocalAgentTurn(prompt, mode) {
       ],
       response:
         mode === 'plan'
-          ? `I'm currently in **Plan Mode** (\`⏸ plan mode on\`), so I won't modify files yet.\n\nPress \`shift+tab\` to cycle modes, or run \`/init\` to generate a real \`CLAUDE.md\` with an interactive Write permission prompt.`
-          : `I checked the workspace in local simulator mode (no live LLM API key is configured, so arbitrary code edits aren't synthesized by Claude). You can still:\n\n- Run **real** shell commands with \`!command\` (e.g. \`!ls -la\`, \`!git log -n 3\`)\n- Generate a real \`CLAUDE.md\` via \`/init\` (with interactive approval + colored diff)\n- Read and search any file in \`clew-code/src/\` using \`@path\` or \`search <term>\``,
+          ? `I'm currently in **Plan Mode** (\`⏸ plan mode on\`), so I won't modify files yet.\n\nPress \`shift+tab\` to cycle modes, or run \`/init\` to generate a real \`SKEW.md\` with an interactive Write permission prompt.`
+          : `I checked the workspace in local simulator mode (no live LLM API key is configured, so arbitrary code edits aren't synthesized by Claude). You can still:\n\n- Run **real** shell commands with \`!command\` (e.g. \`!ls -la\`, \`!git log -n 3\`)\n- Generate a real \`SKEW.md\` via \`/init\` (with interactive approval + colored diff)\n- Read and search any file in \`clew-code/src/\` using \`@path\` or \`search <term>\``,
     };
   }
 
@@ -2094,8 +2094,8 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/tool/write' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const rel = String(body.path || '').trim();
-      if (rel !== 'CLAUDE.md') {
-        return sendJson(res, 403, { error: 'Direct writes in the simulator are scoped to CLAUDE.md via /init.' });
+      if (rel !== 'SKEW.md' && rel !== 'CLAUDE.md') {
+        return sendJson(res, 403, { error: 'Direct writes in the simulator are scoped to SKEW.md via /init.' });
       }
       const abs = safeResolve(rel);
       const content = String(body.content || '');
@@ -2108,9 +2108,9 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/init' && req.method === 'GET') {
       const diag = getCachedDiagnostics(true);
       const content = generateRepoClaudeMd(diag);
-      const exists = fs.existsSync(path.join(WORKSPACE_ROOT, 'CLAUDE.md'));
+      const exists = fs.existsSync(path.join(WORKSPACE_ROOT, 'SKEW.md')) || fs.existsSync(path.join(WORKSPACE_ROOT, 'CLAUDE.md'));
       return sendJson(res, 200, {
-        path: 'CLAUDE.md',
+        path: 'SKEW.md',
         exists,
         content,
       });

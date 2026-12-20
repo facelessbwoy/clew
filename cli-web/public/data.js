@@ -617,7 +617,7 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "init",
-    "description": "Initialize a new CLAUDE.md file with codebase documentation"
+    "description": "Initialize a new SKEW.md file with codebase documentation"
   },
   {
     "name": "init-verifiers",
