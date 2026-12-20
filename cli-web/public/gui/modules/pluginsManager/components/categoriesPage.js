@@ -100,6 +100,12 @@ export function renderCategoriesPage({
   const page = document.createElement('div');
   page.className = 'pl-cats-page';
 
+  // Sticky header block (back + title + toolbar) — mirrors the browse
+  // view's `.pl-sticky-top` so it pins on scroll with the same border.
+  const sticky = document.createElement('div');
+  sticky.className = 'pl-cats-sticky pl-sticky-top';
+  page.append(sticky);
+
   // ← Plugins back link
   const back = document.createElement('button');
   back.type = 'button';
@@ -107,13 +113,13 @@ export function renderCategoriesPage({
   back.setAttribute('aria-label', 'Back to plugins');
   back.innerHTML = `${PLUGIN_ICONS.back}<span>Plugins</span>`;
   back.addEventListener('click', () => onBack && onBack());
-  page.append(back);
+  sticky.append(back);
 
   // Large title
   const title = document.createElement('h1');
   title.className = 'pl-cats-title';
   title.textContent = 'Categories';
-  page.append(title);
+  sticky.append(title);
 
   // Search + Add ▾ toolbar (no filter button on this page, per screenshots)
   const toolbar = document.createElement('div');
@@ -138,13 +144,18 @@ export function renderCategoriesPage({
   addBtn.addEventListener('click', () => onOpenAdd && onOpenAdd());
 
   toolbar.append(searchWrap, addBtn);
-  page.append(toolbar);
+  sticky.append(toolbar);
+
+  // Scrolling body: Topic label + rows (header above stays pinned)
+  const body = document.createElement('div');
+  body.className = 'pl-cats-body';
+  page.append(body);
 
   // Topic group label
   const topic = document.createElement('div');
   topic.className = 'pl-cats-topic';
   topic.textContent = 'Topic';
-  page.append(topic);
+  body.append(topic);
 
   // Row list with local search filtering
   const list = document.createElement('div');
@@ -169,7 +180,7 @@ export function renderCategoriesPage({
   };
   renderRows('');
   searchInput.addEventListener('input', () => renderRows(searchInput.value));
-  page.append(list);
+  body.append(list);
 
   return page;
 }

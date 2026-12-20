@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#64**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#65**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -88,7 +88,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#61** | `e3cfd52` | Plugins: infinite scroll (sentinel + IntersectionObserver) replacing "Show more"; filter icon opens Verified/Community bottom sheet (old inline filter bar removed). |
 | **#62** | `c299506` | Active filter shown as an ×-clearable chip inside the plugins search bar (claude.ai style). |
 | **#63** | `3fd953d` | OpenAI Codex plugin support in clew-code: `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` discovery, `{source:'local'}`/`owner` normalization, validate warnings for Codex-only keys (+ E2E suite). |
-| **#64** | _this PR_ | Plugins Categories section at the All-tab tail (header + Show all → + inline icon rows) opening a **separate categories page module** (← Plugins, title, Search + Add ▾, Topic, full category list); category pick filters the list via a multi-chip `.pl-filter-chips` container. |
+| **#64** | `ed2466d` | Plugins Categories section at the All-tab tail (header + Show all → + inline icon rows) opening a **separate categories page module** (← Plugins, title, Search + Add ▾, Topic, full category list); category pick filters the list via a multi-chip `.pl-filter-chips` container. |
+| **#65** | _this PR_ | Categories page header (back + title + Search/Add toolbar) pinned on scroll via shared `pl-sticky-top` mechanism; page split into `pl-cats-sticky` + `.pl-cats-body`. |
 
 ---
 
@@ -486,3 +487,11 @@ Research only, per request:
 - `plugins-ui.test.js` **test 3** covers: home Categories header + Show all + inline rows → click opens `.pl-cats-page` (back/`Topic`/rows `['Development','Design']`/Search/Add, **no** `.pl-icon-btn`) → live search narrows rows → row pick → page closes, `.pl-filter-chip` = `Design`, `Results (50)` → × clears → home `.pl-cats-inline` again. Fixture: `category: i%4<2?'development':'design'` + two `categories` entries.
 - DOM stub: `textContent` getter falls back to **tag-stripped `_html`** for innerHTML-only elements (needed for `Show all` label assertions; keeps `chip.textContent === 'Design'` exact).
 - GUI suites **45/45** + `proxy.test.js`; `npm install` re-run after workspace reset (`cli-web` + `clew-code --legacy-peer-deps`), `node build.mjs` → `dist/main.js` 25.9 MB; server restarted → live `/api/plugins/catalog` = 439 plugins / **14 categories** (Development, Productivity, Database, Monitoring, Security, Design, Deployment, Finance, …).
+
+---
+
+## 16. Categories Page Sticky Header (PR #65)
+
+- `categoriesPage.js` wraps back link + title + toolbar in `div.pl-cats-sticky.pl-sticky-top`; `Topic` + rows moved into `div.pl-cats-body`. Reuses the browse view's sticky machinery — `.pl-sticky-top` (sticky top:0, `var(--bg)`, z-index 20, transparent→`var(--rule)` border) and the existing `scroll` listener that toggles `is-scrolled` past 6px, plus the render-time restore.
+- CSS split so the pinned block's background covers the gutters: `.pl-cats-page` padding → 0; `.pl-cats-sticky { padding: 6px 14px 10px }`; `.pl-cats-body { padding: 14px 14px 30px }`; title margin `0 0 18px`, back link margin-top removed, toolbar margin-bottom 0 (gap recreated by body padding-top so the stuck band stays tight). `base.css` → `plugins.css?v=12`.
+- Verified: GUI suites **45/45** (new assertions: wrapper present, carries `pl-sticky-top`, contains back/title/toolbar); live server serves the module + v12 CSS; catalog API 439/14 (environment reinstalled after branch reset: `cli-web npm install`, `clew-code --legacy-peer-deps` + `node build.mjs` → dist 25.9 MB).
