@@ -1,0 +1,29 @@
+/* Mobile base layout rules (<= 860px) */
+.gui-transcript {
+  padding: 12px 12px 10px;
+}
+
+.gui-composer-wrap {
+  padding: 4px 10px max(10px, env(safe-area-inset-bottom));
+}
+
+.msg-user {
+  max-width: 86%;
+}
+
+.msg-text pre {
+  font-size: 11px;
+}
+
+/* Settings sheet: full-screen (Skye style) on mobile */
+.settings-dialog {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  border: none;
+}
+
+.gui-modal-root:has(.settings-dialog) {
+  padding: 0;
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#141413" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Skye</title>
+  <script>
+    try {
+      var p = JSON.parse(localStorage.getItem('claude-skye-frontend-prefs-v1') || '{}');
+      var t = p.theme === 'light' || p.theme === 'dark'
+        ? p.theme
+        : (p.theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      document.documentElement.dataset.theme = t;
+      var m = document.getElementById('meta-theme-color');
+      if (m) m.setAttribute('content', t === 'light' ? '#faf9f5' : '#141413');
+    } catch (e) {}
+  </script>
+  <link rel="preload" href="/vendor/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/vendor/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/vendor/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/gui/styles/base.css?v=1" />
+</head>
+<body>
+  <div class="gui-shell" id="gui-shell">
+    <div class="gui-scrim" id="gui-scrim" hidden></div>
+    <aside class="gui-sidebar" id="gui-sidebar" aria-label="Chats & navigation" aria-hidden="true"></aside>
+
+    <div class="gui-main">
+      <header class="gui-header" id="gui-header"></header>
+      <div class="gui-body">
+        <section class="gui-transcript" id="gui-transcript" aria-live="polite" aria-label="Conversation"></section>
+        <footer class="gui-composer-wrap" id="gui-composer-wrap"></footer>
+        <div id="gui-plugins-root" hidden></div>
+      </div>
+    </div>
+
+    <div class="gui-modal-root" id="gui-settings-root" hidden></div>
+    <div class="gui-modal-root" id="gui-memory-root" hidden></div>
+    <div class="gui-modal-root" id="gui-inspector-root" hidden></div>
+    <div id="gui-workspace-root" hidden></div>
+  </div>
+
+  <script type="module" src="/gui/js/main.js?v=58"></script>
+</body>
+</html>

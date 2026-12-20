@@ -2,7 +2,7 @@
 .gitignore
 claude-code-main.zip
 **/node_modules
-clew-code/dist
+skye-backend/dist
 .env
 .env.*
 *.log

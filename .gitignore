@@ -1,6 +1,6 @@
 # Dependencies & build output
 node_modules/
-clew-code/dist/
+skye-backend/dist/
 dist/
 build/
 

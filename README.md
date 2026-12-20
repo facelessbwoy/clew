@@ -1,24 +1,24 @@
 # Clew
 
-Web and mobile interface for **Skew** (`clew-code/`), powered by a lean Node + Python bridge (`cli-web/`) with a zero-build ES-module Chat GUI (`/gui/`), raw terminal view (`/`), Plugins & MCP manager, Workspace Manager with in-app PDF & Jupyter notebook previews, and modular file uploads.
+Web and mobile interface for **Skye** (`skye-backend/`), powered by a lean Node + Python bridge (`skye-frontend/`) with a zero-build ES-module Chat GUI (`/gui/`), raw terminal view (`/`), Plugins & MCP manager, Workspace Manager with in-app PDF & Jupyter notebook previews, and modular file uploads.
 
 ## Documentation
 
 - **[`CHANGELOG.md`](CHANGELOG.md)** — Full chronological log of PRs `#1`–`#40`.
 - **[`docs/PROGRESS.md`](docs/PROGRESS.md)** — Architecture overview, PR table, module map, upload policy, endpoints, and deployment notes.
-- **[`cli-web/public/gui/README.md`](cli-web/public/gui/README.md)** — Chat GUI module layout, split mobile/desktop CSS, and theme tokens.
-- **[`clew-code/README.md`](clew-code/README.md)** — Engine source and build notes.
+- **[`skye-frontend/public/gui/README.md`](skye-frontend/public/gui/README.md)** — Chat GUI module layout, split mobile/desktop CSS, and theme tokens.
+- **[`skye-backend/README.md`](skye-backend/README.md)** — Engine source and build notes.
 
 ## Repository Layout
 
-- `clew-code/` — Skew Agent engine source, `build.mjs`, stubs, and bundled `dist/main.js`.
-- `cli-web/` — Node HTTP/WebSocket server (`server.js`), `server-modules/uploads/`, `plugins-api.js`, in-process provider proxy (`proxy/`), `pty_bridge.py`, and `public/gui/`.
-- `Dockerfile`, `render.yaml` — Multi-stage Docker build and Render Blueprint (`clew-code`, `/healthz`).
+- `skye-backend/` — Skye Agent engine source, `build.mjs`, stubs, and bundled `dist/main.js`.
+- `skye-frontend/` — Node HTTP/WebSocket server (`server.js`), `server-modules/uploads/`, `plugins-api.js`, in-process provider proxy (`proxy/`), `pty_bridge.py`, and `public/gui/`.
+- `Dockerfile`, `render.yaml` — Multi-stage Docker build and Render Blueprint (`skye-backend`, `/healthz`).
 
 ## Running Locally
 
 ```bash
-cd cli-web
+cd skye-frontend
 npm ci
 node server.js
 ```
