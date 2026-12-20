@@ -74,7 +74,7 @@ export function createFileTree({ onOpenFile, onToggleDir, onCopyPath, onDownload
     if (touched) {
       const dot = document.createElement('span');
       dot.className = `wm-touched-dot ${touched.action}`;
-      dot.title = `${touched.action} by Claude`;
+      dot.title = `${touched.action} by Skew`;
       main.append(dot);
     }
     row.append(main);

@@ -1,9 +1,20 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#65`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#66`). Dates in UTC.
 
 ## [Unreleased] — 2026-12-20
+
+### Changed (Skew Rebrand Phase A — Brand Surface — PR #66)
+- **Product rebrand begins: Claude Code → Skew / Claude Code → Skew Agent / Anthropic → Cactus.** Phase A covers every user-visible chrome string:
+  - **Titles & brand:** `<title>` (GUI, raw terminal, simulator), sidebar brand → `Skew`, buddy fallback → `Skew Agent`, dynamic `document.title`, welcome dialog `Welcome to Skew`, raw-terminal logo/`Skew Agent v…` system lines.
+  - **Composer & cards:** `Message Skew Agent…` (×3), `Tell Skew what to do with the file`, `Optional note for Skew…`, `Tell Skew what to do differently…`, workspace toasts (`Connect to Skew session first…` ×3, `Connection to Skew closed`, `Files Skew creates…`, `…by Skew`, document-card notes).
+  - **Plugins & help:** `Create with Skew`, `Instructions for Skew…`, prefill prompt, `managed in Skew Web`, settings hint `Skew-style standard size`.
+  - **Raw terminal feed:** 17 demo-command descriptions, `/init … instructions for Skew`, `Live Skew Agent bridge active`, interrupt/export/help strings; engine label value `claude-code-dist` → `skew-agent-dist` (server + client, protocol kept in lockstep).
+  - **Server console:** banner → `Skew web interface listening`, session errors → `Skew session …`.
+  - **Docs/meta:** README product lines + **`Copyright © 2026 Cactus`** footer (no Anthropic copyrights existed; third-party notices kept), `gui/README.md` title, `cli-web/package.json` description (name kept per plan).
+- **Deliberately untouched (functional keeps):** `CLAUDE.md`, `~/.claude.json`, `ANTHROPIC_*` env/endpoints, `claude-*` model IDs, `claude-code-main.zip`, `briefLabelClaude` keys, identifiers (`onCreateWithClaude`, `ClaudeCliWorker`, …), generated CLAUDE.md text (→ B2), skills catalog copy (→ B), comments (→ C).
+- **Verification:** broad residual-string gate clean (only B/B2-scope items remain); GUI suites **45/45** + full proxy suite incl. real-dist E2E; live server verified (`<title>Skew</title>` ×2, sidebar/composer/welcome served with new strings, zero `Claude Code` in served `app.js`).
 
 ### Changed (Categories Page Sticky Header — PR #65)
 - **Categories page header now pins on scroll** like the browse view: `← Plugins` back link, `Categories` title, and Search + Add ▾ toolbar are wrapped in a `pl-cats-sticky pl-sticky-top` block reusing the shared sticky mechanism (`position: sticky`, `is-scrolled` border toggled by the existing scroll listener). The `Topic` label and rows scroll beneath it in a new `.pl-cats-body`.

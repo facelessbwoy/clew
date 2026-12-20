@@ -58,7 +58,7 @@ export function renderAddMenuSheet({ onPick, onClose }) {
     ['upload', PLUGIN_ICONS.upload, 'Upload plugin'],
     ['connector', PLUGIN_ICONS.link, 'Add custom connector'],
     ['create', ICONS.edit, 'Create a plugin'],
-    ['create-claude', ICONS.chatBubble, 'Create with Claude'],
+    ['create-claude', ICONS.chatBubble, 'Create with Skew'],
     ['marketplace', PLUGIN_ICONS.globeNet, 'Add marketplace'],
   ];
 
@@ -376,7 +376,7 @@ export function renderCreatePluginModal({ onSubmit, onClose }) {
 
   const instrArea = document.createElement('textarea');
   instrArea.className = 'pl-input pl-textarea';
-  instrArea.placeholder = 'Instructions for Claude when this skill or command runs…';
+  instrArea.placeholder = 'Instructions for Skew when this skill or command runs…';
   const instrGrp = makeField('Instructions', instrArea);
 
   const hookEvSel = createCustomSelect({

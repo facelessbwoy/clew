@@ -401,7 +401,7 @@ export function renderPermissionCard(item, onDecision) {
   const denyInput = document.createElement('input');
   denyInput.type = 'text';
   denyInput.className = 'perm-deny-input';
-  denyInput.placeholder = 'Tell Claude what to do differently…';
+  denyInput.placeholder = 'Tell Skew what to do differently…';
   denyInput.value = draft.denyMsg;
   denyInput.addEventListener('input', () => { draft.denyMsg = denyInput.value; });
   const denySend = document.createElement('button');

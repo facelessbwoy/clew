@@ -70,8 +70,8 @@ export function mountComposer(root, {
   const input = document.createElement('textarea');
   input.className = 'composer-input';
   input.rows = 1;
-  input.placeholder = 'Message Claude Code…';
-  input.setAttribute('aria-label', 'Message Claude Code');
+  input.placeholder = 'Message Skew Agent…';
+  input.setAttribute('aria-label', 'Message Skew Agent');
 
   const bar = document.createElement('div');
   bar.className = 'composer-bar';
@@ -399,7 +399,7 @@ export function mountComposer(root, {
     }
     input.placeholder = isBusy
       ? 'Queue next message…'
-      : (hasFiles ? 'Tell Claude what to do with the file' : 'Message Claude Code…');
+      : (hasFiles ? 'Tell Skew what to do with the file' : 'Message Skew Agent…');
   };
 
   const autoResize = () => {

@@ -23,8 +23,8 @@ export function createDocumentCard({ name, size = 0, downloadSrc = '', kind = 'd
   const meta = document.createElement('div');
   meta.className = 'wm-doc-meta';
   const desc = kind === 'archive'
-    ? 'Stored untouched as an archive so Claude Code can inspect or extract it via CLI.'
-    : 'Stored untouched so Claude Code can inspect and process it directly via CLI tools.';
+    ? 'Stored untouched as an archive so Skew Agent can inspect or extract it via CLI.'
+    : 'Stored untouched so Skew Agent can inspect and process it directly via CLI tools.';
   meta.textContent = size > 0 ? `${formatBytes(size)} · ${desc}` : desc;
 
   const actions = document.createElement('div');

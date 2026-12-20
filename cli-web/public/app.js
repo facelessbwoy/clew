@@ -461,7 +461,7 @@
         `<div class="condensed-logo">` +
           renderClawdHtml() +
           `<div class="condensed-logo-meta">` +
-            `<div><span class="bold">Claude Code</span> <span class="dim">v${D.VERSION}</span></div>` +
+            `<div><span class="bold">Skew</span> <span class="dim">v${D.VERSION}</span></div>` +
             `<div class="dim">${escHtml(modelDisplay)} · ${escHtml(billing)}</div>` +
             `<div class="dim">${escHtml(cwdLine)}</div>` +
           `</div>` +
@@ -478,12 +478,12 @@
       : `<div class="feed-line dim-line">No recent activity</div>`;
 
     const initLine = hasClaudeMd
-      ? `<div class="feed-line"><span class="c-success">✔</span> Run /init to create a CLAUDE.md file with instructions for Claude</div>`
-      : `<div class="feed-line">Run /init to create a CLAUDE.md file with instructions for Claude</div>`;
+      ? `<div class="feed-line"><span class="c-success">✔</span> Run /init to create a CLAUDE.md file with instructions for Skew</div>`
+      : `<div class="feed-line">Run /init to create a CLAUDE.md file with instructions for Skew</div>`;
 
     elLogo.innerHTML =
       `<div class="logo-box">` +
-        `<div class="logo-box-title"><span class="c-claude">Claude Code</span> <span class="dim">v${D.VERSION}</span></div>` +
+        `<div class="logo-box-title"><span class="c-claude">Skew</span> <span class="dim">v${D.VERSION}</span></div>` +
         `<div class="logo-grid">` +
           `<div class="logo-left">` +
             `<div class="logo-welcome">Welcome back!</div>` +
@@ -514,7 +514,7 @@
 
   function renderStartupNotice() {
     if (state.info.realCliReady) {
-      return `<div class="startup-notice"><strong>Live Claude Code bridge active</strong> · Backed by compiled <code>clew-code/dist/main.js</code> via <code>stream-json</code>${state.info.hasBaseUrl ? ' · custom <code>ANTHROPIC_BASE_URL</code>' : ''} · Run <code>/doctor</code> for build details</div>`;
+      return `<div class="startup-notice"><strong>Live Skew Agent bridge active</strong> · Backed by compiled <code>clew-code/dist/main.js</code> via <code>stream-json</code>${state.info.hasBaseUrl ? ' · custom <code>ANTHROPIC_BASE_URL</code>' : ''} · Run <code>/doctor</code> for build details</div>`;
     }
     const distNote = state.info.hasDist
       ? `<code>dist/main.js</code> compiled (${(state.info.distSizeBytes / 1048576).toFixed(1)} MB) & ready — set <code>ANTHROPIC_API_KEY</code> to switch from simulator to the real loop`
@@ -915,7 +915,7 @@
         options: [
           { value: 'allow', label: 'Yes' },
           { value: 'allow_always', label: `Yes, and don't ask again for ${ruleKey}` },
-          { value: 'deny', label: 'No, and tell Claude what to do differently (esc)' },
+          { value: 'deny', label: 'No, and tell Skew what to do differently (esc)' },
         ],
         hint: 'Esc to cancel · 1/2/3 or Enter to select',
         onSelect: (opt) => {
@@ -947,7 +947,7 @@
       let content = '';
       if (tab === 'general') {
         content =
-          `<div style="margin-bottom:8px">Claude understands your codebase, makes edits with your permission, and executes commands — right from your terminal.</div>` +
+          `<div style="margin-bottom:8px">Skew understands your codebase, makes edits with your permission, and executes commands — right from your terminal.</div>` +
           `<div class="bold" style="margin-bottom:4px">Shortcuts</div>` +
           `<div class="shortcuts-menu" style="padding:0">` +
             shortcutCells().map((c) => `<div>${escHtml(c)}</div>`).join('') +
@@ -972,7 +972,7 @@
       }
 
       root.innerHTML =
-        `<div class="dialog-title claude"><span>Claude Code v${D.VERSION}</span><span class="dim" style="font-weight:400;font-size:12px">Help</span></div>` +
+        `<div class="dialog-title claude"><span>Skew Agent v${D.VERSION}</span><span class="dim" style="font-weight:400;font-size:12px">Help</span></div>` +
         `<div class="help-tabs">` +
           tabs.map((t) => `<span class="help-tab${tab === t.id ? ' active' : ''}" data-tab="${t.id}">${t.label}</span>`).join('') +
         `</div>` +
@@ -1500,7 +1500,7 @@
         return appendSystem(`Added tag "${arg}"`);
 
       case 'version':
-        return appendSystem(`Claude Code v${D.VERSION} (local web CLI simulator · Node ${state.info.nodeVersion})`);
+        return appendSystem(`Skew Agent v${D.VERSION} (local web CLI simulator · Node ${state.info.nodeVersion})`);
 
       case 'copy':
         if (!state.lastResponseText) return appendSystem('Nothing to copy yet.');
@@ -1512,7 +1512,7 @@
         }
 
       case 'export': {
-        const md = state.messages.map((m) => `## ${m.role === 'user' ? 'User' : 'Claude'}\n\n${m.text}`).join('\n\n---\n\n') || '# Empty session';
+        const md = state.messages.map((m) => `## ${m.role === 'user' ? 'User' : 'Skew'}\n\n${m.text}`).join('\n\n---\n\n') || '# Empty session';
         const blob = new Blob([md], { type: 'text/markdown' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -1540,7 +1540,7 @@
         }).then((r) => r.json());
         return appendAssistant(
           `**Memory files:** ${files.files.length ? files.files.map((f) => `\`${f}\``).join(', ') : 'none yet — run `/init` to create `CLAUDE.md`'}\n\n` +
-          `Claude Code's autoDream memory service lives in \`clew-code/src/services/autoDream/\`.`
+          `Skew Agent's autoDream memory service lives in \`clew-code/src/services/autoDream/\`.`
         );
       }
 
@@ -1570,7 +1570,7 @@
 
       case 'release-notes':
         return appendAssistant(
-          `**Claude Code v${D.VERSION} (local mirror snapshot):**\n` +
+          `**Skew Agent v${D.VERSION} (local mirror snapshot):**\n` +
           `- Extracted exact Ink theme palettes (6 themes)\n` +
           `- Extracted 187 spinner verbs & 8 turn completion verbs\n` +
           `- Included full Buddy companion PRNG with all 18 species & 8 hats\n` +
@@ -1579,7 +1579,7 @@
 
       case 'welcome':
         appendHtml(
-          `<div class="welcome-v2"><span class="c-claude">Welcome to Claude Code</span> <span class="dim">v${D.VERSION}</span>\n` +
+          `<div class="welcome-v2"><span class="c-claude">Welcome to Skew</span> <span class="dim">v${D.VERSION}</span>\n` +
           `…………………………………………………………………………\n` +
           `     *                                       █████▓▓░     \n` +
           `                                 *         ███▓░     ░░   \n` +
@@ -1690,7 +1690,7 @@
       cancelled = true;
       controller.abort();
       stopSpinner(false);
-      appendSystem('Interrupted · What should Claude do instead?', 'c-error');
+      appendSystem('Interrupted · What should Skew do instead?', 'c-error');
     };
 
     try {
@@ -1770,7 +1770,7 @@
       appendAssistant(response);
       state.messages.push({ role: 'assistant', text: response });
 
-      if (plan.engine === 'claude-code-dist' && plan.usage) {
+      if (plan.engine === 'skew-agent-dist' && plan.usage) {
         const inTok = Number(plan.usage.input_tokens || 0);
         const outTok = Number(plan.usage.output_tokens || 0);
         state.totalInTokens += inTok;
@@ -2377,7 +2377,7 @@
       state.info = { ...state.info, ...data };
       if (data.hasClaudeMd) state.contextTokens.memoryFiles = 420;
       elTitle.textContent = `claude — ${state.info.workspaceRoot} (${state.info.gitBranch})`;
-      document.title = `Claude Code — ${state.info.workspaceRoot}`;
+      document.title = `Skew — ${state.info.workspaceRoot}`;
       renderLogo();
     } catch { /* ignore */ }
   }

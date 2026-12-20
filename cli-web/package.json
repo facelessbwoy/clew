@@ -2,7 +2,7 @@
   "name": "claude-code-cli-web",
   "version": "1.0.0",
   "private": true,
-  "description": "Interactive browser terminal mimicking the Claude Code CLI using data extracted from the local clew-code source archive.",
+  "description": "Interactive browser terminal and chat GUI for Skew, powered by the local clew-code source archive.",
   "scripts": {
     "start": "node server.js"
   },

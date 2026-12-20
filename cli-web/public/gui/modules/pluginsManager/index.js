@@ -378,7 +378,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
 
   async function handleReconnectOnly(scopedName) {
     if (!mcpAuth || !mcpAuth.isConnected || !mcpAuth.isConnected()) {
-      showToast('Connect to Claude session first to reconnect.', true);
+      showToast('Connect to Skew session first to reconnect.', true);
       return;
     }
     st.authBusyServer = scopedName;
@@ -413,7 +413,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
 
   async function handleOAuthStart(scopedName) {
     if (!mcpAuth || !mcpAuth.isConnected || !mcpAuth.isConnected()) {
-      showToast('Connect to Claude session first to start OAuth sign-in.', true);
+      showToast('Connect to Skew session first to start OAuth sign-in.', true);
       return;
     }
     const gen = bumpFlowGen(scopedName);
@@ -532,7 +532,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
 
   async function handleOAuthClear(scopedName) {
     if (!mcpAuth || !mcpAuth.isConnected || !mcpAuth.isConnected()) {
-      showToast('Connect to Claude session first to sign out.', true);
+      showToast('Connect to Skew session first to sign out.', true);
       return;
     }
     st.authBusyServer = scopedName;

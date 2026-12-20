@@ -525,7 +525,7 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "chrome",
-    "description": "Claude in Chrome (Beta) settings"
+    "description": "Skew in Chrome (Beta) settings"
   },
   {
     "name": "clear",
@@ -557,7 +557,7 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "copy",
-    "description": "Copy Claude's last response to clipboard"
+    "description": "Copy Skew's last response to clipboard"
   },
   {
     "name": "cost",
@@ -565,7 +565,7 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "desktop",
-    "description": "Continue the current session in Claude Desktop"
+    "description": "Continue the current session in Skew Desktop"
   },
   {
     "name": "diff",
@@ -573,7 +573,7 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "doctor",
-    "description": "Diagnose and verify your Claude Code installation and settings"
+    "description": "Diagnose and verify your Skew Agent installation and settings"
   },
   {
     "name": "effort",
@@ -625,15 +625,15 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "install",
-    "description": "Install Claude Code native build"
+    "description": "Install Skew Agent native build"
   },
   {
     "name": "install-github-app",
-    "description": "Set up Claude GitHub Actions for a repository"
+    "description": "Set up Skew GitHub Actions for a repository"
   },
   {
     "name": "install-slack-app",
-    "description": "Install the Claude Slack app"
+    "description": "Install the Skew Slack app"
   },
   {
     "name": "keybindings",
@@ -653,15 +653,15 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "memory",
-    "description": "Edit Claude memory files"
+    "description": "Edit Skew memory files"
   },
   {
     "name": "mobile",
-    "description": "Show QR code to download the Claude mobile app"
+    "description": "Show QR code to download the Skew mobile app"
   },
   {
     "name": "model",
-    "description": "Set the AI model for Claude Code"
+    "description": "Set the AI model for Skew Agent"
   },
   {
     "name": "output-style",
@@ -677,7 +677,7 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "plugin",
-    "description": "Manage Claude Code plugins"
+    "description": "Manage Skew Agent plugins"
   },
   {
     "name": "pr-comments",
@@ -737,19 +737,19 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "stats",
-    "description": "Show your Claude Code usage statistics and activity"
+    "description": "Show your Skew Agent usage statistics and activity"
   },
   {
     "name": "status",
-    "description": "Show Claude Code status including version, model, account, API connectivity, and tool statuses"
+    "description": "Show Skew Agent status including version, model, account, API connectivity, and tool statuses"
   },
   {
     "name": "statusline",
-    "description": "Set up Claude Code's status line UI"
+    "description": "Set up Skew Agent's status line UI"
   },
   {
     "name": "stickers",
-    "description": "Order Claude Code stickers"
+    "description": "Order Skew Agent stickers"
   },
   {
     "name": "tag",
@@ -765,7 +765,7 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "think-back",
-    "description": "Your 2025 Claude Code Year in Review"
+    "description": "Your 2025 Skew Agent Year in Review"
   },
   {
     "name": "thinkback-play",
@@ -797,7 +797,7 @@ window.CLAUDE_DATA = {
   },
   {
     "name": "web-setup",
-    "description": "Setup Claude Code on the web (requires connecting your GitHub account)"
+    "description": "Setup Skew Agent on the web (requires connecting your GitHub account)"
   },
   {
     "name": "welcome",
