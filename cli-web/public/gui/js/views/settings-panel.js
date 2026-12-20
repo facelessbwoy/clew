@@ -380,7 +380,7 @@ export function mountSettingsPanel(root, { getPrefs, onThemePreview, onPrefsChan
       if (onOpenMemory) onOpenMemory();
     });
     secMem.append(row({
-      label: 'Memory (CLAUDE.md)',
+      label: 'Memory (SKEW.md)',
       desc: 'Import memories from other assistants — including Codex’s AGENTS.md, mapped automatically — or export this workspace’s memory.',
       control: openMemBtn,
     }));

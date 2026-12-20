@@ -50,7 +50,7 @@ cli-web/public/gui/
     ├── pluginsManager/          # Plugins, Marketplaces & MCP Connectors UI
     ├── notifications/           # Browser notification manager — one file per category
     │                            # (finished.js, permission.js) + fire-time gating/index
-    ├── memory/                  # Memory dialog (import/export) + codex.js AGENTS.md ↔ CLAUDE.md
+    ├── memory/                  # Memory dialog (import/export) + codex.js AGENTS.md ↔ SKEW.md
     └── buddy/                   # Living companion state, rename, sprites
 ```
 

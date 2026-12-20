@@ -5,6 +5,15 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#67`). Dates in 
 
 ## [Unreleased] — 2026-12-20
 
+### Changed (Skew Rebrand Phase B2 — SKEW.md Default with Legacy Read Support — PR #68)
+- **SKEW.md is the default memory file, with dual-read support:** engine loaders resolve `SKEW.md` → `CLAUDE.md` → `AGENTS.md` per directory via new `resolveExistingMemoryPath()` (`clew-code/src/utils/memoryPaths.ts`); `getMemoryPath` write semantics return `SKEW.md` / `SKEW.local.md`; `isMemoryFile` accepts all three names plus local variants. Legacy `CLAUDE.md` is never deleted and still read everywhere (engine, settings sync reads, onboarding, memory selector, doctor).
+- **Writes always produce SKEW.md:** `/init` prompt + `remember` skill + insights guidance + verification/guide-agent instructions, memory dialog (`MEMORY_FILE='SKEW.md'`, `LEGACY_MEMORY_FILE` read fallback — appending to SKEW migrates legacy content), repo-layout generator (`# SKEW.md` header, Skew Agent guidance), simulator `/api/tool/write` scope allows SKEW.md + CLAUDE.md, `/api/init` reports SKEW path.
+- **Settings & hints:** memory-setting describe (`SKEW.md / CLAUDE.md`), hooks/yolo memory-file context, deep-link banner, tips, command suggestions, doctor large-file warning → SKEW.md wording.
+- **Retained on purpose:** `CLAUDE_*` env names, `.claude/` dirs, settings-sync remote slot `projects/<id>/CLAUDE.local.md`, Codex `AGENTS.md` mapping (primary side now SKEW.md), comment-only mentions (Phase C).
+- **Verification:** engine build (2 warnings), esbuild parse of16 touched files, GUI **46/46** (incl. new legacy-fallback test: SKEW missing + CLAUDE present → reads legacy, saves SKEW.md), proxy real-dist E2E green, Codex E2E **5/5**; live curls: SKEW read→missing (client falls back), CLAUDE read→legacy content, save SKEW/CLAUDE→200, tool/write rogue→403, `/api/init`→`# SKEW.md`.
+
+## [Unreleased] — 2026-12-20
+
 ### Changed (Skew Rebrand Phase B — Persona & Prompts — PR #67)
 - **Every model-facing persona now introduces Skew Agent:** `DEFAULT_PREFIX` / resume prefix / `DEFAULT_AGENT_PROMPT` → `You are Skew Agent, Cactus's official CLI for Skew.`; Agent-SDK presets → `You are a Skew agent, built on Anthropic's Claude Agent SDK.` (external SDK name kept); coordinator orchestrator prompt; all built-in sub-agent personas (general-purpose, explore, plan, statusline-setup, guide agent — `You are the Skew guide agent…`).
 - **Product copy rewritten or stripped:**

@@ -337,7 +337,7 @@ export const FileWriteTool = buildTool({
     })
 
     // Log when writing to CLAUDE.md
-    if (fullFilePath.endsWith(`${sep}CLAUDE.md`)) {
+    if (/\b(SKEW|CLAUDE|AGENTS)(\.local)?\.md$/.test(fullFilePath)) {
       logEvent('tengu_write_claudemd', {})
     }
 

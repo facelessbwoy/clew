@@ -1,14 +1,15 @@
 'use strict';
 
-// Memory system: Codex AGENTS.md <-> CLAUDE.md mappings + dialog flow.
+// Memory system: Codex AGENTS.md <-> SKEW.md (legacy CLAUDE.md) mappings + dialog flow.
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
 test('codexToClaude preserves content and stamps provenance', async () => {
-  const { codexToClaude, CODEX_FILE, MEMORY_FILE } = await import('../../public/gui/modules/memory/codex.js');
+  const { codexToClaude, CODEX_FILE, MEMORY_FILE, LEGACY_MEMORY_FILE } = await import('../../public/gui/modules/memory/codex.js');
   assert.equal(CODEX_FILE, 'AGENTS.md');
-  assert.equal(MEMORY_FILE, 'CLAUDE.md');
+  assert.equal(MEMORY_FILE, 'SKEW.md');
+  assert.equal(LEGACY_MEMORY_FILE, 'CLAUDE.md');
 
   const agents = '# Project instructions\n\n- Use tabs\n- Run `make test` before commits';
   const out = codexToClaude(agents);
@@ -21,9 +22,9 @@ test('codexToClaude preserves content and stamps provenance', async () => {
 
 test('claudeToCodex adds AGENTS.md header and keeps memory intact', async () => {
   const { claudeToCodex } = await import('../../public/gui/modules/memory/codex.js');
-  const claude = '# CLAUDE.md\n\n## Preferences\n\nAlways write tests.';
+  const claude = '# SKEW.md\n\n## Preferences\n\nAlways write tests.';
   const out = claudeToCodex(claude);
-  assert.match(out, /^<!-- Exported from Clew memory \(CLAUDE\.md\) on \d{4}-\d{2}-\d{2} -->/);
+  assert.match(out, /^<!-- Exported from Clew memory \(SKEW\.md\) on \d{4}-\d{2}-\d{2} -->/);
   assert.ok(out.includes('## Preferences'));
   assert.ok(out.includes('Always write tests.'));
   // H1 ensured when missing
@@ -56,7 +57,7 @@ test('EXPORT_PROMPT is a copy-ready memory export instruction', async () => {
   const { EXPORT_PROMPT } = await import('../../public/gui/modules/memory/codex.js');
   assert.match(EXPORT_PROMPT, /Export all of my stored memories/i);
   assert.match(EXPORT_PROMPT, /verbatim/i);
-  assert.match(EXPORT_PROMPT, /AGENTS\.md|CLAUDE\.md/);
+  assert.match(EXPORT_PROMPT, /AGENTS\.md|SKEW\.md/);
   assert.match(EXPORT_PROMPT, /plain Markdown/);
 });
 
@@ -153,8 +154,8 @@ test('memory dialog: import steps, codex import, add-to-memory, export tab', asy
     const u = String(url);
     if (u.includes('/api/workspace/read')) {
       const p = decodeURIComponent(u.split('path=')[1] || '');
-      if (p === 'CLAUDE.md') {
-        return { ok: true, json: async () => ({ path: p, content: '# CLAUDE.md\n\nExisting rules.', missing: false }) };
+      if (p === 'SKEW.md') {
+        return { ok: true, json: async () => ({ path: p, content: '# SKEW.md\n\nExisting rules.', missing: false }) };
       }
       if (p === 'AGENTS.md') {
         return { ok: true, json: async () => ({ path: p, content: '# Codex rules\n\n- tabs over spaces', missing: false }) };
@@ -205,7 +206,7 @@ test('memory dialog: import steps, codex import, add-to-memory, export tab', asy
     assert.equal(addBtn.disabled, false, 'enabled after typing');
     await addBtn.listeners.click[0]();
     assert.equal(saves.length, 1, 'memory written');
-    assert.equal(saves[0].path, 'CLAUDE.md');
+    assert.equal(saves[0].path, 'SKEW.md');
     assert.ok(saves[0].content.includes('Existing rules.'), 'existing memory preserved');
     assert.ok(saves[0].content.includes('My preferred editor is Neovim'), 'import appended');
     assert.ok(saves[0].content.includes('## Imported memory'), 'dated section');
@@ -238,6 +239,79 @@ test('memory dialog: import steps, codex import, add-to-memory, export tab', asy
     // Escape closes
     docListeners.keydown[0]({ key: 'Escape' });
     assert.equal(root.hidden, true, 'escape closes');
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevFetch === undefined) delete globalThis.fetch;
+    else globalThis.fetch = prevFetch;
+    if (prevNav === undefined) delete globalThis.navigator;
+    else Object.defineProperty(globalThis, 'navigator', { value: prevNav, configurable: true, writable: true });
+  }
+});
+
+test('memory dialog: legacy CLAUDE.md fallback reads, saves go to SKEW.md', async () => {
+  const prevDoc = globalThis.document;
+  const prevFetch = globalThis.fetch;
+  const prevNav = globalThis.navigator;
+
+  const docListeners = {};
+  const saves = [];
+  globalThis.document = {
+    createElement: (t) => makeEl(t),
+    addEventListener: (ev, fn) => {
+      (docListeners[ev] ||= []).push(fn);
+    },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    body: makeEl('body'),
+    execCommand: () => true,
+  };
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes('/api/workspace/read')) {
+      const p = decodeURIComponent(u.split('path=')[1] || '');
+      if (p === 'SKEW.md') {
+        // primary does not exist yet
+        return { ok: true, json: async () => ({ path: p, content: '', missing: true }) };
+      }
+      if (p === 'CLAUDE.md') {
+        // legacy file exists and must be picked up by the read fallback
+        return { ok: true, json: async () => ({ path: p, content: '# CLAUDE.md\n\nLegacy rules.', missing: false }) };
+      }
+      return { ok: true, json: async () => ({ path: p, content: '', missing: true }) };
+    }
+    if (u.includes('/api/workspace/save')) {
+      saves.push(JSON.parse(opts.body));
+      return { ok: true, json: async () => ({ path: JSON.parse(opts.body).path }) };
+    }
+    return { ok: false, json: async () => ({}) };
+  };
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { clipboard: { writeText: async () => {} } },
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    const { mountMemoryDialog } = await import('../../public/gui/modules/memory/index.js');
+    const root = makeEl('div');
+    root.hidden = true;
+    const dialog = mountMemoryDialog(root);
+    dialog.setOpen(true);
+    await tick();
+
+    const all = walk(root);
+    const paste = all.find((e) => e.className === 'mem-paste');
+    const addBtn = all.find((e) => e.className.includes('mem-action') && e.textContent === 'Add to memory');
+    assert.ok(paste && addBtn, 'dialog controls present');
+    paste.value = 'Prefer dark mode';
+    paste.listeners.input[0]();
+    await addBtn.listeners.click[0]();
+
+    assert.equal(saves.length, 1, 'memory written');
+    assert.equal(saves[0].path, 'SKEW.md', 'default write target is SKEW.md');
+    assert.ok(saves[0].content.includes('Legacy rules.'), 'legacy CLAUDE.md content preserved');
+    assert.ok(saves[0].content.includes('Prefer dark mode'), 'new entry appended');
   } finally {
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;

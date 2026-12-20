@@ -74,7 +74,7 @@ const BUNDLED_SKILLS = [
   {
     name: 'remember',
     label: 'Remember',
-    description: 'Review auto-memory entries and propose promotions to CLAUDE.md or shared memory.',
+    description: 'Review auto-memory entries and propose promotions to SKEW.md or shared memory.',
     source: 'built-in',
     verified: true,
     kind: 'skill',

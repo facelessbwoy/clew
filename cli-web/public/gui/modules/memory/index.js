@@ -1,14 +1,14 @@
 /**
  * Memory dialog — claude.ai "Import memory" flow, extended with Export and
- * the Codex `AGENTS.md` ↔ `CLAUDE.md` mapping (memory/codex.js).
+ * the Codex `AGENTS.md` ↔ `SKEW.md` mapping (memory/codex.js).
  *
  *  Import tab (exact screenshot flow):
  *    ① copy the export prompt into another assistant
- *    ② paste its answer → appended to CLAUDE.md (never overwrites)
+ *    ② paste its answer → appended to SKEW.md (never overwrites)
  *    ③ one-tap "Import AGENTS.md" — reads Codex's memory file from the
- *       workspace, maps it and appends it to CLAUDE.md
+ *       workspace, maps it and appends it to SKEW.md
  *  Export tab:
- *    ① current CLAUDE.md preview + "Copy memory" / "Copy export prompt"
+ *    ① current SKEW.md preview + "Copy memory" / "Copy export prompt"
  *    ② Codex hand-off: "Copy as AGENTS.md" / "Save AGENTS.md" to workspace
  *
  * All file IO goes through the existing workspace API (`/api/workspace/read`,
@@ -18,6 +18,7 @@ import { ICONS } from '../../js/components/icons.js';
 import {
   CODEX_FILE,
   EXPORT_PROMPT,
+  LEGACY_MEMORY_FILE,
   MEMORY_FILE,
   appendToMemory,
   claudeToCodex,
@@ -33,6 +34,13 @@ async function readWorkspace(relPath) {
   } catch {
     return '';
   }
+}
+
+// Primary memory file is SKEW.md; fall back to legacy CLAUDE.md on reads.
+async function readMemoryFile() {
+  const primary = await readWorkspace(MEMORY_FILE);
+  if (primary) return primary;
+  return readWorkspace(LEGACY_MEMORY_FILE);
 }
 
 async function writeWorkspace(relPath, content) {
@@ -215,7 +223,7 @@ export function mountMemoryDialog(root) {
       if (!incoming) return;
       addBtn.disabled = true;
       setStatus('', 'Adding to memory…');
-      const existing = await readWorkspace(MEMORY_FILE);
+      const existing = await readMemoryFile();
       const next = appendToMemory(existing, incoming, {
         sectionTitle: `Imported memory — ${new Date().toISOString().slice(0, 10)}`,
       });
@@ -254,7 +262,7 @@ export function mountMemoryDialog(root) {
         setStatus('err', `No ${CODEX_FILE} found in this workspace.`);
         return;
       }
-      const existing = await readWorkspace(MEMORY_FILE);
+      const existing = await readMemoryFile();
       const mapped = codexToClaude(agents);
       const next = appendToMemory(existing, mapped, {
         sectionTitle: `Imported from Codex ${CODEX_FILE}`,
@@ -288,7 +296,7 @@ export function mountMemoryDialog(root) {
     copyMemBtn.className = 'btn-flat primary';
     copyMemBtn.textContent = 'Copy memory';
     copyMemBtn.addEventListener('click', async () => {
-      const text = memoryCache != null ? memoryCache : await readWorkspace(MEMORY_FILE);
+      const text = memoryCache != null ? memoryCache : await readMemoryFile();
       if (!text.trim()) {
         setStatus('err', 'Memory is empty — import something first.');
         return;
@@ -317,7 +325,7 @@ export function mountMemoryDialog(root) {
     copyAgentsBtn.className = 'btn-flat';
     copyAgentsBtn.textContent = `Copy as ${CODEX_FILE}`;
     copyAgentsBtn.addEventListener('click', async () => {
-      const text = memoryCache != null ? memoryCache : await readWorkspace(MEMORY_FILE);
+      const text = memoryCache != null ? memoryCache : await readMemoryFile();
       if (!text.trim()) {
         setStatus('err', 'Memory is empty — nothing to export.');
         return;
@@ -330,7 +338,7 @@ export function mountMemoryDialog(root) {
     saveAgentsBtn.className = 'btn-flat';
     saveAgentsBtn.textContent = `Save ${CODEX_FILE}`;
     saveAgentsBtn.addEventListener('click', async () => {
-      const text = memoryCache != null ? memoryCache : await readWorkspace(MEMORY_FILE);
+      const text = memoryCache != null ? memoryCache : await readMemoryFile();
       if (!text.trim()) {
         setStatus('err', 'Memory is empty — nothing to export.');
         return;
@@ -347,7 +355,7 @@ export function mountMemoryDialog(root) {
     exportPane.append(exp1, exp2);
 
     async function loadExportPreview() {
-      if (memoryCache == null) memoryCache = await readWorkspace(MEMORY_FILE);
+      if (memoryCache == null) memoryCache = await readMemoryFile();
       const text = memoryCache.trim();
       preview.textContent = text
         ? (text.length > 4000 ? `${text.slice(0, 4000)}\n…` : text)

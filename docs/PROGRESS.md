@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#67**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#68**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -91,7 +91,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#64** | `ed2466d` | Plugins Categories section at the All-tab tail (header + Show all → + inline icon rows) opening a **separate categories page module** (← Plugins, title, Search + Add ▾, Topic, full category list); category pick filters the list via a multi-chip `.pl-filter-chips` container. |
 | **#65** | `1c4b829` | Categories page header (back + title + Search/Add toolbar) pinned on scroll via shared `pl-sticky-top` mechanism; page split into `pl-cats-sticky` + `.pl-cats-body`. |
 | **#66** | `b001228` | **Skew rebrand Phase A (brand surface):** Claude Code → Skew / Skew Agent across titles, sidebar, composer, cards, raw terminal, server banner, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus`. Functional keeps untouched (CLAUDE.md, ANTHROPIC_*, model IDs, identifiers). |
-| **#67** | _this PR_ | **Skew rebrand Phase B (persona & prompts):** all system/agent/sub-agent personas → "You are Skew Agent, Cactus's official CLI for Skew"; product copy rewritten (availability, /help, fast mode) + ccshare/Slack feedback tail stripped; skills catalog `Skew in Chrome`/`Skew Agent harness` (external API/SDK names kept). |
+| **#67** | `f6c6c8b` | **Skew rebrand Phase B (persona & prompts):** all system/agent/sub-agent personas → "You are Skew Agent, Cactus's official CLI for Skew"; product copy rewritten (availability, /help, fast mode) + ccshare/Slack feedback tail stripped; skills catalog `Skew in Chrome`/`Skew Agent harness` (external API/SDK names kept). |
+| **#68** | _this PR_ | **Skew rebrand Phase B2 (SKEW.md dual-read):** `SKEW.md` default with `CLAUDE.md`/`AGENTS.md` legacy read fallback (engine `resolveExistingMemoryPath`, memory dialog read-fallback + SKEW writes, `/init` + generator + simulator scope, prompts/tips/settings strings); new legacy-fallback test. |
 
 ---
 
@@ -514,7 +515,7 @@ Research only, per request:
 ### 17.2 Phase plan (6 PRs: A → B → B2 → C → E → D)
 - **A (PR #66, shipped):** brand surface — all visible chrome strings, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus` footer. No Anthropic copyrights existed; third-party notices (Fira Code, js vectors) kept.
 - **B (PR #67, shipped):** persona prompts (`system.ts` DEFAULT_PREFIX → "You are Skew Agent, Cactus's official CLI for Skew"), product-copy strips (ccshare / `#claude-code-feedback` Slack / claude.ai-code availability blurb), skills catalog copy, engine TUI product strings + all built-in sub-agent personas + hook-eval prompts. External names kept: Claude API, Anthropic SDK, Claude Agent SDK, doc/action URLs.
-- **B2:** **SKEW.md** primary + dual-read CLAUDE.md fallback (loaders `config.ts`/`claudemd.ts`, classifier, hooks, settings, doctor), generator body+filename, `Memory (SKEW.md)` label, memory mapping + tests. Own PR (loader entanglement: 63 engine + 10 cli-web files).
+- **B2 (PR #68, shipped):** **SKEW.md** primary + dual-read CLAUDE.md fallback (loaders `config.ts`/`claudemd.ts`, classifier, hooks, settings, doctor), generator body+filename, `Memory (SKEW.md)` label, memory mapping + tests. Own PR (loader entanglement: 63 engine + 10 cli-web files).
 - **C:** logs/errors sweep (`update.ts`, `mcp.tsx`, dialogs), comment sweep (`claude.ai style` → Skew-style).
 - **E:** directory renames `clew-code` → `skew-backend`, `cli-web` → `skew-frontend` (Dockerfile/render.yaml/server spawn/tests/docs-live; Render **service name kept** to preserve URL; audit gate: `rg 'clew-code|cli-web'` → history only).
 - **D:** engine identifier sweep (deferred until A–C green).
@@ -531,3 +532,11 @@ Research only, per request:
 - Bundle gates after `node build.mjs`: `official CLI for Claude` → **0**, `You are Skew Agent` present, `hook in Skew Agent` present.
 - Suites: GUI **45/45**, proxy incl. real-dist E2E, Codex E2E **5/5**; live `/api/skills` shows `Skew in Chrome` + `Skew Agent harness`, `Claude API` kept as external name.
 - Deferred on purpose: 393 `Claude Code` hits in 189 engine files = Phase C (errors/settings descriptions/validate warnings/logs/comments) + D (identifiers) + keeps (github-app action refs, MACRO package URLs, keychain service strings).
+
+### 17.5 Phase B2 verification notes (PR #68)
+- Engine: new `utils/memoryPaths.ts` (`MEMORY_FILE_CANDIDATES = SKEW.md → CLAUDE.md → AGENTS.md`, local variants, `resolveExistingMemoryPath()`); reads wrapped at claudemd loader sites (project/dot-claude/local + Managed/User), settings-sync reads (writes keep SKEW), onboarding, `MemoryFileSelector`; `getMemoryPath` returns SKEW names (write semantics); `isMemoryFile` accepts all five names; write-telemetry triggers match `\b(SKEW|CLAUDE|AGENTS)(\.local)?\.md$`.
+- Model-facing prompts retargeted: `/init` (old+new prompt, descriptions — Claude Code→Skew Agent, claude.ai label stripped, `CLAUDE.md`→`SKEW.md`, bare Claude→Skew), `remember` skill, insights, verification + guide agents; behavior strings (yolo/hooks/settings describe/doctor/banner/tips/suggestions) → SKEW.md.
+- cli-web: server dual-reads (`hasClaudeMd`, `/api/init` exists), generator `# SKEW.md` + Skew Agent guidance, fileMatch + intent regex accept skew.md, `/api/tool/write` guard allows SKEW.md + CLAUDE.md; app.js /init steps write SKEW.md; memory module `MEMORY_FILE='SKEW.md'` + `LEGACY_MEMORY_FILE` + client `readMemoryFile()` fallback (6 read sites), writes always SKEW.
+- Tests: `memory-codex` retargeted (5→**6** with new legacy-fallback case: SKEW missing + CLAUDE present → dialog reads legacy, saves SKEW.md with content preserved); `settings-panel` label `Memory (SKEW.md)`.
+- Verification: engine build + esbuild parse of 16 touched files, GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**, live curls (fallback read, dual save, write guard, `/api/init` header).
+- Kept deliberately: `CLAUDE_*` env, `.claude/` dirs, sync-key `projects/<id>/CLAUDE.local.md`, `AGENTS.md` mapping primary now SKEW, comment-only mentions → Phase C.

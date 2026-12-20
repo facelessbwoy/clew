@@ -26,6 +26,7 @@ import {
 } from '../../utils/auth.js'
 import { clearMemoryFileCaches } from '../../utils/claudemd.js'
 import { getMemoryPath } from '../../utils/config.js'
+import { resolveExistingMemoryPath } from '../../utils/memoryPaths.js'
 import { logForDiagnosticsNoPII } from '../../utils/diagLogs.js'
 import { classifyAxiosError } from '../../utils/errors.js'
 import { getRepoRemoteHash } from '../../utils/git.js'
@@ -430,7 +431,7 @@ async function buildEntriesFromLocalFiles(
   }
 
   // Global user memory
-  const userMemoryPath = getMemoryPath('User')
+  const userMemoryPath = resolveExistingMemoryPath(getMemoryPath('User'))
   const userMemoryContent = await tryReadFileForSync(userMemoryPath)
   if (userMemoryContent) {
     entries[SYNC_KEYS.USER_MEMORY] = userMemoryContent
@@ -448,7 +449,7 @@ async function buildEntriesFromLocalFiles(
     }
 
     // Project local memory
-    const localMemoryPath = getMemoryPath('Local')
+    const localMemoryPath = resolveExistingMemoryPath(getMemoryPath('Local'))
     const localMemoryContent = await tryReadFileForSync(localMemoryPath)
     if (localMemoryContent) {
       entries[SYNC_KEYS.projectMemory(projectId)] = localMemoryContent

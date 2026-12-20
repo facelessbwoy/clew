@@ -140,7 +140,7 @@ test('settings panel renders claude.ai-style sections with live controls', async
     // Rows
     for (const label of [
       'Theme', 'Text size', 'Font', 'Provider', 'Reasoning effort', 'Permission mode', 'Model override',
-      'Finished responses', 'Permission requests', 'API key', 'Memory (CLAUDE.md)',
+      'Finished responses', 'Permission requests', 'API key', 'Memory (SKEW.md)',
     ]) {
       assert.ok(joined.includes(label), `row "${label}" present`);
     }
