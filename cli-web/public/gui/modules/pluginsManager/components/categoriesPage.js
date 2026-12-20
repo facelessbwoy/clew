@@ -1,5 +1,5 @@
 /**
- * Categories page — a separate module (claude.ai style).
+ * Categories page — a separate module (Skew style).
  *
  * Reached from the All tab's "Categories → Show all" section. Renders the
  * full-page category browser: [← Plugins] back link, large Categories
@@ -87,7 +87,7 @@ export function renderCategoryRow(category, { onClick } = {}) {
 }
 
 /**
- * Full categories page (claude.ai style): back link, title, Search + Add
+ * Full categories page (Skew style): back link, title, Search + Add
  * toolbar, Topic label, and the scrollable icon-row list. Search filters
  * the rows locally without a full re-render (keeps input focus).
  */

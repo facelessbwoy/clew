@@ -986,7 +986,7 @@ async function performPluginUpdate({
     }
 
     // Try to load manifest from plugin directory (for version info).
-    // Claude .claude-plugin first, then Codex .codex-plugin.
+    // Skew .claude-plugin first, then Codex .codex-plugin.
     let pluginManifest: PluginManifest | undefined
     const manifestPath =
       (await findPluginManifestPath(sourcePath)) ??

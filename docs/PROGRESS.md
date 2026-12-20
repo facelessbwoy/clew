@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#68**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#69**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -92,7 +92,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#65** | `1c4b829` | Categories page header (back + title + Search/Add toolbar) pinned on scroll via shared `pl-sticky-top` mechanism; page split into `pl-cats-sticky` + `.pl-cats-body`. |
 | **#66** | `b001228` | **Skew rebrand Phase A (brand surface):** Claude Code → Skew / Skew Agent across titles, sidebar, composer, cards, raw terminal, server banner, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus`. Functional keeps untouched (CLAUDE.md, ANTHROPIC_*, model IDs, identifiers). |
 | **#67** | `f6c6c8b` | **Skew rebrand Phase B (persona & prompts):** all system/agent/sub-agent personas → "You are Skew Agent, Cactus's official CLI for Skew"; product copy rewritten (availability, /help, fast mode) + ccshare/Slack feedback tail stripped; skills catalog `Skew in Chrome`/`Skew Agent harness` (external API/SDK names kept). |
-| **#68** | _this PR_ | **Skew rebrand Phase B2 (SKEW.md dual-read):** `SKEW.md` default with `CLAUDE.md`/`AGENTS.md` legacy read fallback (engine `resolveExistingMemoryPath`, memory dialog read-fallback + SKEW writes, `/init` + generator + simulator scope, prompts/tips/settings strings); new legacy-fallback test. |
+| **#68** | `6bfde99` | **Skew rebrand Phase B2 (SKEW.md dual-read):** `SKEW.md` default with `CLAUDE.md`/`AGENTS.md` legacy read fallback (engine `resolveExistingMemoryPath`, memory dialog read-fallback + SKEW writes, `/init` + generator + simulator scope, prompts/tips/settings strings); new legacy-fallback test. |
+| **#69** | _this PR_ | **Skew rebrand Phase C (logs/errors/comments):** ~400 `Claude Code`→`Skew Agent` + ~584 `Claude`→`Skew` + 23 `Anthropic`→`Cactus` narrative + 16 `claude.ai style`→`Skew-style` across 393 files; keeps (github-app, keychain, native-host path, models/plans/accounts, claude.ai, Anthropic API/SDK) + adjudicated restores; tests 46/46 + E2E green. |
 
 ---
 
@@ -516,7 +517,7 @@ Research only, per request:
 - **A (PR #66, shipped):** brand surface — all visible chrome strings, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus` footer. No Anthropic copyrights existed; third-party notices (Fira Code, js vectors) kept.
 - **B (PR #67, shipped):** persona prompts (`system.ts` DEFAULT_PREFIX → "You are Skew Agent, Cactus's official CLI for Skew"), product-copy strips (ccshare / `#claude-code-feedback` Slack / claude.ai-code availability blurb), skills catalog copy, engine TUI product strings + all built-in sub-agent personas + hook-eval prompts. External names kept: Claude API, Anthropic SDK, Claude Agent SDK, doc/action URLs.
 - **B2 (PR #68, shipped):** **SKEW.md** primary + dual-read CLAUDE.md fallback (loaders `config.ts`/`claudemd.ts`, classifier, hooks, settings, doctor), generator body+filename, `Memory (SKEW.md)` label, memory mapping + tests. Own PR (loader entanglement: 63 engine + 10 cli-web files).
-- **C:** logs/errors sweep (`update.ts`, `mcp.tsx`, dialogs), comment sweep (`claude.ai style` → Skew-style).
+- **C (PR #69, shipped):** logs/errors/dialog/comment sweep across engine + cli-web (plan-named `update.ts`/`mcp.tsx` no longer exist — sweep ran over every file with hits: 393 changed); `claude.ai style` → `Skew-style` design comments; external/interop keeps enumerated in §17.6.
 - **E:** directory renames `clew-code` → `skew-backend`, `cli-web` → `skew-frontend` (Dockerfile/render.yaml/server spawn/tests/docs-live; Render **service name kept** to preserve URL; audit gate: `rg 'clew-code|cli-web'` → history only).
 - **D:** engine identifier sweep (deferred until A–C green).
 - Logo: parked (abstract spark placeholder until a Skew/Cactus mark is designed). Package names: kept.
@@ -540,3 +541,10 @@ Research only, per request:
 - Tests: `memory-codex` retargeted (5→**6** with new legacy-fallback case: SKEW missing + CLAUDE present → dialog reads legacy, saves SKEW.md with content preserved); `settings-panel` label `Memory (SKEW.md)`.
 - Verification: engine build + esbuild parse of 16 touched files, GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**, live curls (fallback read, dual save, write guard, `/api/init` header).
 - Kept deliberately: `CLAUDE_*` env, `.claude/` dirs, sync-key `projects/<id>/CLAUDE.local.md`, `AGENTS.md` mapping primary now SKEW, comment-only mentions → Phase C.
+
+### 17.6 Phase C verification notes (PR #69)
+- Sweep engine: audited rule script (style-first → literal protects [models/plans/accounts/`claude.ai`/API-SDK/keychain/path/archive] → `Claude Code`→`Skew Agent` → `\bClaude\b`→`Skew` → surgical `Anthropic` phrase table [11 phrases] → restore); `github-app.ts` skipped wholesale.
+- Counts: style 16, Claude Code 400, bare Claude 584, Anthropic 23; **393 files changed** (983+/983−); 115 files all-keep (Anthropic API/SDK types, marketplace, accounts, claude.ai, models).
+- Post-gates: remaining `Claude Code` = exactly 15 keep lines (github-app 10, keychain 3, native-host path 1, archive 1); forbidden artifacts (`Skew API/SDK/Opus/account/Code/.ai`, `Cactus API/SDK/account`, style leftovers) = 0; `Skew + Capitalized` bigram audit → all adjudicated (Agent/Chrome/Slack/Git/Web/Milk/Got/Desktop/Chat = ours or Phase-A precedent).
+- Restores after first pass: `Claude AI` service refs ×6, `Claude Enterprise/Team` plan labels, URL-bound `Claude GitHub app` error + review comment, `Claude model family` fact sentence; kept Phase-A-shipped `Set up Skew GitHub Actions` / `Install the Skew Slack app` (data.js) and aligned the engine command descriptions to them.
+- Suites: GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**; bundle gates `official CLI for Claude`=0; live curls: served JS 0 `Claude Code`, `/api/init` `guidance to Skew Agent`, banner `Skew web interface listening`.

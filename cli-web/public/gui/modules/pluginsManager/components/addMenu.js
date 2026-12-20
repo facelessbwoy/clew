@@ -1,6 +1,6 @@
 /**
  * Add menu bottom-sheet / popover & real sub-dialogs matching screenshots:
- * - 045815: Upload plugin | Add custom connector | Create a plugin | Create with Claude | Add marketplace
+ * - 045815: Upload plugin | Add custom connector | Create a plugin | Create with Skew | Add marketplace
  * - 045836: Add marketplace choice (Browse Anthropic sources | Add from a repository)
  * - 045851 / 045910: Add from a repository (owner/repo or Git URL, pill toggle switch, live Will add URL)
  * ZERO native OS <select> menus — uses reusable createCustomSelect() everywhere.

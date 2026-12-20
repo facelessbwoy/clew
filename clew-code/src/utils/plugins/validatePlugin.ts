@@ -32,7 +32,7 @@ const MARKETPLACE_ONLY_MANIFEST_FIELDS = new Set([
 /**
  * Fields that exist only in OpenAI Codex plugin manifests
  * (.codex-plugin/plugin.json). The runtime load path strips them via zod's
- * default behavior (Claude Code ignores them; the Codex CLI reads them).
+ * default behavior (Skew Agent ignores them; the Codex CLI reads them).
  * `claude plugin validate` surfaces them as warnings instead of strict
  * unrecognized-key errors, so Codex-authored manifests validate cleanly.
  */
@@ -75,7 +75,7 @@ function detectManifestType(
   if (fileName === 'plugin.json') return 'plugin'
   if (fileName === 'marketplace.json') return 'marketplace'
 
-  // Check if it's in a plugin manifest directory (Claude or Codex)
+  // Check if it's in a plugin manifest directory (Skew or Codex)
   if (dirName === '.claude-plugin' || dirName === '.codex-plugin') {
     return 'plugin' // Most likely plugin.json
   }
@@ -249,7 +249,7 @@ export async function validatePluginManifest(
             path: key,
             message:
               `Field '${key}' is an OpenAI Codex plugin manifest field. ` +
-              `Claude Code ignores it at load time (the Codex CLI reads it) ` +
+              `Skew Agent ignores it at load time (the Codex CLI reads it) ` +
               `— harmless here.`,
           })
         } else {
@@ -257,7 +257,7 @@ export async function validatePluginManifest(
             path: key,
             message:
               `Field '${key}' belongs in the marketplace entry (marketplace.json), ` +
-              `not plugin.json. It's harmless here but unused — Claude Code ` +
+              `not plugin.json. It's harmless here but unused — Skew Agent ` +
               `ignores it at load time.`,
           })
         }
@@ -287,7 +287,7 @@ export async function validatePluginManifest(
       warnings.push({
         path: 'name',
         message:
-          `Plugin name "${manifest.name}" is not kebab-case. Claude Code accepts ` +
+          `Plugin name "${manifest.name}" is not kebab-case. Skew Agent accepts ` +
           `it, but the Claude.ai marketplace sync requires kebab-case ` +
           `(lowercase letters, digits, and hyphens only, e.g., "my-plugin").`,
       })
@@ -446,7 +446,7 @@ export async function validateMarketplaceManifest(
         path: 'interface',
         message:
           `Field 'interface' is an OpenAI Codex marketplace presentation field. ` +
-          `Claude Code ignores it — harmless.`,
+          `Skew Agent ignores it — harmless.`,
       })
     }
     if (Array.isArray(obj.plugins)) {
@@ -459,7 +459,7 @@ export async function validateMarketplaceManifest(
             path: `plugins[${i}].policy`,
             message:
               `Field 'policy' is an OpenAI Codex install/auth policy field. ` +
-              `Claude Code ignores it — harmless.`,
+              `Skew Agent ignores it — harmless.`,
           })
           return e
         }
@@ -529,7 +529,7 @@ export async function validateMarketplaceManifest(
         const pluginRoot = path.join(marketplaceRoot, entry.source)
         let manifestVersion: string | undefined
         let manifestRead = false
-        // Claude .claude-plugin first, then Codex .codex-plugin
+        // Skew .claude-plugin first, then Codex .codex-plugin
         for (const manifestDirName of ['.claude-plugin', '.codex-plugin']) {
           try {
             const raw = await readFile(
@@ -655,7 +655,7 @@ function validateComponentFile(
     warnings.push({
       path: 'description',
       message:
-        `No description in frontmatter. A description helps users and Claude ` +
+        `No description in frontmatter. A description helps users and Skew ` +
         `understand when to use this ${fileType}.`,
     })
   }
@@ -902,7 +902,7 @@ export async function validateManifest(
   }
 
   if (stats?.isDirectory()) {
-    // Look for manifest files in the Claude (.claude-plugin/) or Codex
+    // Look for manifest files in the Skew (.claude-plugin/) or Codex
     // (.agents/plugins/, .codex-plugin/) locations.
     // Prefer marketplace.json over plugin.json
     let marketplaceResult = await validateMarketplaceManifest(

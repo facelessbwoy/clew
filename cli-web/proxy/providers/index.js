@@ -4,7 +4,7 @@ const nvidiaProvider = require('./Nvidia');
 const { getKeyInfo } = require('../key-store');
 
 // Registry of built-in providers.
-// `anthropic` bypasses /proxy/* and uses Claude Code's native API client directly.
+// `anthropic` bypasses /proxy/* and uses Skew Agent's native API client directly.
 // Additional OpenAI-compatible adapters (e.g. Groq, Google Gemini) can be dropped
 // into cli-web/proxy/providers/<Name>/ and registered here once verified.
 const PROXY_PROVIDERS = {

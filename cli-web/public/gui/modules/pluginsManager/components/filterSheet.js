@@ -1,5 +1,5 @@
 /**
- * Filter bottom-sheet for the plugins browse view (claude.ai style):
+ * Filter bottom-sheet for the plugins browse view (Skew style):
  * grab handle + plain menu rows — Verified / Community.
  * Reuses the Add-menu sheet classes (.pl-sheet-backdrop / .pl-add-sheet).
  */

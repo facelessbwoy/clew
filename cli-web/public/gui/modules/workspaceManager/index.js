@@ -1,7 +1,7 @@
 /**
  * Workspace Viewer module (`modules/workspaceManager/`).
  * Opened from the folder icon in the top-right header. Shows workspace files,
- * highlights files created/edited/read by Claude Code, and provides a line-numbered
+ * highlights files created/edited/read by Skew Agent, and provides a line-numbered
  * syntax-highlighted editor + safe Preview/Source pill toggle.
  */
 import { createEditor } from './editor.js';

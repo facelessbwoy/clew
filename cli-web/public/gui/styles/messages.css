@@ -1,4 +1,4 @@
-/* Editorial message flow: user pill, Claude Code header, Worked/Thought rails, markdown */
+/* Editorial message flow: user pill, Skew Agent header, Worked/Thought rails, markdown */
 .tx-empty {
   min-height: 56vh;
   display: flex;
@@ -10,7 +10,7 @@
   padding: 24px 14px;
 }
 
-/* Claude-style welcome: large sans greeting, no name, no subtitle */
+/* Skew-style welcome: large sans greeting, no name, no subtitle */
 .tx-empty-title {
   font-family: var(--sans);
   font-size: clamp(30px, 7.6vw, 38px);
@@ -232,7 +232,7 @@
   display: inline-flex;
 }
 
-/* Live Claude Code spinner glyph + shimmering thinking verb */
+/* Live Skew Agent spinner glyph + shimmering thinking verb */
 .spinner-row {
   display: inline-flex;
   align-items: center;

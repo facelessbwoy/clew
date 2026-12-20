@@ -1,5 +1,5 @@
 /**
- * Resilient WebSocket transport speaking Claude Code's `stream-json` protocol over `/ws/stdio`.
+ * Resilient WebSocket transport speaking Skew Agent's `stream-json` protocol over `/ws/stdio`.
  * - Sends application-level JSON keepalive pings every 15s (keeps Render/mobile proxies alive)
  * - Auto-reconnects with exponential backoff on unexpected drops (and on tab wake / online)
  * - Queues outgoing prompts briefly while reconnecting so messages are never lost

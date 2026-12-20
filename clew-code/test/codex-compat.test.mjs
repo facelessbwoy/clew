@@ -10,7 +10,7 @@
  *  2. a Codex marketplace (.agents/plugins/marketplace.json) with
  *     {source:'local', path} entries parses and registers,
  *  3. `plugin install` loads the Codex plugin (manifest + components),
- *  4. Claude-native fixtures still work unchanged (regression).
+ *  4. Skew-native fixtures still work unchanged (regression).
  */
 
 import { test } from 'node:test';
@@ -81,7 +81,7 @@ fs.writeFileSync(
   '---\nname: demo-skill\ndescription: Demo skill from a Codex plugin\n---\n\n# Demo\n',
 );
 
-// Claude-native plugin (regression): .claude-plugin/plugin.json
+// Skew-native plugin (regression): .claude-plugin/plugin.json
 const claudePluginDir = path.join(tmpHome, 'fixtures', 'claude-plugin');
 fs.mkdirSync(path.join(claudePluginDir, '.claude-plugin'), { recursive: true });
 fs.mkdirSync(path.join(claudePluginDir, 'skills', 'claude-skill'), { recursive: true });
@@ -91,7 +91,7 @@ fs.writeFileSync(
     {
       name: 'demo-claude-plugin',
       version: '4.5.6',
-      description: 'Claude plugin fixture for the compat suite',
+      description: 'Skew plugin fixture for the compat suite',
       skills: './skills',
     },
     null,
@@ -100,7 +100,7 @@ fs.writeFileSync(
 );
 fs.writeFileSync(
   path.join(claudePluginDir, 'skills', 'claude-skill', 'SKILL.md'),
-  '---\nname: claude-skill\ndescription: Demo skill from a Claude plugin\n---\n\n# Demo\n',
+  '---\nname: claude-skill\ndescription: Demo skill from a Skew plugin\n---\n\n# Demo\n',
 );
 
 // Plugin with BOTH manifests — must resolve to .claude-plugin (priority).
@@ -117,7 +117,7 @@ fs.writeFileSync(
 );
 
 // Codex marketplace: manifest at .agents/plugins/marketplace.json, entries use
-// the Codex {source:'local', path} object form (Claude uses bare './path').
+// the Codex {source:'local', path} object form (Skew uses bare './path').
 const codexMktDir = path.join(tmpHome, 'fixtures', 'codex-marketplace');
 fs.mkdirSync(path.join(codexMktDir, '.agents', 'plugins'), { recursive: true });
 fs.mkdirSync(path.join(codexMktDir, 'plugins'), { recursive: true });
@@ -144,7 +144,7 @@ fs.writeFileSync(
   ),
 );
 
-// Claude marketplace (regression): .claude-plugin/marketplace.json + bare string source
+// Skew marketplace (regression): .claude-plugin/marketplace.json + bare string source
 const claudeMktDir = path.join(tmpHome, 'fixtures', 'claude-marketplace');
 fs.mkdirSync(path.join(claudeMktDir, '.claude-plugin'), { recursive: true });
 fs.mkdirSync(path.join(claudeMktDir, 'plugins'), { recursive: true });
@@ -178,11 +178,11 @@ test('validate: Codex manifest discovered at .codex-plugin/plugin.json', () => {
   assert.doesNotMatch(res.out, /Validation errors/i);
 });
 
-test('validate: Claude manifest wins when both Claude and Codex exist', () => {
+test('validate: Skew manifest wins when both Skew and Codex exist', () => {
   const res = cli(['plugin', 'validate', bothPluginDir]);
   assert.equal(res.status, 0, `validate failed: ${res.out}`);
   assert.match(res.stdout, /\.claude-plugin[/\\]plugin\.json/, `expected claude manifest path, got: ${res.out}`);
-  assert.doesNotMatch(res.stdout, /\.codex-plugin/, 'must not pick the Codex manifest when Claude exists');
+  assert.doesNotMatch(res.stdout, /\.codex-plugin/, 'must not pick the Codex manifest when Skew exists');
 });
 
 test('marketplace add: Codex marketplace (.agents/plugins/marketplace.json + local-source entries)', () => {
@@ -201,7 +201,7 @@ test('install: Codex plugin from Codex marketplace loads and lists', () => {
   assert.match(list.stdout, /demo-codex-plugin/, `codex plugin not listed: ${list.out}`);
 });
 
-test('regression: Claude marketplace + plugin still install unchanged', () => {
+test('regression: Skew marketplace + plugin still install unchanged', () => {
   const add = cli(['plugin', 'marketplace', 'add', claudeMktDir]);
   assert.equal(add.status, 0, `marketplace add failed: ${add.out}`);
   const list = cli(['plugin', 'marketplace', 'list']);

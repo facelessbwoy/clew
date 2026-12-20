@@ -1,6 +1,6 @@
 /**
  * Expandable workspace file tree + search results list + row `···` menu.
- * Highlights files created or edited by Claude Code during the current chat.
+ * Highlights files created or edited by Skew Agent during the current chat.
  */
 import { ICONS } from '../../js/components/icons.js';
 import { formatBytes, getFileBadge } from './helpers/fileIcons.js';

@@ -1,7 +1,7 @@
 'use strict';
 
 // Plugins UI tests (PR #61):
-// 1. Filter bottom-sheet component (Verified / Community, claude.ai style)
+// 1. Filter bottom-sheet component (Verified / Community, Skew style)
 // 2. Full mount: infinite-scroll sentinel replaces "Show more",
 //    filter sheet toggles Verified/Community result sets.
 
@@ -360,7 +360,7 @@ test('All tab: Categories section → Show all opens the page module; picking a 
         'inline category rows under the header'
       );
 
-      // Show all → separate page module (claude.ai style)
+      // Show all → separate page module (Skew style)
       showAll.listeners.click[0]();
       all = walk(root);
       assert.ok(all.some((e) => e.className === 'pl-cats-page'), 'categories page module rendered');

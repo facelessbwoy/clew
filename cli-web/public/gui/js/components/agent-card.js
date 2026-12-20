@@ -1,5 +1,5 @@
 /**
- * Grok-style nested chat card for Claude Code sub-agents (`Agent` / `Task`).
+ * Grok-style nested chat card for Skew Agent sub-agents (`Agent` / `Task`).
  * Shows real `input.description` in the header, renders `input.prompt` as a
  * right-aligned user bubble (with frontend collapse for long prompts), streams
  * nested assistant prose + compact tool calls inside card boundaries, and

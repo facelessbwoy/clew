@@ -794,7 +794,7 @@ export function removeAllPluginsForMarketplace(marketplaceName: string): {
  * - user/managed scopes: always relevant (global)
  * - project/local scopes: only if projectPath matches the current project
  *
- * getOriginalCwd() (not getCwd()) because "current project" is where Claude
+ * getOriginalCwd() (not getCwd()) because "current project" is where Skew
  * Code was launched from, not wherever the working directory has drifted to.
  */
 export function isInstallationRelevantToCurrentProject(
@@ -1012,7 +1012,7 @@ function getPluginVersionFromManifest(
   pluginId: string,
 ): string {
   const fs = getFsImplementation()
-  // Claude-native manifest first, then Codex (.codex-plugin/plugin.json)
+  // Skew-native manifest first, then Codex (.codex-plugin/plugin.json)
   const manifestPaths = [
     join(pluginCachePath, '.claude-plugin', 'plugin.json'),
     join(pluginCachePath, '.codex-plugin', 'plugin.json'),
@@ -1026,7 +1026,7 @@ function getPluginVersionFromManifest(
       const manifest = jsonParse(manifestContent)
       return manifest.version || 'unknown'
     } catch {
-      // Try the next candidate (Claude → Codex)
+      // Try the next candidate (Skew → Codex)
     }
   }
 
@@ -1230,7 +1230,7 @@ export async function migrateFromEnabledPlugins(): Promise<void> {
 
           installPath = pluginCachePath
 
-          // Only read manifest if a manifest dir is present (Claude or Codex)
+          // Only read manifest if a manifest dir is present (Skew or Codex)
           if (
             dirEntries.includes('.claude-plugin') ||
             dirEntries.includes('.codex-plugin')

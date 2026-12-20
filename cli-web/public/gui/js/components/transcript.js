@@ -1,7 +1,7 @@
 /**
- * Editorial transcript renderer matching Claude's chronological action flow:
+ * Editorial transcript renderer matching Skew's chronological action flow:
  * - Right-aligned user pill with Edit / Copy icons underneath
- * - Assistant turn with Anthropic spark + "Claude Code" header
+ * - Assistant turn with Skew spark + "Skew Agent" header
  * - Interleaved prose and collapsible work groups rendered in exact emission order
  * - Trailing chevron-right (>) on every collapsible action row ("Thought for 3s >")
  * - Live spinning verb anchored at the bottom of the current action along the thread rail

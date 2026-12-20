@@ -1,5 +1,5 @@
 /**
- * Modular Plugins Manager overlay matching Claude's /plugins UI and powered by
+ * Modular Plugins Manager overlay matching Skew's /plugins UI and powered by
  * real Anthropic marketplace data + clew-code's native plugin & MCP commands.
  */
 import { ICONS } from '../../js/components/icons.js';
@@ -799,7 +799,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       searchInput.addEventListener('blur', () => {
         setTimeout(() => { suggestBox.hidden = true; }, 120);
       });
-      // Active filter chips inside the search bar (claude.ai style): the
+      // Active filter chips inside the search bar (Skew style): the
       // category chip plus Verified/Community chips, each with an × that
       // clears only that filter. Rendered as one inline container so they
       // sit side by side in front of the search input.
@@ -919,7 +919,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       if (Number.isFinite(pad) && pad > 34) sInput.style.paddingLeft = `${pad}px`;
     }
 
-    // Filter bottom sheet — Verified / Community (claude.ai style)
+    // Filter bottom sheet — Verified / Community (Skew style)
     if (!st.subView && !st.detailPluginId && !st.categoriesOpen && st.filterOpen && st.catalog) {
         root.append(renderFilterSheet({
           officialOnly: st.officialOnly,
@@ -1182,7 +1182,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
         }));
       }
 
-      // Categories section (claude.ai style): header + Show all → opens the
+      // Categories section (Skew style): header + Show all → opens the
       // separate categories page module; rows below jump straight to the
       // filtered list for that category.
       const cats = (st.catalog && st.catalog.categories) || [];

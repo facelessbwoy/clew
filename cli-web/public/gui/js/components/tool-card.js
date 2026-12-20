@@ -1,5 +1,5 @@
 /**
- * Semantic tool-call mapper: maps Claude Code tool names to crisp icons,
+ * Semantic tool-call mapper: maps Skew Agent tool names to crisp icons,
  * tense-aware action verbs (Writing… -> Wrote / Running… -> Ran),
  * and expandable JSON/output.
  */

@@ -1,7 +1,15 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#67`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Changed (Skew Rebrand Phase C — Logs, Errors & Comment Sweep — PR #69)
+- **Engine + cli-wide product-string sweep:** ~400 `Claude Code` → `Skew Agent` (CLI help, version string, error messages, dialog titles, MCP client title, notifications, terminal/logo banners, skill prompts, insights facets), ~584 bare `Claude` → `Skew` (assistant-addressing comments, logs, warnings, UI labels), 23 surgical `Anthropic` → `Cactus` narrative swaps (internal-rule text, employees/privacy notices, plugin-trust warning), and 16 `claude.ai style` / `Claude.ai-style` design comments → `Skew-style` across **393 files**.
+- **Kept deliberately (interop/external accuracy):** `constants/github-app.ts` whole file (external Action content), keychain service strings (`Claude Code-credentials`, legacy key item), Chrome native-host path segment (`AppData/Claude Code/ChromeNativeHost`), archive description (`Archived Claude Code npm sourcemap leak`), model/plan/account names (`Claude Opus/Sonnet/Haiku/Pro/Max/Team/Enterprise`, `Claude account/subscription/models/IDs/API/Agent SDK/Desktop/GitHub App/browser extension`), all `claude.ai` service refs and URLs, `Anthropic API/SDK/Console/account/marketplace/OAuth` + SDK namespace `Anthropic.*`, provider labels.
+- **Adjudicated restores after the sweep:** `Claude AI` service comments (×6), subscription plan labels (`Claude Enterprise/Team`), URL-bound external `Claude GitHub app` errors, `The most recent Claude model family is Claude 4.5/4.6` model-fact sentence.
+- **Verification:** engine build (2 warnings) + bundle gates (`official CLI for Claude`=0, `You are Skew Agent`×3), GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**; live: served `app.js`/`data.js`/`gui/js/main.js` show **0** `Claude Code` (keeps intact: `Switch between Claude models`, archive line), `/api/init` → `guidance to Skew Agent` + archive keep; artifact gates (`Skew API/SDK/Opus/account/Code/.ai`, `Cactus API/SDK/account`, style leftovers) all **0**.
 
 ## [Unreleased] — 2026-12-20
 

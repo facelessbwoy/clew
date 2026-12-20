@@ -1,5 +1,5 @@
 /**
- * Codex ↔ Claude memory mappings.
+ * Codex ↔ Skew memory mappings.
  *
  * Clew/claude-code memory file  = `SKEW.md` (durable instructions/memory
  *   injected into every session — clew-code's context loader reads it).

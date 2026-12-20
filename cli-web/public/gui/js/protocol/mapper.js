@@ -1,5 +1,5 @@
 /**
- * Maps raw Claude Code `--output-format stream-json --include-partial-messages`
+ * Maps raw Skew Agent `--output-format stream-json --include-partial-messages`
  * events (plus /ws/stdio server messages) into structured GUI store mutations.
  * Tracks turn duration (`Worked for Xs`) and thinking duration (`Thought for Xs`).
  */
