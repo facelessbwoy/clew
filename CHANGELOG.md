@@ -1,49 +1,57 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#70`). Dates in UTC.
 
 ## [Unreleased] — 2026-12-20
 
-### Changed (Skew Rebrand Phase C — Logs, Errors & Comment Sweep — PR #69)
-- **Engine + cli-wide product-string sweep:** ~400 `Claude Code` → `Skew Agent` (CLI help, version string, error messages, dialog titles, MCP client title, notifications, terminal/logo banners, skill prompts, insights facets), ~584 bare `Claude` → `Skew` (assistant-addressing comments, logs, warnings, UI labels), 23 surgical `Anthropic` → `Cactus` narrative swaps (internal-rule text, employees/privacy notices, plugin-trust warning), and 16 `claude.ai style` / `Claude.ai-style` design comments → `Skew-style` across **393 files**.
+### Changed (Skye Rename + Rebrand Phases E & D combined — PR #70)
+- **Brand correction Skew → Skye (single sweep):** `Skew`→`Skye` (1,228), `SKEW`→`SKYE` (200 — memory file is now **`SKYE.md`** with the same `SKYE.md → CLAUDE.md → AGENTS.md` dual-read chain), targeted lowercase `skew`→`skye` (engine label `skye-agent-dist`, /init intent regex, plan text, simulator prompt) across **420 files**; the `clock skew`/`skews` verbs untouched by word-bounded rules. Our tmp config dir renamed too: `/tmp/claude-web-config` → **`/tmp/skye-web-config`** (`server.js` single source, lazy-recreated).
+- **Phase E — directory renames:** `clew-code` → **`sky...`** i.e. **`skye-backend`**, `cli-web` → **`skye-frontend`** (`git mv` +187/+135 reference updates across Dockerfile, render.yaml, server spawn, tests, `.gitignore`, docs). **Kept:** Render service name `clew-code` (preserves deploy URL) and package name `claude-code-cli-web`; audit gate = those two protects only.
+- **Phase D — identifier sweep:** tokens `ClaudeCode`→`Skye` (91), `claudeCode`→`skye` (26), `ClaudeInChrome`/`claudeInChrome`→`SkyeInChrome`/`skyeInChrome` (98), `ClaudeForChrome`→`SkyeForChrome` (10); binary display name `program.name('claude')`→`'skye'` + all usage strings (`skye ssh/auth/mcp/--remote//logout` etc,106 phrase hits); `claude/` teleport branch prefix → `skye/`;8 files/dirs renamed (`skyeHints.ts`, `skyeGuideAgent.ts`, `SkyeHint/`, `utils/skyeInChrome/`, `SkyeInChromeOnboarding.tsx`, skill file,2 hooks). **Kept:** path/registry/winget `ClaudeCode` (MDM `Policies\ClaudeCode`, `Application Support/ClaudeCode`, `Anthropic.ClaudeCode`), `getClaudeCodeUserAgent`, persisted config keys (`claudeCodeFirstTokenDate`…), wire type `ClaudeCodeInternalEvent` + `event_type` strings, theme palette tokens (`claude`/`claudeShimmer`/`briefLabelClaude`), tmux/socket/alias plumbing (`-s claude`, `alias claude=`), `/home/claude` remote paths, `claude/`-less interop (`claude.ai`, `.claude/`, model IDs).
+- **Verification:** engine build (2 warnings) + bundle gates (`official CLI for Claude`=0, `You are Skye Agent`×3), GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**; live: banner `Skye web interface listening`, served `app.js` =0 `Skew`/0 `Claude Code`, `/api/init` → `# SKYE.md` + `guidance to Skye Agent`, `SKYE.md` save/read OK; E-gate remaining = Render service + package name only.
+
+## [Unreleased] — 2026-12-20
+
+### Changed (Skye Rebrand Phase C — Logs, Errors & Comment Sweep — PR #69)
+- **Engine + cli-wide product-string sweep:** ~400 `Claude Code` → `Skye Agent` (CLI help, version string, error messages, dialog titles, MCP client title, notifications, terminal/logo banners, skill prompts, insights facets), ~584 bare `Claude` → `Skye` (assistant-addressing comments, logs, warnings, UI labels), 23 surgical `Anthropic` → `Cactus` narrative swaps (internal-rule text, employees/privacy notices, plugin-trust warning), and 16 `claude.ai style` / `Claude.ai-style` design comments → `Skye-style` across **393 files**.
 - **Kept deliberately (interop/external accuracy):** `constants/github-app.ts` whole file (external Action content), keychain service strings (`Claude Code-credentials`, legacy key item), Chrome native-host path segment (`AppData/Claude Code/ChromeNativeHost`), archive description (`Archived Claude Code npm sourcemap leak`), model/plan/account names (`Claude Opus/Sonnet/Haiku/Pro/Max/Team/Enterprise`, `Claude account/subscription/models/IDs/API/Agent SDK/Desktop/GitHub App/browser extension`), all `claude.ai` service refs and URLs, `Anthropic API/SDK/Console/account/marketplace/OAuth` + SDK namespace `Anthropic.*`, provider labels.
 - **Adjudicated restores after the sweep:** `Claude AI` service comments (×6), subscription plan labels (`Claude Enterprise/Team`), URL-bound external `Claude GitHub app` errors, `The most recent Claude model family is Claude 4.5/4.6` model-fact sentence.
-- **Verification:** engine build (2 warnings) + bundle gates (`official CLI for Claude`=0, `You are Skew Agent`×3), GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**; live: served `app.js`/`data.js`/`gui/js/main.js` show **0** `Claude Code` (keeps intact: `Switch between Claude models`, archive line), `/api/init` → `guidance to Skew Agent` + archive keep; artifact gates (`Skew API/SDK/Opus/account/Code/.ai`, `Cactus API/SDK/account`, style leftovers) all **0**.
+- **Verification:** engine build (2 warnings) + bundle gates (`official CLI for Claude`=0, `You are Skye Agent`×3), GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**; live: served `app.js`/`data.js`/`gui/js/main.js` show **0** `Claude Code` (keeps intact: `Switch between Claude models`, archive line), `/api/init` → `guidance to Skye Agent` + archive keep; artifact gates (`Skye API/SDK/Opus/account/Code/.ai`, `Cactus API/SDK/account`, style leftovers) all **0**.
 
 ## [Unreleased] — 2026-12-20
 
-### Changed (Skew Rebrand Phase B2 — SKEW.md Default with Legacy Read Support — PR #68)
-- **SKEW.md is the default memory file, with dual-read support:** engine loaders resolve `SKEW.md` → `CLAUDE.md` → `AGENTS.md` per directory via new `resolveExistingMemoryPath()` (`clew-code/src/utils/memoryPaths.ts`); `getMemoryPath` write semantics return `SKEW.md` / `SKEW.local.md`; `isMemoryFile` accepts all three names plus local variants. Legacy `CLAUDE.md` is never deleted and still read everywhere (engine, settings sync reads, onboarding, memory selector, doctor).
-- **Writes always produce SKEW.md:** `/init` prompt + `remember` skill + insights guidance + verification/guide-agent instructions, memory dialog (`MEMORY_FILE='SKEW.md'`, `LEGACY_MEMORY_FILE` read fallback — appending to SKEW migrates legacy content), repo-layout generator (`# SKEW.md` header, Skew Agent guidance), simulator `/api/tool/write` scope allows SKEW.md + CLAUDE.md, `/api/init` reports SKEW path.
-- **Settings & hints:** memory-setting describe (`SKEW.md / CLAUDE.md`), hooks/yolo memory-file context, deep-link banner, tips, command suggestions, doctor large-file warning → SKEW.md wording.
-- **Retained on purpose:** `CLAUDE_*` env names, `.claude/` dirs, settings-sync remote slot `projects/<id>/CLAUDE.local.md`, Codex `AGENTS.md` mapping (primary side now SKEW.md), comment-only mentions (Phase C).
-- **Verification:** engine build (2 warnings), esbuild parse of16 touched files, GUI **46/46** (incl. new legacy-fallback test: SKEW missing + CLAUDE present → reads legacy, saves SKEW.md), proxy real-dist E2E green, Codex E2E **5/5**; live curls: SKEW read→missing (client falls back), CLAUDE read→legacy content, save SKEW/CLAUDE→200, tool/write rogue→403, `/api/init`→`# SKEW.md`.
+### Changed (Skye Rebrand Phase B2 — SKYE.md Default with Legacy Read Support — PR #68)
+- **SKYE.md is the default memory file, with dual-read support:** engine loaders resolve `SKYE.md` → `CLAUDE.md` → `AGENTS.md` per directory via new `resolveExistingMemoryPath()` (`skye-backend/src/utils/memoryPaths.ts`); `getMemoryPath` write semantics return `SKYE.md` / `SKYE.local.md`; `isMemoryFile` accepts all three names plus local variants. Legacy `CLAUDE.md` is never deleted and still read everywhere (engine, settings sync reads, onboarding, memory selector, doctor).
+- **Writes always produce SKYE.md:** `/init` prompt + `remember` skill + insights guidance + verification/guide-agent instructions, memory dialog (`MEMORY_FILE='SKYE.md'`, `LEGACY_MEMORY_FILE` read fallback — appending to SKYE migrates legacy content), repo-layout generator (`# SKYE.md` header, Skye Agent guidance), simulator `/api/tool/write` scope allows SKYE.md + CLAUDE.md, `/api/init` reports SKYE path.
+- **Settings & hints:** memory-setting describe (`SKYE.md / CLAUDE.md`), hooks/yolo memory-file context, deep-link banner, tips, command suggestions, doctor large-file warning → SKYE.md wording.
+- **Retained on purpose:** `CLAUDE_*` env names, `.claude/` dirs, settings-sync remote slot `projects/<id>/CLAUDE.local.md`, Codex `AGENTS.md` mapping (primary side now SKYE.md), comment-only mentions (Phase C).
+- **Verification:** engine build (2 warnings), esbuild parse of16 touched files, GUI **46/46** (incl. new legacy-fallback test: SKYE missing + CLAUDE present → reads legacy, saves SKYE.md), proxy real-dist E2E green, Codex E2E **5/5**; live curls: SKYE read→missing (client falls back), CLAUDE read→legacy content, save SKYE/CLAUDE→200, tool/write rogue→403, `/api/init`→`# SKYE.md`.
 
 ## [Unreleased] — 2026-12-20
 
-### Changed (Skew Rebrand Phase B — Persona & Prompts — PR #67)
-- **Every model-facing persona now introduces Skew Agent:** `DEFAULT_PREFIX` / resume prefix / `DEFAULT_AGENT_PROMPT` → `You are Skew Agent, Cactus's official CLI for Skew.`; Agent-SDK presets → `You are a Skew agent, built on Anthropic's Claude Agent SDK.` (external SDK name kept); coordinator orchestrator prompt; all built-in sub-agent personas (general-purpose, explore, plan, statusline-setup, guide agent — `You are the Skew guide agent…`).
+### Changed (Skye Rebrand Phase B — Persona & Prompts — PR #67)
+- **Every model-facing persona now introduces Skye Agent:** `DEFAULT_PREFIX` / resume prefix / `DEFAULT_AGENT_PROMPT` → `You are Skye Agent, Cactus's official CLI for Skye.`; Agent-SDK presets → `You are a Skye agent, built on Anthropic's Claude Agent SDK.` (external SDK name kept); coordinator orchestrator prompt; all built-in sub-agent personas (general-purpose, explore, plan, statusline-setup, guide agent — `You are the Skye guide agent…`).
 - **Product copy rewritten or stripped:**
-  - `/help` line → "Get help with using Skew Agent"
-  - availability answer → `Skew Agent runs in this web app and as a terminal CLI.` (was CLI/desktop/claude.ai-code/IDE list)
-  - fast-mode answer keeps model facts, product name → Skew Agent
+  - `/help` line → "Get help with using Skye Agent"
+  - availability answer → `Skye Agent runs in this web app and as a terminal CLI.` (was CLI/desktop/claude.ai-code/IDE list)
+  - fast-mode answer keeps model facts, product name → Skye Agent
   - **stripped** the Anthropic-internal bug-report tail (ccshare link + Slack `#claude-code-feedback` channel offer) from the feedback recommendation
   - GitHub-issue format example → `facelessbwoy/clew#100`
-  - auto-mode classifier critique prompt, MCP reset message, hook-eval/stop-condition prompts, undercover phrase rules → Skew Agent
-- **Skills catalog:** `Claude in Chrome` → `Skew in Chrome`, update-config → "Configure the Skew Agent harness…". **Kept** `Claude API` / `Anthropic SDK` / `Claude Agent SDK` / doc & action URLs as external names (same class as model IDs).
+  - auto-mode classifier critique prompt, MCP reset message, hook-eval/stop-condition prompts, undercover phrase rules → Skye Agent
+- **Skills catalog:** `Claude in Chrome` → `Skye in Chrome`, update-config → "Configure the Skye Agent harness…". **Kept** `Claude API` / `Anthropic SDK` / `Claude Agent SDK` / doc & action URLs as external names (same class as model IDs).
 - **Verification:** built bundle gate = **0** occurrences of `official CLI for Claude`, persona present ×3 lines; GUI **45/45** + proxy suite incl. real-dist E2E + Codex E2E **5/5**; live `/api/skills` serves new labels; Phase-B source files show **zero** `Claude Code`.
 
-### Changed (Skew Rebrand Phase A — Brand Surface — PR #66)
-- **Product rebrand begins: Claude Code → Skew / Claude Code → Skew Agent / Anthropic → Cactus.** Phase A covers every user-visible chrome string:
-  - **Titles & brand:** `<title>` (GUI, raw terminal, simulator), sidebar brand → `Skew`, buddy fallback → `Skew Agent`, dynamic `document.title`, welcome dialog `Welcome to Skew`, raw-terminal logo/`Skew Agent v…` system lines.
-  - **Composer & cards:** `Message Skew Agent…` (×3), `Tell Skew what to do with the file`, `Optional note for Skew…`, `Tell Skew what to do differently…`, workspace toasts (`Connect to Skew session first…` ×3, `Connection to Skew closed`, `Files Skew creates…`, `…by Skew`, document-card notes).
-  - **Plugins & help:** `Create with Skew`, `Instructions for Skew…`, prefill prompt, `managed in Skew Web`, settings hint `Skew-style standard size`.
-  - **Raw terminal feed:** 17 demo-command descriptions, `/init … instructions for Skew`, `Live Skew Agent bridge active`, interrupt/export/help strings; engine label value `claude-code-dist` → `skew-agent-dist` (server + client, protocol kept in lockstep).
-  - **Server console:** banner → `Skew web interface listening`, session errors → `Skew session …`.
-  - **Docs/meta:** README product lines + **`Copyright © 2026 Cactus`** footer (no Anthropic copyrights existed; third-party notices kept), `gui/README.md` title, `cli-web/package.json` description (name kept per plan).
+### Changed (Skye Rebrand Phase A — Brand Surface — PR #66)
+- **Product rebrand begins: Claude Code → Skye / Claude Code → Skye Agent / Anthropic → Cactus.** Phase A covers every user-visible chrome string:
+  - **Titles & brand:** `<title>` (GUI, raw terminal, simulator), sidebar brand → `Skye`, buddy fallback → `Skye Agent`, dynamic `document.title`, welcome dialog `Welcome to Skye`, raw-terminal logo/`Skye Agent v…` system lines.
+  - **Composer & cards:** `Message Skye Agent…` (×3), `Tell Skye what to do with the file`, `Optional note for Skye…`, `Tell Skye what to do differently…`, workspace toasts (`Connect to Skye session first…` ×3, `Connection to Skye closed`, `Files Skye creates…`, `…by Skye`, document-card notes).
+  - **Plugins & help:** `Create with Skye`, `Instructions for Skye…`, prefill prompt, `managed in Skye Web`, settings hint `Skye-style standard size`.
+  - **Raw terminal feed:** 17 demo-command descriptions, `/init … instructions for Skye`, `Live Skye Agent bridge active`, interrupt/export/help strings; engine label value `claude-code-dist` → `skye-agent-dist` (server + client, protocol kept in lockstep).
+  - **Server console:** banner → `Skye web interface listening`, session errors → `Skye session …`.
+  - **Docs/meta:** README product lines + **`Copyright © 2026 Cactus`** footer (no Anthropic copyrights existed; third-party notices kept), `gui/README.md` title, `skye-frontend/package.json` description (name kept per plan).
 - **Deliberately untouched (functional keeps):** `CLAUDE.md`, `~/.claude.json`, `ANTHROPIC_*` env/endpoints, `claude-*` model IDs, `claude-code-main.zip`, `briefLabelClaude` keys, identifiers (`onCreateWithClaude`, `ClaudeCliWorker`, …), generated CLAUDE.md text (→ B2), skills catalog copy (→ B), comments (→ C).
-- **Verification:** broad residual-string gate clean (only B/B2-scope items remain); GUI suites **45/45** + full proxy suite incl. real-dist E2E; live server verified (`<title>Skew</title>` ×2, sidebar/composer/welcome served with new strings, zero `Claude Code` in served `app.js`).
+- **Verification:** broad residual-string gate clean (only B/B2-scope items remain); GUI suites **45/45** + full proxy suite incl. real-dist E2E; live server verified (`<title>Skye</title>` ×2, sidebar/composer/welcome served with new strings, zero `Claude Code` in served `app.js`).
 
 ### Changed (Categories Page Sticky Header — PR #65)
 - **Categories page header now pins on scroll** like the browse view: `← Plugins` back link, `Categories` title, and Search + Add ▾ toolbar are wrapped in a `pl-cats-sticky pl-sticky-top` block reusing the shared sticky mechanism (`position: sticky`, `is-scrolled` border toggled by the existing scroll listener). The `Topic` label and rows scroll beneath it in a new `.pl-cats-body`.
@@ -60,13 +68,13 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in 
 ## [Unreleased] — 2026-12-18
 
 ### Added (OpenAI Codex Plugin Support — PR #63)
-- **clew-code can now load OpenAI Codex plugins** — Codex (v0.117+, 2026) and Claude share the same plugin design (identical component layout, `./`-prefixed paths, marketplace entry schema), so the bridge is discovery + normalization only:
+- **skye-backend can now load OpenAI Codex plugins** — Codex (v0.117+, 2026) and Claude share the same plugin design (identical component layout, `./`-prefixed paths, marketplace entry schema), so the bridge is discovery + normalization only:
   - **New `src/utils/plugins/codexCompat.ts`:** `findPluginManifestPath` (`.claude-plugin/plugin.json` → **`.codex-plugin/plugin.json`**), `findMarketplaceManifestPath` (`.claude-plugin/marketplace.json` → **`.agents/plugins/marketplace.json`**), `isPluginManifestDirName` — Claude-native always wins, Codex paths are pure fallbacks.
   - **Manifest discovery patched at every load site:** pluginLoader (cache-install with preserved error messages, `createPluginFromPath`, marketplace-entry `hasManifest`, local-copy version probe), pluginOperations version probe, installedPluginsManager version reader + manifest-dir check, `plugin validate` directory/file-type/content flows, `cli/handlers/plugins.ts`, zipCacheAdapters marketplace reader, GUI `plugins-api.js` local-marketplace reader.
   - **Marketplace sources:** `PluginSourceSchema` normalizes Codex `{source:'local', path}` → Claude's bare `'./path'` (with `./` prefixing); `PluginMarketplaceSchema.owner` defaults to `{name:'unknown'}` when absent (Codex files use `interface.displayName` instead) — no output-type change.
   - **`plugin validate` accepts Codex manifests:** `$schema`/`apps`/`interface`/`extensions` stripped before the strict check as targeted *warnings* (same pattern as the existing marketplace-only-field warnings); marketplace validate likewise warns+strips Codex `interface` and entry `policy`.
   - Runtime path unchanged for Claude plugins: unknown keys were already stripped by zod; only discovery order + the two normalizations are new.
-- **Tests:** new `clew-code/test/codex-compat.test.mjs` **5/5** — E2E against the built CLI in an isolated `CLAUDE_CODE_PLUGIN_CACHE_DIR`: codex manifest discovered at `.codex-plugin`, Claude wins when both exist, Codex marketplace (`.agents/plugins` + local-source entries) registers, `plugin install` loads + lists it, Claude fixture regression. `node build.mjs` green (2 pre-existing warnings). GUI suites **44/44** + `proxy.test.js`.
+- **Tests:** new `skye-backend/test/codex-compat.test.mjs` **5/5** — E2E against the built CLI in an isolated `CLAUDE_CODE_PLUGIN_CACHE_DIR`: codex manifest discovered at `.codex-plugin`, Claude wins when both exist, Codex marketplace (`.agents/plugins` + local-source entries) registers, `plugin install` loads + lists it, Claude fixture regression. `node build.mjs` green (2 pre-existing warnings). GUI suites **44/44** + `proxy.test.js`.
 - **Deploy:** Render Docker stage 1 rebuilds `dist/main.js` from `src`, so the compat layer ships on merge; `dist/` stays gitignored.
 
 
@@ -121,7 +129,7 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in 
   - New **Memory dialog** (`modules/memory/`, opened from Settings → Memory) with **Import/Export tabs**:
     - **Import** mirrors the screenshot: ① copy the export prompt into another AI, ② paste its answer → **appended** to `CLAUDE.md` under a dated `## Imported memory — YYYY-MM-DD` section (existing memory never overwritten), ③ one-tap **Import AGENTS.md** — reads Codex's memory file from the workspace and maps it in.
     - **Export**: live `CLAUDE.md` preview, **Copy memory** / **Copy export prompt**, and the Codex hand-off — **Copy as AGENTS.md** / **Save AGENTS.md** (writes the mapped file into the workspace for Codex to pick up).
-  - `modules/memory/codex.js`: the mapping layer — `codexToClaude()` (provenance header, content verbatim), `claudeToCodex()` (`<!-- Exported from Clew memory -->` header + H1 normalization), `appendToMemory()`, shared `EXPORT_PROMPT`/`MEMORY_FILE='CLAUDE.md'`/`CODEX_FILE='AGENTS.md'`. Mapping rationale: clew-code's durable memory/instructions file is **`CLAUDE.md`** (context loader injects it every session); OpenAI Codex's equivalent is **`AGENTS.md`** (clew-code `/init` already treats them as equivalents).
+  - `modules/memory/codex.js`: the mapping layer — `codexToClaude()` (provenance header, content verbatim), `claudeToCodex()` (`<!-- Exported from Clew memory -->` header + H1 normalization), `appendToMemory()`, shared `EXPORT_PROMPT`/`MEMORY_FILE='CLAUDE.md'`/`CODEX_FILE='AGENTS.md'`. Mapping rationale: skye-backend's durable memory/instructions file is **`CLAUDE.md`** (context loader injects it every session); OpenAI Codex's equivalent is **`AGENTS.md`** (skye-backend `/init` already treats them as equivalents).
   - New **`GET /api/workspace/read?path=`** endpoint (mirrors `save`'s guards: workspace-root resolve, realpath check, `.git` forbidden, 1 MB cap, `missing:true` for absent files) — added inline beside the existing workspace routes.
 - **Cache-busts:** `tokens.css?v=6`, `messages.css?v=12`, `controls.css?v=11`, `main.js?v=55`; `#gui-memory-root` added to `index.html`.
 - **Tests:** new `notifications.test.js` (3: category files/pref keys/tags, fire-time gating + focus-on-click, denied/unsupported/ctor-throw) and `memory-codex.test.js` (5: codex↔claude mappings, append semantics, export prompt, full dialog DOM flow — add-to-memory preserves existing, codex import maps, export tab saves AGENTS.md). Settings tests extended with Typography/Memory sections. **37/37** green + `proxy.test.js` + live endpoint checks (`README.md` 200, `../etc/passwd` 403, `.git/config` 403, missing → `missing:true`).
@@ -141,85 +149,85 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in 
 ### Changed (Search-Result Display Polish, Snippet Sanitization & Mobile Tables — PR #54)
 - **One-line search results:** `.search-result-title` and `.search-result-url` are now single-line with ellipsis truncation (`white-space:nowrap; overflow:hidden; text-overflow:ellipsis`) — no more 2-line wrapped titles or breadcrumb URLs in the WebSearch card. Row/body got `min-width:0` + `flex:1 1 auto` so the ellipsis engages correctly inside the flex layout.
 - **Malformed extracted-markdown sanitization (WebSearch output prose):**
-  - **`cli-web/proxy/web-search.js` `formatSnippet()`** (source of every Tavily/Firecrawl snippet, now exported for tests): unescapes literal `\n`/`\t`/`\"`/`\[`/`\{`-style escapes from scraped content, drops fenced code blocks entirely, strips line-leading and mid-line `#` heading markers, removes markdown table separator rows and squashed separator runs (`||-|-|-|-||`), collapses `**bold**` to plain text, then truncates to 320 chars as before. `formatSummaryText()` also strips `*`/`` ` ``/`#` from bullet titles so a stray marker can't break the `**title**` emphasis.
+  - **`skye-frontend/proxy/web-search.js` `formatSnippet()`** (source of every Tavily/Firecrawl snippet, now exported for tests): unescapes literal `\n`/`\t`/`\"`/`\[`/`\{`-style escapes from scraped content, drops fenced code blocks entirely, strips line-leading and mid-line `#` heading markers, removes markdown table separator rows and squashed separator runs (`||-|-|-|-||`), collapses `**bold**` to plain text, then truncates to 320 chars as before. `formatSummaryText()` also strips `*`/`` ` ``/`#` from bullet titles so a stray marker can't break the `**title**` emphasis.
   - **GUI `search-results.js` `normalizeProse()`** (defense-in-depth for existing transcripts): same unescape → fence-drop → heading/separator cleanup pass on card prose before markdown rendering.
 - **Tables: soft rounded corners + mobile horizontal scrolling, scrollbar hidden:** `markdown.js` wraps every rendered table in `<div class="md-table-wrap">`; the wrapper carries `border-radius:10px` (clips the table's square edge), `overflow-x:auto` with `scrollbar-width:none` + `-webkit-scrollbar{display:none}`, and touch scrolling. Tables size `width:max-content; min-width:100%` inside the wrapper so columns keep natural width and the wrapper scrolls instead of crushing cells on narrow viewports (fixes the syllable-wrapped column screenshots).
 - **Cache-busts:** `main.js?v=53`, `cards.css?v=15`, `messages.css?v=11`.
 - **Tests:** `gui-markdown.test.js` grew to 7 (table wrapper contract, prose normalization incl. fences/escapes/separator runs/heading markers); `web-search.test.js` grew to 19 (`formatSnippet` sanitization suite). **26/26** green + `proxy.test.js` pass.
 
 ### Changed (GUI Tool-Card Makeover + App-Wide Markdown Rendering — PR #53)
-- **Vendored markdown renderer (no CDN):** added `cli-web/public/gui/vendor/markdown-it.min.mjs` (markdown-it 15.1.0, MIT, ESM browser build) + `markdown-it.LICENSE.txt`, served locally by the existing `PUBLIC_DIR` static handler (`.mjs` MIME already registered). Rewrote `js/components/markdown.js` on top of it: CommonMark-correct rendering with `html:false` (raw HTML escaped → XSS-safe), `linkify:true` (bare URLs become links), chat-style `breaks:true`, external links forced `target="_blank" rel="noopener noreferrer"`, and Clew's code-block chrome preserved (language badge, line count, `highlightCode` tokens, `.md-copy-btn` copy delegation contract).
+- **Vendored markdown renderer (no CDN):** added `skye-frontend/public/gui/vendor/markdown-it.min.mjs` (markdown-it 15.1.0, MIT, ESM browser build) + `markdown-it.LICENSE.txt`, served locally by the existing `PUBLIC_DIR` static handler (`.mjs` MIME already registered). Rewrote `js/components/markdown.js` on top of it: CommonMark-correct rendering with `html:false` (raw HTML escaped → XSS-safe), `linkify:true` (bare URLs become links), chat-style `breaks:true`, external links forced `target="_blank" rel="noopener noreferrer"`, and Clew's code-block chrome preserved (language badge, line count, `highlightCode` tokens, `.md-copy-btn` copy delegation contract).
 - **App-wide markdown makeup:** `messages.css` (`.msg-text`) now styles all markdown constructs markdown-it emits — `a`, `ol`, `h4–h6`, `em`, `del`, `table`, `img`, `hr`, nested lists (previously only `p/h1–h3/ul/strong/blockquote/code` existed). `.msg-text` also gained link hover/underline rules and table scroll (`display:block; overflow-x:auto`).
 - **WebSearch card:** input shows a labeled **`Query:`** row (`.tool-kv`, mid-stream tolerant via lazy `inputRaw` parse) instead of raw JSON; output parses the CLI's `Links: [{title,url},…]` payload (bracket-matching scanner — safe for `]` inside titles) and renders a **search-engine-style results list**: per-URL favicon (Google s2 favicon service with letter-badge `onerror` fallback), title, breadcrumb URL, caption "Results for “…”, `target="_blank"` rows — plus any prose summaries as markdown, with the model-facing `REMINDER:` line and header stripped. Errors keep the red `.tool-pre.error`.
 - **WebFetch card:** input shows labeled **`Url:`** and **`Prompt:`** rows instead of raw JSON; the markdown result (from `turndown`) is rendered via the new markdown-it pipeline in a `.tool-md` body (headings, lists, tables, code, links) instead of a raw `<pre>`.
-- **Tests:** new `cli-web/proxy/test/gui-markdown.test.js` (5 tests): renderer behavior (headings/linkify/tables/lists/XSS escape/fence chrome/breaks), `parseWebSearchResult` (multi-`Links` payloads, `]`-in-title safety, malformed JSON tolerance, http(s)-only URLs), and `renderToolCard` DOM assertions for both cards (no raw JSON anywhere; Bash display unchanged). **21/21** green + `proxy.test.js` passes.
+- **Tests:** new `skye-frontend/proxy/test/gui-markdown.test.js` (5 tests): renderer behavior (headings/linkify/tables/lists/XSS escape/fence chrome/breaks), `parseWebSearchResult` (multi-`Links` payloads, `]`-in-title safety, malformed JSON tolerance, http(s)-only URLs), and `renderToolCard` DOM assertions for both cards (no raw JSON anywhere; Bash display unchanged). **21/21** green + `proxy.test.js` passes.
 - **Cache-busts:** `index.html` → `main.js?v=52`, `cards.css?v=14`, `messages.css?v=10`.
 
 ### Changed (Firecrawl 5-Result Credit Cap — PR #52)
-- **`cli-web/proxy/web-search.js` (`buildFirecrawlPayload`):** Firecrawl search `limit` is now **hard-capped at 5 results per query** (`FIRECRAWL_MAX_LIMIT = 5`), applied after `FIRECRAWL_MAX_RESULTS` / `max_uses` so neither can raise it above 5 (they can only lower it, clamped `1..5`).
+- **`skye-frontend/proxy/web-search.js` (`buildFirecrawlPayload`):** Firecrawl search `limit` is now **hard-capped at 5 results per query** (`FIRECRAWL_MAX_LIMIT = 5`), applied after `FIRECRAWL_MAX_RESULTS` / `max_uses` so neither can raise it above 5 (they can only lower it, clamped `1..5`).
 - **Why:** Firecrawl bills search as **2 credits per 10 results** — capping each query at 5 results means **2 queries cost the same 2 credits as one uncapped 10-result query**, effectively doubling how far the 1,000 free monthly credits stretch. Tavily is unaffected (still up to 10 results).
 - **Tests:** `buildFirecrawlPayload` assertions updated (`max_uses: 25` → `limit: 5`; default request → `limit: 5`); all **16/16** `web-search.test.js` tests + `proxy.test.js` pass.
 
 ### Added (Firecrawl Backup Provider + Round-Robin Search Rotation — PR #51)
 - **Why:** Tavily keyless/Researcher free tiers are rate-limited; a single provider becomes a single point of throttling. Firecrawl's free plan gives **1,000 credits/month** (refreshed monthly, no card; search = 2 credits per 10 results, 10 req/min, plus capped keyless access) — ideal as a backup that "refills" every month.
-- **`cli-web/proxy/web-search.js`:**
+- **`skye-frontend/proxy/web-search.js`:**
   - Added `executeFirecrawlSearch()` calling `POST {baseUrl}/v2/search` with `{ query, limit, sources:[{type:'web'}], includeDomains, excludeDomains }` (camelCase filters), mapping `data.web[]` → Anthropic hits/snippets. Auth: `Authorization: Bearer <key>` when `FIRECRAWL_API_KEY`/RAM key `'firecrawl'` is set; **keyless omits the header entirely** (an empty Bearer returns 401 per Firecrawl docs).
   - Added `executeSearchRotating()` — **round-robin** across providers (`tavily,firecrawl` by default; configurable via `WEB_SEARCH_PROVIDERS`) with automatic **failover**: if the chosen provider errors (429/5xx/timeout), the next one is tried; `invalid_input`/abort short-circuit. The cursor advances every request so load spreads evenly across free tiers.
   - New env vars: `FIRECRAWL_API_KEY`, `FIRECRAWL_API_URL` (default `https://api.firecrawl.dev`), `FIRECRAWL_MAX_RESULTS` (now clamped `1..5`, hard cap 5 — see PR #52), `WEB_SEARCH_PROVIDERS` (default `tavily,firecrawl`).
-- **`cli-web/proxy/router.js`:** search logs now include `via=<provider>` and `tries=[...]` when failover occurred.
+- **`skye-frontend/proxy/router.js`:** search logs now include `via=<provider>` and `tries=[...]` when failover occurred.
 - **`render.yaml`:** added optional `FIRECRAWL_API_KEY` (`sync: false`).
-- **Tests (`cli-web/proxy/test/web-search.test.js`):** now **16 tests** — added Firecrawl payload mapping, keyless (no `Authorization`) + runtime-key auth, 429 mapping, round-robin order rotation, `WEB_SEARCH_PROVIDERS` override, Tavily-429→Firecrawl failover, and a full router loopback test proving request 1 → Tavily, request 2 → Firecrawl.
+- **Tests (`skye-frontend/proxy/test/web-search.test.js`):** now **16 tests** — added Firecrawl payload mapping, keyless (no `Authorization`) + runtime-key auth, 429 mapping, round-robin order rotation, `WEB_SEARCH_PROVIDERS` override, Tavily-429→Firecrawl failover, and a full router loopback test proving request 1 → Tavily, request 2 → Firecrawl.
 
 ### Added & Fixed (Real-Time `WebSearch` via Tavily Proxy Module & `WebFetch` Preflight Bypass — PR #50)
 - **Root cause:**
-  - `WebSearchTool` in `clew-code/src/tools/WebSearchTool/WebSearchTool.ts` wraps Anthropic's server-side hosted tool (`type: 'web_search_20250305'`). On non-Anthropic providers (such as NVIDIA NIM), `cli-web/proxy/schema.js` silently stripped server tools without an `input_schema`, so searches returned no results.
-  - `WebFetchTool` in `clew-code/src/tools/WebFetchTool/utils.ts` always called `https://api.anthropic.com/api/web/domain_info?domain=...` before fetching any URL; when unreachable or blocked, it aborted with `DomainCheckFailedError` without trying the actual URL.
-- **Added `cli-web/proxy/web-search.js` (separate modular interceptor, zero `clew-code/src/` changes):**
-  - Detects `web_search_20250305` / `web_search*` server tools in `POST /proxy/<provider>/.../v1/messages` via `cli-web/proxy/router.js` **before** OpenAI tool translation runs.
+  - `WebSearchTool` in `skye-backend/src/tools/WebSearchTool/WebSearchTool.ts` wraps Anthropic's server-side hosted tool (`type: 'web_search_20250305'`). On non-Anthropic providers (such as NVIDIA NIM), `skye-frontend/proxy/schema.js` silently stripped server tools without an `input_schema`, so searches returned no results.
+  - `WebFetchTool` in `skye-backend/src/tools/WebFetchTool/utils.ts` always called `https://api.anthropic.com/api/web/domain_info?domain=...` before fetching any URL; when unreachable or blocked, it aborted with `DomainCheckFailedError` without trying the actual URL.
+- **Added `skye-frontend/proxy/web-search.js` (separate modular interceptor, zero `skye-backend/src/` changes):**
+  - Detects `web_search_20250305` / `web_search*` server tools in `POST /proxy/<provider>/.../v1/messages` via `skye-frontend/proxy/router.js` **before** OpenAI tool translation runs.
   - Executes live searches via **Tavily REST API** (`POST https://api.tavily.com/search`, referencing `tavily.com/agent-setup/SKILL.md` Path B / Path E):
     - Uses `Authorization: Bearer <key>` when `TAVILY_API_KEY` (env) or RAM-only runtime key (`key-store.js` `'tavily'`) is configured.
     - Falls back to Tavily **keyless mode** (`X-Tavily-Access-Mode: keyless`, omitting `Authorization`) when no key is set.
     - Supports `TAVILY_API_URL`, `TAVILY_SEARCH_DEPTH` (`basic`/`advanced`), `TAVILY_MAX_RESULTS` (`1..10`), `allowed_domains` / `blocked_domains` (sent to Tavily and enforced defensively locally including subdomains), timeout & abort propagation.
   - Returns Anthropic-shaped `server_tool_use` → `web_search_tool_result` → `text` blocks for both streaming SSE (`input_json_delta`, `text_delta`, `usage.server_tool_use.web_search_requests: 1`) and non-streaming JSON responses, mapping `429`/`400`/`5xx` to `too_many_requests`/`invalid_input`/`unavailable`.
-- **Fixed `WebFetch` in `cli-web/server.js`:** `ensureIsolatedClaudeConfig()` now writes `<CLAUDE_CONFIG_DIR>/settings.json` with `skipWebFetchPreflight: true` when unset (preserving any explicit user override), bypassing the `api.anthropic.com/api/web/domain_info` preflight so direct HTTP fetches work on Render.
-- **Config & tests:** Added optional `TAVILY_API_KEY` (`sync: false`) to `render.yaml`, added `cli-web/proxy/test/web-search.test.js` (9 unit + router tests), updated `docs/PROGRESS.md` with full architecture/implementation notes.
+- **Fixed `WebFetch` in `skye-frontend/server.js`:** `ensureIsolatedClaudeConfig()` now writes `<CLAUDE_CONFIG_DIR>/settings.json` with `skipWebFetchPreflight: true` when unset (preserving any explicit user override), bypassing the `api.anthropic.com/api/web/domain_info` preflight so direct HTTP fetches work on Render.
+- **Config & tests:** Added optional `TAVILY_API_KEY` (`sync: false`) to `render.yaml`, added `skye-frontend/proxy/test/web-search.test.js` (9 unit + router tests), updated `docs/PROGRESS.md` with full architecture/implementation notes.
 
 ### Fixed (Separate Queued Message Dispatch & Graceful Interrupts — PR #49)
-- **One queued message per turn:** Updated `drainQueuedMessages()` in `cli-web/public/gui/js/main.js` to call `messageQueue.dequeue()` instead of `messageQueue.drainBatch()`, ensuring multiple queued prompts are sent sequentially as separate message bodies and turns (never concatenated into one bubble). Added `enqueueFront()` to `cli-web/public/gui/js/state/messageQueue.js` to preserve superseded interrupt-and-send prompts without dropping them.
-- **Graceful, resumable interrupts connected to `clew-code`'s loop:**
-  - Replaced `transport.interrupt()`'s OS `SIGINT` signal in `cli-web/public/gui/js/protocol/transport.js` with `clew-code`'s native `control_request` `{ subtype: 'interrupt' }` (`clew-code/src/cli/print.ts:2865`), which aborts the active `abortController`, synthesizes missing `tool_result` blocks, and keeps the CLI process alive for continuation.
-  - Updated `cli-web/server.js` `/ws/stdio` handler to translate any legacy `{ type: 'signal', signal: 'SIGINT' }` messages into stdin `control_request` `{ subtype: 'interrupt' }` instead of `proc.kill('SIGINT')` (which invoked `print.ts`'s `sigintHandler` → `gracefulShutdown(0)` and exited the session with `[CLI exited: code=0]`).
-  - Removed the premature `650ms` fallback timer from `interruptAndSend()` in `cli-web/public/gui/js/main.js`; now strictly waits for `onTurnComplete` before dispatching the interrupting message (preventing overlap races), deduplicates in-flight interrupts, handles rejections/disconnects by restoring drafts cleanly, and clears pending interrupt state across chat switches/reconnects.
-  - Updated `cli-web/public/gui/js/protocol/mapper.js` to track user interrupts and `[Request interrupted by user]` markers so `QueryEngine.ts`'s expected post-interrupt `error_during_execution` renders neutrally as **`Interrupted`** (buddy quip `'Paused cleanly.'`, finalizing any still-running tool blocks) while real errors still surface full error details (`obj.errors[0]`).
-- Bumped `cli-web/public/gui/index.html` (`main.js?v=51`).
+- **One queued message per turn:** Updated `drainQueuedMessages()` in `skye-frontend/public/gui/js/main.js` to call `messageQueue.dequeue()` instead of `messageQueue.drainBatch()`, ensuring multiple queued prompts are sent sequentially as separate message bodies and turns (never concatenated into one bubble). Added `enqueueFront()` to `skye-frontend/public/gui/js/state/messageQueue.js` to preserve superseded interrupt-and-send prompts without dropping them.
+- **Graceful, resumable interrupts connected to `skye-backend`'s loop:**
+  - Replaced `transport.interrupt()`'s OS `SIGINT` signal in `skye-frontend/public/gui/js/protocol/transport.js` with `skye-backend`'s native `control_request` `{ subtype: 'interrupt' }` (`skye-backend/src/cli/print.ts:2865`), which aborts the active `abortController`, synthesizes missing `tool_result` blocks, and keeps the CLI process alive for continuation.
+  - Updated `skye-frontend/server.js` `/ws/stdio` handler to translate any legacy `{ type: 'signal', signal: 'SIGINT' }` messages into stdin `control_request` `{ subtype: 'interrupt' }` instead of `proc.kill('SIGINT')` (which invoked `print.ts`'s `sigintHandler` → `gracefulShutdown(0)` and exited the session with `[CLI exited: code=0]`).
+  - Removed the premature `650ms` fallback timer from `interruptAndSend()` in `skye-frontend/public/gui/js/main.js`; now strictly waits for `onTurnComplete` before dispatching the interrupting message (preventing overlap races), deduplicates in-flight interrupts, handles rejections/disconnects by restoring drafts cleanly, and clears pending interrupt state across chat switches/reconnects.
+  - Updated `skye-frontend/public/gui/js/protocol/mapper.js` to track user interrupts and `[Request interrupted by user]` markers so `QueryEngine.ts`'s expected post-interrupt `error_during_execution` renders neutrally as **`Interrupted`** (buddy quip `'Paused cleanly.'`, finalizing any still-running tool blocks) while real errors still surface full error details (`obj.errors[0]`).
+- Bumped `skye-frontend/public/gui/index.html` (`main.js?v=51`).
 
 ### Fixed (Queue Polish: Hide Redundant Stop Button & Borderless Action Buttons — PR #48)
-- Hid the inline Stop button in `cli-web/public/gui/js/components/composer.js` when typing while busy (`isBusy && hasContent`), since the `[ ↑ | ▾ ]` split pill already handles both queueing and interrupting.
-- Made the queue row **`↑ Send`** and **`⋯`** buttons borderless and background-transparent in `cli-web/public/gui/styles/queue.css` (retaining subtle hover feedback).
+- Hid the inline Stop button in `skye-frontend/public/gui/js/components/composer.js` when typing while busy (`isBusy && hasContent`), since the `[ ↑ | ▾ ]` split pill already handles both queueing and interrupting.
+- Made the queue row **`↑ Send`** and **`⋯`** buttons borderless and background-transparent in `skye-frontend/public/gui/styles/queue.css` (retaining subtle hover feedback).
 - Bumped `index.html` cache-busts (`queue.css?v=2`, `main.js?v=50`).
 
 ### Added & Improved (Queue UI Actions & Busy Split Send Button — PR #47)
-- Added modular `cli-web/public/gui/modules/queueUi/index.js` and split styles `styles/{,mobile/,desktop/}queue.css` while preserving Clew's compact inline queue row above the composer (under the Buddy strip).
+- Added modular `skye-frontend/public/gui/modules/queueUi/index.js` and split styles `styles/{,mobile/,desktop/}queue.css` while preserving Clew's compact inline queue row above the composer (under the Buddy strip).
 - Upgraded queued row display & actions: queue-list arrow SVG icon, compact `/skill` & `N files` badges, **`↑ Send`** button (interrupts active turn and sends that item immediately without dropping other queued items), and **`⋯`** overflow popover with **Edit** (pulls only that single item back into the composer) and danger-styled **Delete**.
 - Added Manus-style busy split send pill **`[ ↑ | ▾ ]`** next to the Stop button when typing while Claude is working: left half queues fast; caret opens **Interrupt and send** and **Add to queue**.
 - Wired safe `interruptAndSend()` in `main.js` (flushes on `onTurnComplete` regardless of `isError`, with `650ms` fallback), updated `composer.js`, bumped `index.html` (`queue.css?v=1`, `mobile/queue.css?v=1`, `desktop/queue.css?v=1`, `main.js?v=49`).
 
 ### Added (Content-Length Counter & Auto Text-to-File Conversion — PR #46)
-- Added `cli-web/public/gui/modules/fileUploads/textToFile.js` (`TEXT_LIMIT = 3000`, `countTextLength`, `buildTextFilename`, `createTextFileFromContent`, `shouldAutoConvertPaste`, `createTextLimitBar`) modeled on Manus screenshots (`Screenshot_20261217-145841.jpg`, `145818.jpg`).
+- Added `skye-frontend/public/gui/modules/fileUploads/textToFile.js` (`TEXT_LIMIT = 3000`, `countTextLength`, `buildTextFilename`, `createTextFileFromContent`, `shouldAutoConvertPaste`, `createTextLimitBar`) modeled on Manus screenshots (`Screenshot_20261217-145841.jpg`, `145818.jpg`).
 - Automatically converts pasted plain text exceeding `3000` chars into a collision-safe `pasted_content.txt` (or `pasted_content_2.txt`, …) uploaded via `/api/uploads` (so users can preview/edit it in Workspace Manager), keeping any short prompt already in the textarea.
 - Displays an inline counter (`5795/3000 • Convert text to file` when exceeded; subtle counter above `80%`) below the composer textarea and also converts automatically on Send if manually typed past `3000` chars.
 - Styled `.txt` cards with the blue document tile (`Text · size`) matching `pasted_content.txt`, updated empty-composer placeholder with files attached to `Tell Claude what to do with the file`, added `getNames()` / `canAddMore()` on `fileUploads/index.js`, and bumped `index.html` (`uploads.css?v=8`, `main.js?v=48`).
 
 ### Fixed (`/buddy` Inline Rename Form & Left `>` Chevron — PR #45)
-- Replaced native browser `window.prompt()` in `cli-web/public/gui/modules/buddy/buddySheet.js` with an in-app inline rename form (`buddy-rename-row`: prefilled auto-selected input, `Save`/`Cancel`, inline empty-name validation, `Escape` dismisses rename before closing sheet).
-- Updated `cli-web/public/gui/modules/buddy/index.js` and `styles/buddy.css` to use a right chevron (`>`) positioned on the **left** above the composer, keeping buddy face, name, quip, floating heart FX, and speech bubble aligned on the **right**.
+- Replaced native browser `window.prompt()` in `skye-frontend/public/gui/modules/buddy/buddySheet.js` with an in-app inline rename form (`buddy-rename-row`: prefilled auto-selected input, `Save`/`Cancel`, inline empty-name validation, `Escape` dismisses rename before closing sheet).
+- Updated `skye-frontend/public/gui/modules/buddy/index.js` and `styles/buddy.css` to use a right chevron (`>`) positioned on the **left** above the composer, keeping buddy face, name, quip, floating heart FX, and speech bubble aligned on the **right**.
 - Bumped `index.html` cache-busts (`buddy.css?v=2`, `main.js?v=47`).
 
 ### Added (Living Interactive `/buddy` Companion — PR #44)
-- **Modular backend (`cli-web/server-modules/buddy/{sprites,engine,routes}.js`), mounted from `cli-web/server.js`:**
-  - Ported all 18 deterministic species, 3 fidget frames each, 8 hats, 6 eye styles, 5 weighted rarities (`common` 60%, `uncommon` 25%, `rare` 10%, `epic` 4%, `legendary` 1%), 1% shiny variant, and 5 stats (`DEBUGGING`, `PATIENCE`, `CHAOS`, `WISDOM`, `SNARK`) from `clew-code/src/buddy/`.
+- **Modular backend (`skye-frontend/server-modules/buddy/{sprites,engine,routes}.js`), mounted from `skye-frontend/server.js`:**
+  - Ported all 18 deterministic species, 3 fidget frames each, 8 hats, 6 eye styles, 5 weighted rarities (`common` 60%, `uncommon` 25%, `rare` 10%, `epic` 4%, `legendary` 1%), 1% shiny variant, and 5 stats (`DEBUGGING`, `PATIENCE`, `CHAOS`, `WISDOM`, `SNARK`) from `skye-backend/src/buddy/`.
   - Added endpoints: `GET /api/buddy`, `POST /api/buddy/pet`, `POST /api/buddy/mute`, `POST /api/buddy/rename`, `POST /api/buddy/reroll`, and `POST /api/buddy/seed` (preview & adopt), persisting atomically in `.claude.json`.
-- **Modular frontend (`cli-web/public/gui/modules/buddy/{api,spriteAnimator,buddySheet,commandHandler,index}.js`) & split CSS (`styles/{,mobile/,desktop/}buddy.css`):**
+- **Modular frontend (`skye-frontend/public/gui/modules/buddy/{api,spriteAnimator,buddySheet,commandHandler,index}.js`) & split CSS (`styles/{,mobile/,desktop/}buddy.css`):**
   - Animated 500 ms face/sprite life loop with periodic blinking, idle fidgets, and fast excited frames while speaking or petting.
   - Tap the buddy pill to **pet** immediately (2.5s floating `♥` particle burst + `navigator.vibrate(25)` haptics + bounce animation + happy quip persisted via `POST /api/buddy/pet`).
   - Long-press (`450 ms`) or tap the chevron button to open the mobile-first **Buddy Bottom Sheet** (centered modal on desktop) with full animated 5-line ASCII sprite stage, shiny badge, rarity stars/color pill, personality bio, hatch date, pet counter, 5 animated stat bars, **Pet / Mute / Rename / Reroll** buttons, and **Seed Preview / Adopt** input.
@@ -227,65 +235,65 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in 
   - Updated `buddy-badge.js` to re-export `modules/buddy/index.js`, removed duplicate `fetch('/api/buddy')` from `main.js`, and bumped `index.html` (`buddy.css?v=1`, `mobile/buddy.css?v=1`, `desktop/buddy.css?v=1`, `main.js?v=46`).
 
 ### Fixed (Mixed Images + Files Single-Row Strip — PR #43)
-- Unified sent images and non-image files in `cli-web/public/gui/modules/fileUploads/messageDisplay.js` into **one** `.msg-user-atts` horizontally scrollable row (preserving attachment order, scrollbar hidden on mobile & desktop) instead of two stacked sub-rows (`.msg-att-images` above `.msg-att-files`).
+- Unified sent images and non-image files in `skye-frontend/public/gui/modules/fileUploads/messageDisplay.js` into **one** `.msg-user-atts` horizontally scrollable row (preserving attachment order, scrollbar hidden on mobile & desktop) instead of two stacked sub-rows (`.msg-att-images` above `.msg-att-files`).
 - Added mode classes on `.msg-user-atts`: `is-single-image` (hero photo card), `is-images-only` (square `104px`/`132px` tiles), `is-files-only` (file cards), and `is-mixed` (compact `58px`/`62px` square image tiles aligned to the height of file cards). Expired image `onerror` fallbacks transition cleanly inline into `is-mixed` without breaking the single row.
 - Bumped `index.html` cache-busts (`uploads.css?v=7`, `mobile/uploads.css?v=5`, `desktop/uploads.css?v=4`, `main.js?v=45`).
 
 ### Added (Open File Cards in Workspace Manager Viewer — PR #42)
-- Added `workspaceManager.openUpload(att)` in `cli-web/public/gui/modules/workspaceManager/index.js`: resolves the upload ID from `att.id` or `att.previewUrl`, opens Workspace Manager (full-screen on mobile `<= 860px`, sidebar open on desktop `>= 861px`), refreshes `Uploads/`, and routes the file into the matching in-app viewer (`pdfjs-dist` canvas for `.pdf`, GitHub-style viewer for `.ipynb`, rendered Markdown/HTML/JSON preview, image preview, syntax-highlighted Source view for text/code, or document/archive card for `.docx`/`.xlsx`/`.pptx`/`.epub`/`.odt`/`.ods`/`.odp`/`.zip`).
+- Added `workspaceManager.openUpload(att)` in `skye-frontend/public/gui/modules/workspaceManager/index.js`: resolves the upload ID from `att.id` or `att.previewUrl`, opens Workspace Manager (full-screen on mobile `<= 860px`, sidebar open on desktop `>= 861px`), refreshes `Uploads/`, and routes the file into the matching in-app viewer (`pdfjs-dist` canvas for `.pdf`, GitHub-style viewer for `.ipynb`, rendered Markdown/HTML/JSON preview, image preview, syntax-highlighted Source view for text/code, or document/archive card for `.docx`/`.xlsx`/`.pptx`/`.epub`/`.odt`/`.ods`/`.odp`/`.zip`).
 - Wired `onOpenAttachment` through `main.js`, `composer.js`, `transcript.js`, `fileUploads/index.js`, `fileUploads/chips.js`, and `fileUploads/messageDisplay.js` so clicking any ready composer file card or sent chat file card opens it inside Workspace Manager instead of immediately downloading (while preserving Ctrl/Cmd/middle-click native `/api/uploads/:id` fallback and keyboard `Enter`/`Space` activation on composer cards).
 - Added `.is-clickable` cursor, hover, and focus-visible styling in `uploads.css` and bumped `index.html` (`uploads.css?v=6`, `main.js?v=44`).
 
 ### Fixed (Sent File Cards Single-Row Horizontal Scroll — Follow-up after PR #41)
-- Changed `.msg-att-files` in `cli-web/public/gui/styles/uploads.css` from a vertical column to a single horizontally scrollable row (`flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none` + `::-webkit-scrollbar { display: none }`) with `min-width: 0; max-width: 100%;` so multiple sent file cards stay cleanly on one row without overflowing the chat transcript.
+- Changed `.msg-att-files` in `skye-frontend/public/gui/styles/uploads.css` from a vertical column to a single horizontally scrollable row (`flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none` + `::-webkit-scrollbar { display: none }`) with `min-width: 0; max-width: 100%;` so multiple sent file cards stay cleanly on one row without overflowing the chat transcript.
 - Set `flex: 0 0 auto` and compact uniform widths on `.msg-file-card` (`196px–240px` on mobile, `220px–280px` on desktop) so the next card peeks horizontally while single cards stay right-aligned above the user bubble.
 - Bumped `index.html` cache-busts (`messages.css?v=9`, `uploads.css?v=5`, `mobile/uploads.css?v=4`, `desktop/uploads.css?v=3`).
 
 ### Added & Changed (GitHub-style Notebook Viewer & `/skill` Slash Menu — PR #41)
 - **GitHub-style Jupyter Notebook (`.ipynb`) viewer:**
-  - Added `cli-web/public/gui/modules/workspaceManager/helpers/notebookMarkdown.js` (GFM headings h1–h6 with anchors, pipe tables with column alignment, ordered/unordered/task lists, blockquotes, horizontal rules, syntax-highlighted fenced code + Copy, LaTeX `$...$` / `$$...$$` styling, strikethrough, safe links, and `attachment:` image resolution).
-  - Added `cli-web/public/gui/modules/workspaceManager/helpers/notebookOutput.js` (ANSI SGR color rendering for streams/tracebacks, sanitized auto-height Shadow DOM rendering for pandas HTML tables matching dark/light themes, click-to-zoom plots, JSON/Markdown/plain/LaTeX outputs, and collapsible toggle for tall outputs `> 22` lines).
-  - Upgraded `cli-web/public/gui/modules/workspaceManager/helpers/notebookPreview.js` with exact GitHub Dark (`#0d1117`/`#161b22`/`#30363d`) and Light (`#ffffff`/`#f6f8fa`/`#d0d7de`) cell chrome, `In [N]:` / `Out[N]:` gutters (stacked cleanly on mobile `<= 860px`), execution duration pill, `Outputs` toggle, `RAW` cell card, and `Download`.
+  - Added `skye-frontend/public/gui/modules/workspaceManager/helpers/notebookMarkdown.js` (GFM headings h1–h6 with anchors, pipe tables with column alignment, ordered/unordered/task lists, blockquotes, horizontal rules, syntax-highlighted fenced code + Copy, LaTeX `$...$` / `$$...$$` styling, strikethrough, safe links, and `attachment:` image resolution).
+  - Added `skye-frontend/public/gui/modules/workspaceManager/helpers/notebookOutput.js` (ANSI SGR color rendering for streams/tracebacks, sanitized auto-height Shadow DOM rendering for pandas HTML tables matching dark/light themes, click-to-zoom plots, JSON/Markdown/plain/LaTeX outputs, and collapsible toggle for tall outputs `> 22` lines).
+  - Upgraded `skye-frontend/public/gui/modules/workspaceManager/helpers/notebookPreview.js` with exact GitHub Dark (`#0d1117`/`#161b22`/`#30363d`) and Light (`#ffffff`/`#f6f8fa`/`#d0d7de`) cell chrome, `In [N]:` / `Out[N]:` gutters (stacked cleanly on mobile `<= 860px`), execution duration pill, `Outputs` toggle, `RAW` cell card, and `Download`.
   - Updated `workspaceManager/index.js` to load workspace `.ipynb` files via `getDownloadUrl()` (up to `10 MB`) instead of `/api/tool/file-raw`'s `200 KB` cap.
 - **`/skill` slash autocomplete menu & inline skill chips:**
-  - Added `cli-web/server-modules/skills.js` and `pluginsApi.getInstalledSkillEntries()` serving `GET /api/skills` (aggregates workspace `.claude/{skills,commands}`, installed & enabled plugin skills/commands on disk, user config skills, and bundled `clew-code` slash skills — zero GitHub API calls).
-  - Added `cli-web/public/gui/modules/skillsMenu/{skillIcons,chipView,index}.js` and split `styles/{,mobile/,desktop/}skills-menu.css`. Typing `/` opens the searchable floating popover (`Add skills >`, `Manage skills`, verified shield badge, `/slug` pill, descriptions); selecting a skill or typing `/<exact-skill-name>` + `Space` converts it into a compact chip in a single horizontally scrollable row with hidden scrollbar (in both composer and sent user bubbles), with per-skill brand logos (`resolveBrandIcons` from `plugin.json`) or distinct semantic SVG icons + subtle tones (since `SKILL.md` frontmatter has no built-in `icon` field).
+  - Added `skye-frontend/server-modules/skills.js` and `pluginsApi.getInstalledSkillEntries()` serving `GET /api/skills` (aggregates workspace `.claude/{skills,commands}`, installed & enabled plugin skills/commands on disk, user config skills, and bundled `skye-backend` slash skills — zero GitHub API calls).
+  - Added `skye-frontend/public/gui/modules/skillsMenu/{skillIcons,chipView,index}.js` and split `styles/{,mobile/,desktop/}skills-menu.css`. Typing `/` opens the searchable floating popover (`Add skills >`, `Manage skills`, verified shield badge, `/slug` pill, descriptions); selecting a skill or typing `/<exact-skill-name>` + `Space` converts it into a compact chip in a single horizontally scrollable row with hidden scrollbar (in both composer and sent user bubbles), with per-skill brand logos (`resolveBrandIcons` from `plugin.json`) or distinct semantic SVG icons + subtle tones (since `SKILL.md` frontmatter has no built-in `icon` field).
   - Wired skill chip persistence through `composer.js`, `transcript.js`, `main.js`, and `messageQueue.js`; bumped `index.html` (`workspace-previews.css?v=3`, `skills-menu.css?v=2`, `main.js?v=42`).
 - **Manus-inspired file upload display redesign (composer & chat UI):**
-  - Added `cli-web/public/gui/modules/fileUploads/fileCardIcons.js` providing shared solid color-coded icon tiles (amber zipper for `.zip`, crimson for `.pdf`, orange for `.ipynb`, coral for `.pptx`/`.odp`, emerald for `.xlsx`/`.ods`/`.csv`/`.tsv`, blue for `.docx`/`.odt`, violet for `.epub`, slate for code/text/image), category labels (`Archive`, `PDF`, `Notebook`, `Presentation`, `Spreadsheet`, `Document`, `Book`, `Code`, `Markdown`), and a zero-dependency full-screen in-app image lightbox (`Escape`/backdrop/`Close` + `Download`).
-  - Redesigned `cli-web/public/gui/modules/fileUploads/chips.js`: images render as clean rounded square thumbnail tiles (`60px` mobile / `68px` desktop) with a floating corner `×` badge (no filename clutter); non-image files render as sleek rounded cards with solid icon tile, filename, `Category · Size` subtitle (or `Uploading · %` / `Failed`), and bottom progress bar; all items stay on a single horizontally scrollable row with hidden scrollbar.
-  - Redesigned `cli-web/public/gui/modules/fileUploads/messageDisplay.js` and updated `transcript.js`: sent attachments now render **outside** (right-aligned directly above) the user text bubble, omitting the bubble completely when sending files/images without text or skills. Single images render as rounded photo cards; multiple images render in a horizontally scrollable row with hidden scrollbar; clicking opens the lightbox; expired/404 images degrade gracefully to an `Image · Unavailable` card via `onerror` instead of blank space. Non-image files render as right-aligned cards linking to `/api/uploads/:id`.
-  - Fixed swapped media-specific override files: `cli-web/public/gui/styles/mobile/uploads.css` now holds mobile rules (`<= 860px`) and `desktop/uploads.css` now holds desktop rules (`>= 861px`); bumped `index.html` (`uploads.css?v=4`, `mobile/uploads.css?v=3`, `desktop/uploads.css?v=2`, `main.js?v=43`).
+  - Added `skye-frontend/public/gui/modules/fileUploads/fileCardIcons.js` providing shared solid color-coded icon tiles (amber zipper for `.zip`, crimson for `.pdf`, orange for `.ipynb`, coral for `.pptx`/`.odp`, emerald for `.xlsx`/`.ods`/`.csv`/`.tsv`, blue for `.docx`/`.odt`, violet for `.epub`, slate for code/text/image), category labels (`Archive`, `PDF`, `Notebook`, `Presentation`, `Spreadsheet`, `Document`, `Book`, `Code`, `Markdown`), and a zero-dependency full-screen in-app image lightbox (`Escape`/backdrop/`Close` + `Download`).
+  - Redesigned `skye-frontend/public/gui/modules/fileUploads/chips.js`: images render as clean rounded square thumbnail tiles (`60px` mobile / `68px` desktop) with a floating corner `×` badge (no filename clutter); non-image files render as sleek rounded cards with solid icon tile, filename, `Category · Size` subtitle (or `Uploading · %` / `Failed`), and bottom progress bar; all items stay on a single horizontally scrollable row with hidden scrollbar.
+  - Redesigned `skye-frontend/public/gui/modules/fileUploads/messageDisplay.js` and updated `transcript.js`: sent attachments now render **outside** (right-aligned directly above) the user text bubble, omitting the bubble completely when sending files/images without text or skills. Single images render as rounded photo cards; multiple images render in a horizontally scrollable row with hidden scrollbar; clicking opens the lightbox; expired/404 images degrade gracefully to an `Image · Unavailable` card via `onerror` instead of blank space. Non-image files render as right-aligned cards linking to `/api/uploads/:id`.
+  - Fixed swapped media-specific override files: `skye-frontend/public/gui/styles/mobile/uploads.css` now holds mobile rules (`<= 860px`) and `desktop/uploads.css` now holds desktop rules (`>= 861px`); bumped `index.html` (`uploads.css?v=4`, `mobile/uploads.css?v=3`, `desktop/uploads.css?v=2`, `main.js?v=43`).
 
 ### Fixed (Upload Reliability & Proxy Hardening — PR #40, `b6dbead`, `09:23:45Z`)
-- **Mobile & Render upload resilience (`cli-web/public/gui/modules/fileUploads/api.js`):**
+- **Mobile & Render upload resilience (`skye-frontend/public/gui/modules/fileUploads/api.js`):**
   - Buffered selected `File` bytes once (`arrayBuffer()`, with `FileReader` fallback) before upload so Android Chrome `content://` handles (Downloads, Drive, WhatsApp, Office apps) do not drop mid-stream.
   - Switched primary upload transport to standard `multipart/form-data` (`FormData`) with `withCredentials = true`, `90s` timeout, and filename sent via both `?name=` query param and `X-File-Name` header.
   - Removed the unused `X-File-Type` request header.
   - Added automatic retry with exponential backoff (`600ms`, `1500ms`) for transient connection resets / proxy errors (`status 0`, `408`, `429`, `502`, `503`, `504`, timeout), with a final raw binary `fetch()` fallback and actionable offline/timeout/status error messages.
   - Throttled chip upload progress DOM re-renders to `>= 5%` steps in `fileUploads/index.js`.
-- **Multipart & reverse-proxy hardening (`cli-web/server-modules/uploads/`):**
-  - Added zero-dependency RFC 2046 single-file parser `cli-web/server-modules/uploads/multipart.js` so `POST /api/uploads` accepts both `multipart/form-data` and raw `application/octet-stream` payloads.
+- **Multipart & reverse-proxy hardening (`skye-frontend/server-modules/uploads/`):**
+  - Added zero-dependency RFC 2046 single-file parser `skye-frontend/server-modules/uploads/multipart.js` so `POST /api/uploads` accepts both `multipart/form-data` and raw `application/octet-stream` payloads.
   - Drained rejected request bodies (`drainRequest`, capped at `12 MB`) before sending `400`/`413`/`415` JSON errors so HTTP/2 reverse proxies do not reset streams before delivering the error message.
   - Added structured `[uploads]` server warning logs on upload failures without logging file contents or secrets.
-- **Node HTTP keep-alive & response headers (`cli-web/server.js`):**
+- **Node HTTP keep-alive & response headers (`skye-frontend/server.js`):**
   - Set `server.keepAliveTimeout = 65000`, `server.headersTimeout = 66000`, and `server.requestTimeout = 300000` so Node does not close idle keep-alive sockets ahead of Render's proxy pool (prevents intermittent `POST` resets after pauses).
   - Added explicit `Content-Length` header in `sendJson()` and drained request bodies before early `401` responses on `POST`/`PUT`/`PATCH`.
-  - Bumped `cli-web/public/gui/index.html` script cache-bust to `main.js?v=40`.
+  - Bumped `skye-frontend/public/gui/index.html` script cache-bust to `main.js?v=40`.
 
 ### Added (Documentation)
 - Created `CHANGELOG.md` covering all merged PRs `#1`–`#39` and current fixes.
-- Expanded `docs/PROGRESS.md`, `cli-web/public/gui/README.md`, and root `README.md` with full architecture, module trees, API endpoints, upload policy, and deployment notes.
+- Expanded `docs/PROGRESS.md`, `skye-frontend/public/gui/README.md`, and root `README.md` with full architecture, module trees, API endpoints, upload policy, and deployment notes.
 
 ---
 
 ## 2026-12-17
 
 ### PR #39 — In-app PDF canvas viewer, `.ipynb` notebook preview & untouched office/archive uploads (`8071158`, `09:14:46Z`)
-- **Added:** Installed `pdfjs-dist@6.5.438` in `cli-web`; served `/vendor/pdfjs/pdf.min.mjs` and `/vendor/pdfjs/pdf.worker.min.mjs` locally via `VENDOR_FILES` and added `.mjs` MIME type in `cli-web/server.js`.
+- **Added:** Installed `pdfjs-dist@6.5.438` in `skye-frontend`; served `/vendor/pdfjs/pdf.min.mjs` and `/vendor/pdfjs/pdf.worker.min.mjs` locally via `VENDOR_FILES` and added `.mjs` MIME type in `skye-frontend/server.js`.
 - **Changed:** Rewrote `workspaceManager/helpers/pdfPreview.js` to render multi-page high-DPI `<canvas>` PDFs directly inside Workspace Manager on both mobile and desktop (`‹`/`›`, `1 / N`, `−`/`Fit`/`+`, `Open`, `Download`); removed the mobile `"Open PDF / Download"` fallback card.
 - **Added:** Jupyter notebook (`.ipynb`) upload kind in `policy.js` (validates JSON with `cells[]`), inline `application/json; charset=utf-8` serving in `routes.js`, and `workspaceManager/helpers/notebookPreview.js` (markdown cells, syntax-highlighted code with `In [N]:` gutter & copy, stdout/stderr streams, raster/SVG images, sandboxed HTML iframe, JSON, plain text, ANSI-stripped errors, plus `Preview`/`Source` toggle).
-- **Added:** Untouched container uploads for `.docx`, `.xlsx`, `.pptx`, `.epub`, `.odt`, `.ods`, `.odp`, and `.zip` (ZIP `PK` magic-byte verified, zero server extraction, passed via `@<absPath>` so `clew-code` works on them directly with CLI tools), plus `workspaceManager/helpers/documentCard.js`.
+- **Added:** Untouched container uploads for `.docx`, `.xlsx`, `.pptx`, `.epub`, `.odt`, `.ods`, `.odp`, and `.zip` (ZIP `PK` magic-byte verified, zero server extraction, passed via `@<absPath>` so `skye-backend` works on them directly with CLI tools), plus `workspaceManager/helpers/documentCard.js`.
 - **Changed:** Updated `fileUploads/{validator,chips,messageDisplay}.js`, `workspaceManager/{fileIcons,preview,index}.js`, `styles/uploads.css` (`NB`, `DOC`, `XLS`, `PPT`, `EPUB`, `ZIP` badges), `{,mobile/,desktop/}workspace-previews.css`, and cache-bust versions in `index.html`.
 - **Fixed:** Corrected relative imports in `notebookPreview.js` from `../../js/components/` to `../../../js/components/`.
 
@@ -301,8 +309,8 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in 
 - **Removed:** Redundant standalone paperclip upload button from the composer bar (uploads accessed via `+` menu).
 
 ### PR #36 — Modular file uploads system (`90e8870`, `08:05:51Z`)
-- **Added:** Backend `cli-web/server-modules/uploads/` (`policy.js`, `store.js`, `routes.js`, `message-builder.js`, `index.js`) with `10 MB`/file limit, `10` files/message limit, magic-byte/binary checks, `0700`/`0600` temp storage with `4h` TTL auto-sweep, and hybrid delivery (native base64 `image`/`document` blocks under Anthropic limits, `@<absPath>` otherwise).
-- **Added:** Frontend `cli-web/public/gui/modules/fileUploads/` (`validator.js`, `imagePrep.js`, `api.js`, `chips.js`, `inputs.js`, `messageDisplay.js`, `index.js`) with client-side `<canvas>` resizing for large images, drag-and-drop, clipboard paste, and split `styles/{,mobile/,desktop/}uploads.css`.
+- **Added:** Backend `skye-frontend/server-modules/uploads/` (`policy.js`, `store.js`, `routes.js`, `message-builder.js`, `index.js`) with `10 MB`/file limit, `10` files/message limit, magic-byte/binary checks, `0700`/`0600` temp storage with `4h` TTL auto-sweep, and hybrid delivery (native base64 `image`/`document` blocks under Anthropic limits, `@<absPath>` otherwise).
+- **Added:** Frontend `skye-frontend/public/gui/modules/fileUploads/` (`validator.js`, `imagePrep.js`, `api.js`, `chips.js`, `inputs.js`, `messageDisplay.js`, `index.js`) with client-side `<canvas>` resizing for large images, drag-and-drop, clipboard paste, and split `styles/{,mobile/,desktop/}uploads.css`.
 
 ### PR #35 — Remove `"Tools & map"` from sidebar (`86f1f14`, `07:52:02Z`)
 - **Removed:** `"Tools & map"` sidebar navigation entry.
@@ -317,13 +325,13 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in 
 - **Fixed:** Plugin detail sheet layout overflow, `"Finish setup"` CTA wiring, and stale `needs-auth` MCP cache state.
 
 ### PR #31 — Hybrid automatic MCP OAuth callback flow (`8bcd27e`, `06:45:27Z`)
-- **Added:** Automatic `/oauth/callback` and `/oauth/client-metadata.json` handling in `cli-web/server.js` using `RENDER_EXTERNAL_URL` / `MCP_OAUTH_PUBLIC_URL` with TTL-scoped pending OAuth state.
+- **Added:** Automatic `/oauth/callback` and `/oauth/client-metadata.json` handling in `skye-frontend/server.js` using `RENDER_EXTERNAL_URL` / `MCP_OAUTH_PUBLIC_URL` with TTL-scoped pending OAuth state.
 
 ### PR #30 — Marketplace command/url-path sources & native MCP OAuth / env key auth (`016df93`, `06:21:58Z`)
 - **Fixed:** Support for command and URL-path marketplace sources plus native MCP OAuth and environment-key authentication flows.
 
 ### PR #29 — Plugins, Marketplaces & MCP Connectors manager (`f3c78ea`, `02:51:14Z`)
-- **Added:** `cli-web/plugins-api.js` backend and modular frontend `cli-web/public/gui/modules/pluginsManager/` with persistent header, marketplaces sheet, plugin detail view, real brand icons, custom selects, pill switches, and split `styles/{,mobile/,desktop/}plugins.css`.
+- **Added:** `skye-frontend/plugins-api.js` backend and modular frontend `skye-frontend/public/gui/modules/pluginsManager/` with persistent header, marketplaces sheet, plugin detail view, real brand icons, custom selects, pill switches, and split `styles/{,mobile/,desktop/}plugins.css`.
 
 ### PR #28 — Clue Corey mascot SVG in sub-agent cards (`74ec8a5`, `01:45:05Z`)
 - **Changed:** Replaced the sub-agent working dot with `assets/clue-corey.svg` and refined status indicator sizes.
@@ -363,7 +371,7 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in 
 - **Added:** Multi-file pill tabs in `workspaceManager/fileTabs.js` and Chrome-style tabs in `helpers/miniBrowser/`.
 
 ### PR #17 — Workspace Viewer & modular Mini Browser preview (`1511ec5`, `22:06:12Z`)
-- **Added:** `cli-web/public/gui/modules/workspaceManager/` (tree, editor, toolbar, preview, touched files, mini browser) and split `styles/{,mobile/,desktop/}workspace.css` + `mini-browser.css`.
+- **Added:** `skye-frontend/public/gui/modules/workspaceManager/` (tree, editor, toolbar, preview, touched files, mini browser) and split `styles/{,mobile/,desktop/}workspace.css` + `mini-browser.css`.
 
 ### PR #16 — Remove red border box around failed tool rows (`91aed42`, `21:34:42Z`)
 - **Changed:** Cleaner styling for failed tool rows without heavy red borders.
@@ -393,7 +401,7 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in 
 - **Fixed:** LLM-only work timer, trailing chevrons (`Thought for 3s >`), chronological prose/tool interleaving, and bottom spinner rail placement.
 
 ### PR #7 — Authentic Claude Code thinking verbs (`0438423`, `19:02:09Z`)
-- **Added:** All 187 exact spinner verbs and 12-frame ping-pong glyph sequence extracted from `clew-code/src/constants/spinnerVerbs.ts`.
+- **Added:** All 187 exact spinner verbs and 12-frame ping-pong glyph sequence extracted from `skye-backend/src/constants/spinnerVerbs.ts`.
 
 ### PR #6 — Chat GUI layout refactor & Anthropic themes (`986247e`, `18:31:23Z`)
 - **Changed:** Full-height slide-over drawer with `localStorage` chat history, 3-slot header, floating rounded composer, and exact Anthropic Dark (`#141413`) / Milk White Light (`#faf9f5`) / System themes.
@@ -401,14 +409,14 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#69`). Dates in 
 ### PR #5 — Modular Chat GUI (`/gui/`) (`39d36eb`, `18:18:46Z`)
 - **Added:** Zero-build ES-module Chat GUI at `/gui/` over `/ws/stdio`, `/api/buddy`, sidebar toggle, and provider switching fix.
 
-### PR #4 — Anti-freeze fixes & `clew-code/README.md` (`75c1527`, `17:10:20Z`)
-- **Fixed:** PTY drain buffering (`128 KB`), resize deduplication, and idle pause `< 100` cols; rewrote `clew-code/README.md`.
+### PR #4 — Anti-freeze fixes & `skye-backend/README.md` (`75c1527`, `17:10:20Z`)
+- **Fixed:** PTY drain buffering (`128 KB`), resize deduplication, and idle pause `< 100` cols; rewrote `skye-backend/README.md`.
 
 ### PR #3 — Restore Buddy companion (`8d876bd`, `17:00:47Z`)
-- **Added:** Restored `/buddy` companion (`Pip`) stubs and `fireCompanionObserver` hook in `clew-code/build.mjs`.
+- **Added:** Restored `/buddy` companion (`Pip`) stubs and `fireCompanionObserver` hook in `skye-backend/build.mjs`.
 
 ### PR #2 — Fix `colorFile.render` crash (`687d0d9`, `16:32:18Z`)
-- **Fixed:** `color-diff-napi` `.render()` stub and `highlight.js` `_emitter` mismatch in `clew-code/build.mjs`.
+- **Fixed:** `color-diff-napi` `.render()` stub and `highlight.js` `_emitter` mismatch in `skye-backend/build.mjs`.
 
 ### PR #1 — Initial repository setup & NIM proxy (`fad868e`, `16:08:24Z`)
-- **Added:** Renamed `claude-code-main` to `clew-code`, added `cli-web/` (`server.js`, `pty_bridge.py`, in-process NVIDIA NIM proxy bridge with RAM-only key store), local fonts, `Dockerfile`, and `render.yaml`.
+- **Added:** Renamed `claude-code-main` to `skye-backend`, added `skye-frontend/` (`server.js`, `pty_bridge.py`, in-process NVIDIA NIM proxy bridge with RAM-only key store), local fonts, `Dockerfile`, and `render.yaml`.

@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#69**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#70**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -9,14 +9,14 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 | Path | Role |
 |---|---|
-| `clew-code/` | Claude Code engine source (`src/`), build pipeline (`build.mjs`), stubs (`stubs/`), bundled `dist/main.js` (built during Docker deploy or locally). |
-| `cli-web/server.js` | Node HTTP + WebSocket server (`0.0.0.0:3000`): serves `/` (raw xterm CLI), `/gui/` (modular Chat GUI), `/vendor/pdfjs/*`, `/healthz`, `/oauth/*`, `/api/*`, `/ws/pty`, `/ws/stdio`. |
-| `cli-web/server-modules/uploads/` | Modular file-upload backend: `policy.js`, `multipart.js`, `store.js`, `routes.js`, `message-builder.js`, `index.js`. |
-| `cli-web/plugins-api.js` | Plugins, Marketplaces & MCP Connectors backend API (`/api/plugins/*`). |
-| `cli-web/proxy/` | In-process loopback-only provider proxy (e.g., NVIDIA NIM) with RAM-only API key store (`key-store.js`). |
-| `cli-web/pty_bridge.py` | PTY bridge with `128 KB` drain buffer and resize deduplication for the raw terminal view. |
-| `cli-web/public/gui/` | Zero-build ES-module Chat GUI with separated shared, `mobile/`, and `desktop/` stylesheets and feature modules (`fileUploads/`, `workspaceManager/`, `pluginsManager/`). |
-| `Dockerfile`, `render.yaml` | Multi-stage Docker / Render Blueprint (`clew-code`, Node 22 + `python3` + `git`, `npm ci --omit=dev` bundling `pdfjs-dist`, `/healthz`). |
+| `skye-backend/` | Claude Code engine source (`src/`), build pipeline (`build.mjs`), stubs (`stubs/`), bundled `dist/main.js` (built during Docker deploy or locally). |
+| `skye-frontend/server.js` | Node HTTP + WebSocket server (`0.0.0.0:3000`): serves `/` (raw xterm CLI), `/gui/` (modular Chat GUI), `/vendor/pdfjs/*`, `/healthz`, `/oauth/*`, `/api/*`, `/ws/pty`, `/ws/stdio`. |
+| `skye-frontend/server-modules/uploads/` | Modular file-upload backend: `policy.js`, `multipart.js`, `store.js`, `routes.js`, `message-builder.js`, `index.js`. |
+| `skye-frontend/plugins-api.js` | Plugins, Marketplaces & MCP Connectors backend API (`/api/plugins/*`). |
+| `skye-frontend/proxy/` | In-process loopback-only provider proxy (e.g., NVIDIA NIM) with RAM-only API key store (`key-store.js`). |
+| `skye-frontend/pty_bridge.py` | PTY bridge with `128 KB` drain buffer and resize deduplication for the raw terminal view. |
+| `skye-frontend/public/gui/` | Zero-build ES-module Chat GUI with separated shared, `mobile/`, and `desktop/` stylesheets and feature modules (`fileUploads/`, `workspaceManager/`, `pluginsManager/`). |
+| `Dockerfile`, `render.yaml` | Multi-stage Docker / Render Blueprint (`skye-backend`, Node 22 + `python3` + `git`, `npm ci --omit=dev` bundling `pdfjs-dist`, `/healthz`). |
 | `CHANGELOG.md` | Release-style changelog for PR `#1`–`#40`. |
 
 ---
@@ -25,10 +25,10 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 | PR | Merge SHA | Summary |
 |---|---|---|
-| **#1** | `fad868e` | Rename `claude-code-main` to `clew-code`, add `cli-web/`, NIM proxy bridge, local fonts, and Docker/Render deploy. |
+| **#1** | `fad868e` | Rename `claude-code-main` to `skye-backend`, add `skye-frontend/`, NIM proxy bridge, local fonts, and Docker/Render deploy. |
 | **#2** | `687d0d9` | Fix `color-diff-napi` `.render()` stub and `highlight.js` `_emitter` mismatch in `build.mjs`. |
 | **#3** | `8d876bd` | Bring back `/buddy` companion (`Pip`) stubs and `fireCompanionObserver` hook. |
-| **#4** | `75c1527` | Anti-freeze fixes (`128 KB` PTY drain, resize dedupe, idle pause `< 100` cols) and `clew-code/README.md`. |
+| **#4** | `75c1527` | Anti-freeze fixes (`128 KB` PTY drain, resize dedupe, idle pause `< 100` cols) and `skye-backend/README.md`. |
 | **#5** | `39d36eb` | Add modular zero-build Chat GUI (`/gui/`) over `/ws/stdio` with sidebar toggle and provider switching fix. |
 | **#6** | `986247e` | Refactor `/gui/` layout, tool mapping, chat history drawer, and Anthropic Dark (`#141413`) / Milk White Light (`#faf9f5`) themes. |
 | **#7** | `0438423` | Extract all 187 exact Claude Code spinner verbs and 12-frame ping-pong glyph sequence. |
@@ -73,8 +73,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#46** | `bbebe98` | Composer `3000`-char content-length counter and auto `pasted_content.txt` conversion (`fileUploads/textToFile.js`). |
 | **#47** | `49d4d38` | Modular queue UI (`modules/queueUi/`, `styles/{,mobile/,desktop/}queue.css`), `↑ Send` / `⋯` row actions, and busy split send pill `[ ↑ \| ▾ ]`. |
 | **#48** | `59bd87c` | Hide redundant inline Stop button while typing a queued message and make `↑ Send` / `⋯` queue buttons borderless. |
-| **#49** | `7d4009b` | Send queued messages individually (`messageQueue.dequeue()` instead of `drainBatch()`) and wire graceful resumable `control_request` `{ subtype: 'interrupt' }` interrupts to `clew-code`. |
-| **#50** | `e805dd4` | Enable real-time `WebSearch` (Tavily proxy interceptor in `cli-web/proxy/web-search.js`, API key + keyless mode) and `WebFetch` (`skipWebFetchPreflight: true` in isolated `settings.json`). |
+| **#49** | `7d4009b` | Send queued messages individually (`messageQueue.dequeue()` instead of `drainBatch()`) and wire graceful resumable `control_request` `{ subtype: 'interrupt' }` interrupts to `skye-backend`. |
+| **#50** | `e805dd4` | Enable real-time `WebSearch` (Tavily proxy interceptor in `skye-frontend/proxy/web-search.js`, API key + keyless mode) and `WebFetch` (`skipWebFetchPreflight: true` in isolated `settings.json`). |
 | **#51** | `ffe9521` | Add Firecrawl as backup search provider (1,000 free credits/mo, keyless fallback) with round-robin rotation + failover across Tavily ↔ Firecrawl (`WEB_SEARCH_PROVIDERS`). |
 | **#52** | `70a75ee` | Hard-cap Firecrawl searches at **5 results/query** (`FIRECRAWL_MAX_LIMIT = 5`) to stretch the 2-credits-per-10-results free-tier billing (2 queries ≈ 2 credits). |
 | **#53** | `6b0ff39` | GUI tool-card makeover: `Query:`/`Url:`/`Prompt:` labeled inputs, favicon search-style WebSearch results, markdown-rendered WebFetch output, app-wide markdown via vendored markdown-it (no CDN). |
@@ -87,17 +87,18 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#60** | `d4d4e86` | Single CSS entry point: `styles/base.css` `@import`s all 34 stylesheets; `index.html` reduced to one stylesheet link (+ drift-guard test). |
 | **#61** | `e3cfd52` | Plugins: infinite scroll (sentinel + IntersectionObserver) replacing "Show more"; filter icon opens Verified/Community bottom sheet (old inline filter bar removed). |
 | **#62** | `c299506` | Active filter shown as an ×-clearable chip inside the plugins search bar (claude.ai style). |
-| **#63** | `3fd953d` | OpenAI Codex plugin support in clew-code: `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` discovery, `{source:'local'}`/`owner` normalization, validate warnings for Codex-only keys (+ E2E suite). |
+| **#63** | `3fd953d` | OpenAI Codex plugin support in skye-backend: `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` discovery, `{source:'local'}`/`owner` normalization, validate warnings for Codex-only keys (+ E2E suite). |
 | **#64** | `ed2466d` | Plugins Categories section at the All-tab tail (header + Show all → + inline icon rows) opening a **separate categories page module** (← Plugins, title, Search + Add ▾, Topic, full category list); category pick filters the list via a multi-chip `.pl-filter-chips` container. |
 | **#65** | `1c4b829` | Categories page header (back + title + Search/Add toolbar) pinned on scroll via shared `pl-sticky-top` mechanism; page split into `pl-cats-sticky` + `.pl-cats-body`. |
-| **#66** | `b001228` | **Skew rebrand Phase A (brand surface):** Claude Code → Skew / Skew Agent across titles, sidebar, composer, cards, raw terminal, server banner, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus`. Functional keeps untouched (CLAUDE.md, ANTHROPIC_*, model IDs, identifiers). |
-| **#67** | `f6c6c8b` | **Skew rebrand Phase B (persona & prompts):** all system/agent/sub-agent personas → "You are Skew Agent, Cactus's official CLI for Skew"; product copy rewritten (availability, /help, fast mode) + ccshare/Slack feedback tail stripped; skills catalog `Skew in Chrome`/`Skew Agent harness` (external API/SDK names kept). |
-| **#68** | `6bfde99` | **Skew rebrand Phase B2 (SKEW.md dual-read):** `SKEW.md` default with `CLAUDE.md`/`AGENTS.md` legacy read fallback (engine `resolveExistingMemoryPath`, memory dialog read-fallback + SKEW writes, `/init` + generator + simulator scope, prompts/tips/settings strings); new legacy-fallback test. |
-| **#69** | _this PR_ | **Skew rebrand Phase C (logs/errors/comments):** ~400 `Claude Code`→`Skew Agent` + ~584 `Claude`→`Skew` + 23 `Anthropic`→`Cactus` narrative + 16 `claude.ai style`→`Skew-style` across 393 files; keeps (github-app, keychain, native-host path, models/plans/accounts, claude.ai, Anthropic API/SDK) + adjudicated restores; tests 46/46 + E2E green. |
+| **#66** | `b001228` | **Skye rebrand Phase A (brand surface):** Claude Code → Skye / Skye Agent across titles, sidebar, composer, cards, raw terminal, server banner, engine label `skye-agent-dist`, README + `Copyright © 2026 Cactus`. Functional keeps untouched (CLAUDE.md, ANTHROPIC_*, model IDs, identifiers). |
+| **#67** | `f6c6c8b` | **Skye rebrand Phase B (persona & prompts):** all system/agent/sub-agent personas → "You are Skye Agent, Cactus's official CLI for Skye"; product copy rewritten (availability, /help, fast mode) + ccshare/Slack feedback tail stripped; skills catalog `Skye in Chrome`/`Skye Agent harness` (external API/SDK names kept). |
+| **#68** | `6bfde99` | **Skye rebrand Phase B2 (SKYE.md dual-read):** `SKYE.md` default with `CLAUDE.md`/`AGENTS.md` legacy read fallback (engine `resolveExistingMemoryPath`, memory dialog read-fallback + SKYE writes, `/init` + generator + simulator scope, prompts/tips/settings strings); new legacy-fallback test. |
+| **#69** | `b86e5bb` | **Skye rebrand Phase C (logs/errors/comments):** ~400 `Claude Code`→`Skye Agent` + ~584 `Claude`→`Skye` + 23 `Anthropic`→`Cactus` narrative + 16 `claude.ai style`→`Skye-style` across 393 files; keeps (github-app, keychain, native-host path, models/plans/accounts, claude.ai, Anthropic API/SDK) + adjudicated restores; tests 46/46 + E2E green. |
+| **#70** | _this PR_ | **Skye rename + Phases E/D combined:** Skew→Skye sweep (1,228+200+targeted,420 files, `SKYE.md`, `/tmp/skye-web-config`); dirs → `skye-backend`/`skye-frontend` (refs×322, Render service + package name kept); identifier tokens (`ClaudeCode`→`Skye`, `ClaudeInChrome`→`SkyeInChrome`, binary→`skye`,8 file renames) with interop keeps; tests46/46 + E2E green. |
 
 ---
 
-## 3. Chat GUI Architecture (`cli-web/public/gui/`)
+## 3. Chat GUI Architecture (`skye-frontend/public/gui/`)
 
 ### Stylesheet Separation
 - **Shared base (`styles/`):** `tokens.css`, `layout.css`, `sidebar.css`, `messages.css`, `cards.css`, `controls.css`, `workspace.css`, `workspace-previews.css`, `mini-browser.css`, `plugins.css`, `uploads.css`.
@@ -128,14 +129,14 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
 
-## 4. File Upload Policy & Pipeline (`cli-web/server-modules/uploads/`)
+## 4. File Upload Policy & Pipeline (`skye-frontend/server-modules/uploads/`)
 
 - **Limits:** `10 MB` per file, `10` files per message, `4h` temporary storage TTL (`15m` sweep interval, mode `0700` dir / `0600` files).
 - **Accepted formats:**
   - **Images** (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) — magic-byte verified; sent as native base64 `image` blocks if `<= 3.75 MB`, else `@<absPath>`.
   - **PDF** (`.pdf`) — `%PDF-` magic-byte verified; native base64 `document` block on Anthropic if `<= 3 MB`, else `@<absPath>`; rendered in-app via `pdfjs-dist` `<canvas>`.
   - **Jupyter Notebooks** (`.ipynb`) — JSON with `cells[]` verified; served inline as `application/json`; rendered in-app via `notebookPreview.js`; passed via `@<absPath>`.
-  - **Office / ebook / archive containers** (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.odt`, `.ods`, `.odp`, `.zip`) — ZIP `PK` magic-byte verified; **never extracted on upload**; stored untouched and passed via `@<absPath>` so `clew-code` works on them directly with CLI tools.
+  - **Office / ebook / archive containers** (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.odt`, `.ods`, `.odp`, `.zip`) — ZIP `PK` magic-byte verified; **never extracted on upload**; stored untouched and passed via `@<absPath>` so `skye-backend` works on them directly with CLI tools.
   - **Plain text & code** — any extension not in remaining `BINARY_EXTENSIONS` that passes the `8 KB` binary buffer check; passed via `@<absPath>`.
 - **Blocked legacy/binary formats:** unsupported images (`.bmp`, `.ico`, `.tiff`), audio/video, non-ZIP archives (`.tar`, `.gz`, `.7z`, `.rar`, etc.), executables/bytecode, legacy Office (`.doc`, `.xls`, `.ppt`), fonts, databases, and design/3D binaries.
 - **Endpoints:**
@@ -147,7 +148,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
 
-## 5. HTTP & WebSocket Endpoints Summary (`cli-web/server.js`)
+## 5. HTTP & WebSocket Endpoints Summary (`skye-frontend/server.js`)
 
 | Endpoint | Purpose |
 |---|---|
@@ -167,28 +168,28 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## 6. Deployment & Known Caveats
 
-- **Node HTTP timeouts (`cli-web/server.js`):** `keepAliveTimeout = 65000`, `headersTimeout = 66000`, `requestTimeout = 300000` prevent Render upstream proxy keep-alive races on `POST` requests.
+- **Node HTTP timeouts (`skye-frontend/server.js`):** `keepAliveTimeout = 65000`, `headersTimeout = 66000`, `requestTimeout = 300000` prevent Render upstream proxy keep-alive races on `POST` requests.
 - **Render ephemeral filesystem:** runtime-installed plugins, skills, and temporary uploads (`4h` TTL) do not persist across container restarts or redeploys.
-- **`pdftoppm` not installed in `Dockerfile`:** `clew-code`'s CLI PDF image fallback expects `poppler-utils` if a model asks to rasterize PDFs via shell; adding `poppler-utils` to `Dockerfile` is a possible future enhancement. In-app GUI PDF preview uses client-side `pdfjs-dist` and does not need `pdftoppm`.
+- **`pdftoppm` not installed in `Dockerfile`:** `skye-backend`'s CLI PDF image fallback expects `poppler-utils` if a model asks to rasterize PDFs via shell; adding `poppler-utils` to `Dockerfile` is a possible future enhancement. In-app GUI PDF preview uses client-side `pdfjs-dist` and does not need `pdftoppm`.
 - **No headless browser in the sandbox:** visual mobile/desktop screenshots cannot be captured locally; changes are verified with syntax checks, module import/export checks, unit tests, and live HTTP roundtrips on `:3000`.
-- **Core `clew-code` loop untouched for uploads:** file-format bridging (`@<absPath>`, native image/PDF blocks, in-app viewers) stays cleanly in the CLI↔frontend bridge (`cli-web/`).
+- **Core `skye-backend` loop untouched for uploads:** file-format bridging (`@<absPath>`, native image/PDF blocks, in-app viewers) stays cleanly in the CLI↔frontend bridge (`skye-frontend/`).
 
 ---
 
 ## 7. Real-Time Web Search & Web Fetch Implementation (PR #50)
 
-### 7.1 Diagnosis in `clew-code/` and `cli-web/`
-1. **`WebSearch` (`clew-code/src/tools/WebSearchTool/WebSearchTool.ts`):**
+### 7.1 Diagnosis in `skye-backend/` and `skye-frontend/`
+1. **`WebSearch` (`skye-backend/src/tools/WebSearchTool/WebSearchTool.ts`):**
    - Does not execute a local search. It invokes a nested `queryModelWithStreaming()` call with `tools: []` and `extraToolSchemas: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 8, allowed_domains?, blocked_domains? }]`, expecting the upstream API to return `server_tool_use`, `web_search_tool_result`, and `text` blocks.
    - `WebSearchTool.isEnabled()` returns `true` whenever `getAPIProvider() === 'firstParty'`, which is true even when `ANTHROPIC_BASE_URL` points at Clew's local proxy (`/proxy/nim/...`).
-   - `translateTools()` in `cli-web/proxy/schema.js` strips Anthropic-hosted server tools that lack `input_schema`, so NVIDIA NIM never received the search tool and searches returned nothing.
-2. **`WebFetch` (`clew-code/src/tools/WebFetchTool/utils.ts`):**
+   - `translateTools()` in `skye-frontend/proxy/schema.js` strips Anthropic-hosted server tools that lack `input_schema`, so NVIDIA NIM never received the search tool and searches returned nothing.
+2. **`WebFetch` (`skye-backend/src/tools/WebFetchTool/utils.ts`):**
    - Fetches URLs directly via `axios.get()`, converts HTML to Markdown with `turndown`, caches 15 min / 50 MB, and summarizes with `queryHaiku()` (already mapped to the active NIM model via `ANTHROPIC_DEFAULT_HAIKU_MODEL` / `ANTHROPIC_SMALL_FAST_MODEL`).
    - Before fetching any URL, it calls `https://api.anthropic.com/api/web/domain_info?domain=<host>`. When blocked/unreachable/non-200, it throws `DomainCheckFailedError` and aborts without fetching the target URL.
-   - `clew-code` supports `skipWebFetchPreflight: true` in `settings.json` (`clew-code/src/utils/settings/types.ts:649`, verified in `clew-code/dist/main.js`), which `ensureIsolatedClaudeConfig()` was not setting.
+   - `skye-backend` supports `skipWebFetchPreflight: true` in `settings.json` (`skye-backend/src/utils/settings/types.ts:649`, verified in `skye-backend/dist/main.js`), which `ensureIsolatedClaudeConfig()` was not setting.
 
-### 7.2 Architecture (Option 1 — Separate Proxy Module, Zero `clew-code/src/` Changes)
-- **`cli-web/proxy/web-search.js`** (new standalone module):
+### 7.2 Architecture (Option 1 — Separate Proxy Module, Zero `skye-backend/src/` Changes)
+- **`skye-frontend/proxy/web-search.js`** (new standalone module):
   - `findWebSearchTool(anthropicReq)`: detects `type: 'web_search_20250305'` (or `name: 'web_search'` with `type.startsWith('web_search')`).
   - `extractSearchQuery(anthropicReq)`: reads the last user message and strips the `"Perform a web search for the query: "` wrapper from `WebSearchTool.ts:266`.
   - `resolveTavilyConfig()`: reads RAM runtime key `getRuntimeKey('tavily')` or `process.env.TAVILY_API_KEY` and optional `process.env.TAVILY_API_URL` (default `https://api.tavily.com`).
@@ -197,14 +198,14 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
   - `buildTavilyPayload(query, searchTool)`: builds `POST /search` JSON with `search_depth` (`TAVILY_SEARCH_DEPTH`, default `'basic'`), `max_results` (clamped `1..10`, default `8`, overridable via `TAVILY_MAX_RESULTS`), `include_answer: true`, `include_raw_content: false`, plus `include_domains` / `exclude_domains`.
   - `executeTavilySearch(...)`: executes `fetch` with linked `AbortSignal` + `20s` timeout, deduplicates URLs, applies defensive hostname/subdomain filtering (`allowed_domains` / `blocked_domains`), trims snippets (`320` chars) and answer (`4000` chars), and maps HTTP errors (`429` → `too_many_requests`, `400`/`422` → `invalid_input`, others → `unavailable`).
   - `buildSearchAnthropicMessage(...)` & `emitSearchAnthropicSse(res, message)`: emits Anthropic-native `server_tool_use` (`input_json_delta`), `web_search_tool_result` (links array or `web_search_tool_result_error`), and `text` summary blocks with `usage.server_tool_use.web_search_requests: 1`. Supports both `stream: true` (SSE) and `stream: false` (JSON).
-- **`cli-web/proxy/router.js`**: intercepts `POST /proxy/<provider>/.../v1/messages` when `findWebSearchTool(body)` matches, routing directly to `handleWebSearchRequest()` before OpenAI translation runs. Normal chat requests remain untouched.
-- **`cli-web/server.js` (`ensureIsolatedClaudeConfig`)**: writes `<CLAUDE_CONFIG_DIR>/settings.json` with `skipWebFetchPreflight: true` if not already set (preserving explicit user overrides), bypassing the `api.anthropic.com/api/web/domain_info` round-trip.
+- **`skye-frontend/proxy/router.js`**: intercepts `POST /proxy/<provider>/.../v1/messages` when `findWebSearchTool(body)` matches, routing directly to `handleWebSearchRequest()` before OpenAI translation runs. Normal chat requests remain untouched.
+- **`skye-frontend/server.js` (`ensureIsolatedClaudeConfig`)**: writes `<CLAUDE_CONFIG_DIR>/settings.json` with `skipWebFetchPreflight: true` if not already set (preserving explicit user overrides), bypassing the `api.anthropic.com/api/web/domain_info` round-trip.
 - **`render.yaml`**: documents optional `TAVILY_API_KEY` (`sync: false`) alongside `NVIDIA_API_KEY` and `ANTHROPIC_API_KEY`.
-- **`cli-web/proxy/test/web-search.test.js`**: 9 unit + loopback router tests covering tool detection, query extraction, domain filtering, keyless vs runtime-key auth, HTTP error mapping, SSE & JSON framing, and full `createProxyHandler` interception.
+- **`skye-frontend/proxy/test/web-search.test.js`**: 9 unit + loopback router tests covering tool detection, query extraction, domain filtering, keyless vs runtime-key auth, HTTP error mapping, SSE & JSON framing, and full `createProxyHandler` interception.
 
 ### 7.2b Firecrawl Backup + Round-Robin Rotation (PR #51)
 - **Motivation:** Tavily's free tiers are rate-limited (keyless per-IP/day; Researcher 1,000 credits/mo). Firecrawl's free plan gives **1,000 credits/month refreshed monthly, no card** (search = 2 credits per 10 results, 10 req/min on `/search`; keyless access capped per IP/day) — a backup that refills instead of running out once.
-- **`executeFirecrawlSearch()`** in `cli-web/proxy/web-search.js`:
+- **`executeFirecrawlSearch()`** in `skye-frontend/proxy/web-search.js`:
   - `POST {FIRECRAWL_API_URL|https://api.firecrawl.dev}/v2/search` with `{ query, limit, sources: [{ type: 'web' }], includeDomains?, excludeDomains? }` (camelCase domain filters per Firecrawl v2 schema).
   - **Credit optimization:** `limit` is **hard-capped at 5** (`FIRECRAWL_MAX_LIMIT = 5`) regardless of `max_uses` or `FIRECRAWL_MAX_RESULTS` — Firecrawl bills 2 credits per 10 results, so a 5-result cap means 2 queries consume the same 2 credits as one uncapped 10-result query, stretching the 1,000 free monthly credits (2× the queries per credit). `FIRECRAWL_MAX_RESULTS` can only *lower* the cap (clamped `1..5`).
   - Auth: `Authorization: Bearer <key>` when `FIRECRAWL_API_KEY` (env) or RAM key `'firecrawl'` is configured; **keyless omits `Authorization` entirely** (Firecrawl returns 401 on an empty Bearer token).
@@ -234,12 +235,12 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | `TAVILY_MAX_RESULTS` | Optional | `8` (or `max_uses`) | Clamped `1..10`. |
 
 ### 7.5 Verification Results (PR #50)
-- `node --check` passed on `cli-web/proxy/web-search.js`, `cli-web/proxy/router.js`, and `cli-web/server.js`.
-- `node --test cli-web/proxy/test/web-search.test.js`: **9/9 passed** (`229ms`).
-- `node cli-web/proxy/test/proxy.test.js`: **passed** (no regressions in NIM proxy).
-- **Real `clew-code/dist/main.js` E2E loopback test** (real binary → `/proxy/nim/effort/high` → `web-search.js` → mock Tavily `/search` → mock NIM SSE): exited `0`, `tavilyCalls=1`, `nimCalls=2`, `sawToolResultWithUrl=true`, `nimSawTavilyUrl=true`, `nimSawTavilyAnswer=true`, `subtype='success'`.
+- `node --check` passed on `skye-frontend/proxy/web-search.js`, `skye-frontend/proxy/router.js`, and `skye-frontend/server.js`.
+- `node --test skye-frontend/proxy/test/web-search.test.js`: **9/9 passed** (`229ms`).
+- `node skye-frontend/proxy/test/proxy.test.js`: **passed** (no regressions in NIM proxy).
+- **Real `skye-backend/dist/main.js` E2E loopback test** (real binary → `/proxy/nim/effort/high` → `web-search.js` → mock Tavily `/search` → mock NIM SSE): exited `0`, `tavilyCalls=1`, `nimCalls=2`, `sawToolResultWithUrl=true`, `nimSawTavilyUrl=true`, `nimSawTavilyAnswer=true`, `subtype='success'`.
 - Live outbound calls to `https://api.tavily.com/search` were **not** executed in this sandbox due to the outbound host allowlist; verify a live query after Render redeploys (and set `TAVILY_API_KEY` on Render if keyless mode hits rate limits).
-- **PR #51 (Firecrawl + round-robin):** `node --test cli-web/proxy/test/web-search.test.js`: **16/16 passed** (Firecrawl payload/auth/429, rotation order, `WEB_SEARCH_PROVIDERS` override, Tavily-429→Firecrawl failover, router loopback request-1→Tavily / request-2→Firecrawl); `proxy.test.js` still passes; real `clew-code/dist/main.js` e2e re-run passed with `via=tavily` (first rotation slot) and `E2E_ROUND_ROBIN: {code:0, tavilyCalls:1, firecrawlCalls:0, nimCalls:2, subtype:'success'}`. Live outbound calls to `api.firecrawl.dev` also blocked by the sandbox allowlist — verify after Render redeploys.
+- **PR #51 (Firecrawl + round-robin):** `node --test skye-frontend/proxy/test/web-search.test.js`: **16/16 passed** (Firecrawl payload/auth/429, rotation order, `WEB_SEARCH_PROVIDERS` override, Tavily-429→Firecrawl failover, router loopback request-1→Tavily / request-2→Firecrawl); `proxy.test.js` still passes; real `skye-backend/dist/main.js` e2e re-run passed with `via=tavily` (first rotation slot) and `E2E_ROUND_ROBIN: {code:0, tavilyCalls:1, firecrawlCalls:0, nimCalls:2, subtype:'success'}`. Live outbound calls to `api.firecrawl.dev` also blocked by the sandbox allowlist — verify after Render redeploys.
 
 ### 7.6 Next Steps / Optional Follow-Ups
 - Expose an optional RAM-only Tavily API key input in the Settings panel (using the existing `key-store.js` `'tavily'` slot that `web-search.js` already reads).
@@ -253,7 +254,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 Tool cards showed raw JSON for WebSearch/WebFetch inputs and raw text (including `Links: [{…}]` JSON arrays and a model-facing `REMINDER:` line) for results, and the assistant-prose renderer was a homegrown line-based converter that only handled `p/h1–h3/ul/strong/blockquote/code` — no links, ordered lists, tables, images, hr, or h4+ headings. Screenshots (`/tmp/arena-coding-uploads/Screenshot_20261217-184820.jpg`, `…-184512.jpg`) captured both problems.
 
 ### 8.2 Vendored Markdown Library (No CDN)
-- **`cli-web/public/gui/vendor/markdown-it.min.mjs`** — markdown-it **15.1.0** ESM browser build (126,595 B, MIT) + `markdown-it.LICENSE.txt`, vendored from `npm pack markdown-it@latest`.
+- **`skye-frontend/public/gui/vendor/markdown-it.min.mjs`** — markdown-it **15.1.0** ESM browser build (126,595 B, MIT) + `markdown-it.LICENSE.txt`, vendored from `npm pack markdown-it@latest`.
 - Served by the existing `PUBLIC_DIR` static handler at `/gui/vendor/markdown-it.min.mjs` (`MIME_TYPES['.mjs']` already registered) — **no server.js, package.json, or Dockerfile changes**; nothing loads from a CDN.
 - Config: `html:false` (raw HTML in model output is escaped → XSS-safe), `linkify:true`, `breaks:true` (chat-style single-newline `<br>`), `typographer:false`.
 
@@ -290,7 +291,7 @@ Tool cards showed raw JSON for WebSearch/WebFetch inputs and raw text (including
 - **`index.html` cache-busts:** `messages.css?v=10`, `cards.css?v=14`, `main.js?v=52`.
 
 ### 8.7 Verification (PR #53)
-- **`cli-web/proxy/test/gui-markdown.test.js` — 5/5:** renderer (h1/strong/link + linkify + `target=_blank`, `<br>` breaks, table, ol/ul, XSS `<script>`/`<img onerror>` escaped, fence → `.md-copy-btn` + `tok-kw` highlighting, `javascript:` never emitted as `href`); parser (query/3-links extraction incl. `]`-in-title, REMINDER/header/Links stripping, malformed JSON tolerance, http(s)-only); `renderToolCard` DOM-stub e2e (WebSearch `Query:` + 1 result row + no `{` in any `.tool-pre`; WebFetch `Url:`/`Prompt:` + `.tool-md` with `<h2>`/`<table>`; error path keeps `.tool-pre.error`; Bash `$ ls -la` unchanged).
+- **`skye-frontend/proxy/test/gui-markdown.test.js` — 5/5:** renderer (h1/strong/link + linkify + `target=_blank`, `<br>` breaks, table, ol/ul, XSS `<script>`/`<img onerror>` escaped, fence → `.md-copy-btn` + `tok-kw` highlighting, `javascript:` never emitted as `href`); parser (query/3-links extraction incl. `]`-in-title, REMINDER/header/Links stripping, malformed JSON tolerance, http(s)-only); `renderToolCard` DOM-stub e2e (WebSearch `Query:` + 1 result row + no `{` in any `.tool-pre`; WebFetch `Url:`/`Prompt:` + `.tool-md` with `<h2>`/`<table>`; error path keeps `.tool-pre.error`; Bash `$ ls -la` unchanged).
 - **Full suite green:** `21/21` (`gui-markdown` 5 + `web-search` 16) + `proxy.test.js` pass + `node --check server.js`.
 - **Live server checks (`:3000`):** `/gui/vendor/markdown-it.min.mjs` → `200 application/javascript 126595 B`; all GUI modules `200`; `/gui` serves the new `?v=`s.
 - **Runtime import smoke:** `markdown.js`, `search-results.js`, `tool-card.js` all import cleanly in Node (module-syntax detection).
@@ -354,7 +355,7 @@ Follow-up on the live Render screenshots (mobile, `Screenshot_20261217-2005*`/`2
 - Settings switches (PR #55) remain the one-time permission requester; module only gates at fire time.
 
 ### 10.3 Memory system (`gui/modules/memory/`)
-- **Files:** `CLAUDE.md` = clew-code memory (context loader injects it as durable user instructions every session); `AGENTS.md` = Codex's instructions/memory file (clew-code `/init` already lists them as equivalents). Both plain Markdown → mapping = provenance headers + verbatim content.
+- **Files:** `CLAUDE.md` = skye-backend memory (context loader injects it as durable user instructions every session); `AGENTS.md` = Codex's instructions/memory file (skye-backend `/init` already lists them as equivalents). Both plain Markdown → mapping = provenance headers + verbatim content.
 - **Dialog** (`index.js`, `#gui-memory-root`, opened from Settings → Memory row):
   - **Import tab** = exact claude.ai screenshot flow: ① `EXPORT_PROMPT` copy box, ② paste → `appendToMemory()` (appends `## Imported memory — <date>`; empty file seeded with `# CLAUDE.md`), ③ **Import AGENTS.md** button → `codexToClaude()` + append under `## Imported from Codex AGENTS.md`.
   - **Export tab**: `CLAUDE.md` preview (truncated 4,000 chars), Copy memory / Copy export prompt, and Codex hand-off: **Copy as AGENTS.md** (`claudeToCodex()` — `<!-- Exported from Clew memory … -->` + H1 normalization) / **Save AGENTS.md** → `POST /api/workspace/save`.
@@ -369,10 +370,10 @@ Follow-up on the live Render screenshots (mobile, `Screenshot_20261217-2005*`/`2
 
 ### 10.5 Custom system instructions — feasibility notes (NOT built)
 Research only, per request:
-- `clew-code/src/QueryEngine.ts` builds the prompt as `asSystemPrompt([customPrompt || defaultSystemPrompt, memoryMechanicsPrompt?, appendSystemPrompt?])` — an **`appendSystemPrompt` extension point already exists**.
-- `clew-code/src/cli/print.ts:4413-4418` applies **`systemPrompt`/`appendSystemPrompt` from the stdin request** (explicitly to avoid ARG_MAX limits) — i.e. the stdio bridge can inject per-session appended instructions **without touching the core loop**: `cli-web`'s ws/stdio payload writer (`server.js` `stdin.write(payload)`) would add the field, fed by a Settings → "Custom instructions" textarea (RAM or persisted via `settings.json` passthrough or a server-side file).
+- `skye-backend/src/QueryEngine.ts` builds the prompt as `asSystemPrompt([customPrompt || defaultSystemPrompt, memoryMechanicsPrompt?, appendSystemPrompt?])` — an **`appendSystemPrompt` extension point already exists**.
+- `skye-backend/src/cli/print.ts:4413-4418` applies **`systemPrompt`/`appendSystemPrompt` from the stdin request** (explicitly to avoid ARG_MAX limits) — i.e. the stdio bridge can inject per-session appended instructions **without touching the core loop**: `skye-frontend`'s ws/stdio payload writer (`server.js` `stdin.write(payload)`) would add the field, fed by a Settings → "Custom instructions" textarea (RAM or persisted via `settings.json` passthrough or a server-side file).
 - The **zero-core-change alternative** is the memory system we already shipped: custom instructions are exactly what `CLAUDE.md` injects, so a dedicated section/file managed through the Memory dialog covers most of the need.
-- `.claude/settings.json` (`utils/settings/types.ts`) has **no** system-prompt key (`.passthrough()` allows adding one only if clew-code reads it — it doesn't today).
+- `.claude/settings.json` (`utils/settings/types.ts`) has **no** system-prompt key (`.passthrough()` allows adding one only if skye-backend reads it — it doesn't today).
 - Full `systemPrompt` (replace, not append) is also injectable via stdin but would strip the built-in tool/permission guidance — only sensible as an expert override.
 
 ---
@@ -454,23 +455,23 @@ Research only, per request:
 
 ### 14.1 Research: the two systems are the same design
 - **Codex plugins (v0.117+, Mar 2026):** manifest at `.codex-plugin/plugin.json` (only `name` required); component keys `skills`/`mcpServers`/`hooks`/`commands` + conventional defaults (`skills/`, `.mcp.json`, `hooks/hooks.json`); paths must start `./` — **identical to Claude's `RelativePath` (`z.string().startsWith('./')`)**. Marketplaces: `.agents/plugins/marketplace.json` (Codex) or `.claude-plugin/marketplace.json` (legacy/Claude); entry `source` = relative string or `{source:'local'|'url'|'git-subdir'|'npm'}`. Codex already reads Claude manifests natively (`.claude-plugin` in its discovery chain) — the gap was one-directional.
-- Claude side (`clew-code`): `src/utils/plugins/{schemas,pluginLoader,marketplaceManager,validatePlugin,installedPluginsManager}.ts` + `src/services/plugins/pluginOperations.ts` + `src/cli/handlers/plugins.ts`; GUI reader `cli-web/plugins-api.js`. Component/manifest schemas already strip unknown keys (zod default) and accept every Codex component shape → **only discovery +2 normalizations were missing**.
+- Claude side (`skye-backend`): `src/utils/plugins/{schemas,pluginLoader,marketplaceManager,validatePlugin,installedPluginsManager}.ts` + `src/services/plugins/pluginOperations.ts` + `src/cli/handlers/plugins.ts`; GUI reader `skye-frontend/plugins-api.js`. Component/manifest schemas already strip unknown keys (zod default) and accept every Codex component shape → **only discovery +2 normalizations were missing**.
 
 ### 14.2 Implementation
 - **`src/utils/plugins/codexCompat.ts` (new):** `findPluginManifestPath` (claude → codex), `findMarketplaceManifestPath` (claude → `.agents/plugins`), `isPluginManifestDirName`, `CODEX_MANIFEST_DIR`, `CODEX_MARKETPLACE_REL`.
-- **Manifest discovery sites patched** (Claude first everywhere): `pluginLoader.ts` ×4 (cache-install candidate chain with preserved legacy error labels via `isCodexManifest`; `createPluginFromPath`; marketplace-entry `hasManifest`; local-copy version probe), `pluginOperations.ts` version probe, `installedPluginsManager.ts` (sync version-reader candidate loop + `dirEntries` includes `.codex-plugin`), `validatePlugin.ts` (file-type dirName, marketplace-root walk-up for `.agents/plugins`, version-check manifest candidates, directory validate flow claude→codex for marketplace+plugin), `cli/handlers/plugins.ts:120`, `zipCacheAdapters.ts` reader candidates, `cli-web/plugins-api.js` local-marketplace reader fallback.
+- **Manifest discovery sites patched** (Claude first everywhere): `pluginLoader.ts` ×4 (cache-install candidate chain with preserved legacy error labels via `isCodexManifest`; `createPluginFromPath`; marketplace-entry `hasManifest`; local-copy version probe), `pluginOperations.ts` version probe, `installedPluginsManager.ts` (sync version-reader candidate loop + `dirEntries` includes `.codex-plugin`), `validatePlugin.ts` (file-type dirName, marketplace-root walk-up for `.agents/plugins`, version-check manifest candidates, directory validate flow claude→codex for marketplace+plugin), `cli/handlers/plugins.ts:120`, `zipCacheAdapters.ts` reader candidates, `skye-frontend/plugins-api.js` local-marketplace reader fallback.
 - **Marketplace source normalization:** `PluginSourceSchema` wrapped in `z.preprocess` — `{source:'local', path}` → bare `'./path'` (prefix added when missing); `PluginMarketplaceSchema.owner` field = `z.preprocess(v => v ?? {name:'unknown'}, PluginAuthorSchema())` (Codex files have no `owner`). Field-level preprocess keeps the schema a ZodObject so `PluginMarketplaceSchema().extend().strict()` callers still work.
 - **Validate (developer tool) strictness:** `CODEX_MANIFEST_FIELDS = {$schema, apps, interface, extensions}` stripped before `PluginManifestSchema().strict()` as targeted warnings (mirrors existing `MARKETPLACE_ONLY_MANIFEST_FIELDS` pattern); marketplace strict parse pre-strips Codex top-level `interface` + entry `policy` with warnings.
 - **Not touched:** core loop, prompts, Claude load behavior (unknown keys were already stripped at runtime).
 
 ### 14.3 Verification (PR #63)
-- **`clew-code/test/codex-compat.test.mjs` 5/5** — spawns built `dist/main.js` with isolated `HOME`/`CLAUDE_CONFIG_DIR`/`CLAUDE_CODE_PLUGIN_CACHE_DIR` + no-telemetry env, fixtures on disk:
+- **`skye-backend/test/codex-compat.test.mjs` 5/5** — spawns built `dist/main.js` with isolated `HOME`/`CLAUDE_CONFIG_DIR`/`CLAUDE_CODE_PLUGIN_CACHE_DIR` + no-telemetry env, fixtures on disk:
   1. `plugin validate` on codex-only plugin → resolves `.codex-plugin/plugin.json`, exit 0 (Codex keys → warnings not errors);
   2. both-manifests plugin → resolves `.claude-plugin` (priority);
   3. `plugin marketplace add` on codex marketplace (`.agents/plugins/marketplace.json` + `{source:'local',path}` + `policy`/`interface`) → registers, `marketplace list` shows `codex-test-mkt`;
   4. `plugin install demo-codex-plugin@codex-test-mkt` → exit 0, `plugin list` shows it;
   5. claude marketplace+plugin regression → add/install/list unchanged.
-- `cd clew-code && node build.mjs` → `dist/main.js` 25.9 MB (2 pre-existing warnings); `dist/` gitignored; **Render Docker stage 1 rebuilds dist from src** so the layer deploys on merge.
+- `cd skye-backend && node build.mjs` → `dist/main.js` 25.9 MB (2 pre-existing warnings); `dist/` gitignored; **Render Docker stage 1 rebuilds dist from src** so the layer deploys on merge.
 - GUI suites **44/44** + `proxy.test.js`; live server restarted (new `plugins-api.js`) — `/api/plugins/catalog` → 439 plugins, `warnings: []`.
 
 ---
@@ -490,7 +491,7 @@ Research only, per request:
 ### 15.3 Tests & verification
 - `plugins-ui.test.js` **test 3** covers: home Categories header + Show all + inline rows → click opens `.pl-cats-page` (back/`Topic`/rows `['Development','Design']`/Search/Add, **no** `.pl-icon-btn`) → live search narrows rows → row pick → page closes, `.pl-filter-chip` = `Design`, `Results (50)` → × clears → home `.pl-cats-inline` again. Fixture: `category: i%4<2?'development':'design'` + two `categories` entries.
 - DOM stub: `textContent` getter falls back to **tag-stripped `_html`** for innerHTML-only elements (needed for `Show all` label assertions; keeps `chip.textContent === 'Design'` exact).
-- GUI suites **45/45** + `proxy.test.js`; `npm install` re-run after workspace reset (`cli-web` + `clew-code --legacy-peer-deps`), `node build.mjs` → `dist/main.js` 25.9 MB; server restarted → live `/api/plugins/catalog` = 439 plugins / **14 categories** (Development, Productivity, Database, Monitoring, Security, Design, Deployment, Finance, …).
+- GUI suites **45/45** + `proxy.test.js`; `npm install` re-run after workspace reset (`skye-frontend` + `skye-backend --legacy-peer-deps`), `node build.mjs` → `dist/main.js` 25.9 MB; server restarted → live `/api/plugins/catalog` = 439 plugins / **14 categories** (Development, Productivity, Database, Monitoring, Security, Design, Deployment, Finance, …).
 
 ---
 
@@ -498,53 +499,60 @@ Research only, per request:
 
 - `categoriesPage.js` wraps back link + title + toolbar in `div.pl-cats-sticky.pl-sticky-top`; `Topic` + rows moved into `div.pl-cats-body`. Reuses the browse view's sticky machinery — `.pl-sticky-top` (sticky top:0, `var(--bg)`, z-index 20, transparent→`var(--rule)` border) and the existing `scroll` listener that toggles `is-scrolled` past 6px, plus the render-time restore.
 - CSS split so the pinned block's background covers the gutters: `.pl-cats-page` padding → 0; `.pl-cats-sticky { padding: 6px 14px 10px }`; `.pl-cats-body { padding: 14px 14px 30px }`; title margin `0 0 18px`, back link margin-top removed, toolbar margin-bottom 0 (gap recreated by body padding-top so the stuck band stays tight). `base.css` → `plugins.css?v=12`.
-- Verified: GUI suites **45/45** (new assertions: wrapper present, carries `pl-sticky-top`, contains back/title/toolbar); live server serves the module + v12 CSS; catalog API 439/14 (environment reinstalled after branch reset: `cli-web npm install`, `clew-code --legacy-peer-deps` + `node build.mjs` → dist 25.9 MB).
+- Verified: GUI suites **45/45** (new assertions: wrapper present, carries `pl-sticky-top`, contains back/title/toolbar); live server serves the module + v12 CSS; catalog API 439/14 (environment reinstalled after branch reset: `skye-frontend npm install`, `skye-backend --legacy-peer-deps` + `node build.mjs` → dist 25.9 MB).
 
 ---
 
-## 17. Skew Rebrand (multi-phase, PR #66+)
+## 17. Skye Rebrand (multi-phase, PR #66+)
 
 ### 17.1 Naming dictionary (locked)
 | Original | Ours | Rule |
 |---|---|---|
-| Claude (the assistant) | **Skew** | assistant-addressing UI + narrative |
-| Claude Code (the CLI/agent) | **Skew Agent** | identity strings, persona, logs |
+| Claude (the assistant) | **Skye** | assistant-addressing UI + narrative |
+| Claude Code (the CLI/agent) | **Skye Agent** | identity strings, persona, logs |
 | Anthropic (the company) | **Cactus** | narrative/company mentions only |
 | `claude-*` model IDs, `ANTHROPIC_*` env/keys/URLs, `api.anthropic.com` | **keep** | functional plumbing, never narrative |
-| `CLAUDE.md` → **SKEW.md** (Phase B2, dual-read fallback), `.claude-plugin/`, `claude-plugins-official`, `getClaudeCodeUserAgent`, `claude-code-main.zip`, `~/.claude.json` | **keep standard/artifact names** | interop + mimicry, invisible |
+| `CLAUDE.md` → **SKYE.md** (Phase B2, dual-read fallback), `.claude-plugin/`, `claude-plugins-official`, `getClaudeCodeUserAgent`, `claude-code-main.zip`, `~/.claude.json` | **keep standard/artifact names** | interop + mimicry, invisible |
 
 ### 17.2 Phase plan (6 PRs: A → B → B2 → C → E → D)
-- **A (PR #66, shipped):** brand surface — all visible chrome strings, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus` footer. No Anthropic copyrights existed; third-party notices (Fira Code, js vectors) kept.
-- **B (PR #67, shipped):** persona prompts (`system.ts` DEFAULT_PREFIX → "You are Skew Agent, Cactus's official CLI for Skew"), product-copy strips (ccshare / `#claude-code-feedback` Slack / claude.ai-code availability blurb), skills catalog copy, engine TUI product strings + all built-in sub-agent personas + hook-eval prompts. External names kept: Claude API, Anthropic SDK, Claude Agent SDK, doc/action URLs.
-- **B2 (PR #68, shipped):** **SKEW.md** primary + dual-read CLAUDE.md fallback (loaders `config.ts`/`claudemd.ts`, classifier, hooks, settings, doctor), generator body+filename, `Memory (SKEW.md)` label, memory mapping + tests. Own PR (loader entanglement: 63 engine + 10 cli-web files).
-- **C (PR #69, shipped):** logs/errors/dialog/comment sweep across engine + cli-web (plan-named `update.ts`/`mcp.tsx` no longer exist — sweep ran over every file with hits: 393 changed); `claude.ai style` → `Skew-style` design comments; external/interop keeps enumerated in §17.6.
-- **E:** directory renames `clew-code` → `skew-backend`, `cli-web` → `skew-frontend` (Dockerfile/render.yaml/server spawn/tests/docs-live; Render **service name kept** to preserve URL; audit gate: `rg 'clew-code|cli-web'` → history only).
-- **D:** engine identifier sweep (deferred until A–C green).
-- Logo: parked (abstract spark placeholder until a Skew/Cactus mark is designed). Package names: kept.
+- **A (PR #66, shipped):** brand surface — all visible chrome strings, engine label `skye-agent-dist`, README + `Copyright © 2026 Cactus` footer. No Anthropic copyrights existed; third-party notices (Fira Code, js vectors) kept.
+- **B (PR #67, shipped):** persona prompts (`system.ts` DEFAULT_PREFIX → "You are Skye Agent, Cactus's official CLI for Skye"), product-copy strips (ccshare / `#claude-code-feedback` Slack / claude.ai-code availability blurb), skills catalog copy, engine TUI product strings + all built-in sub-agent personas + hook-eval prompts. External names kept: Claude API, Anthropic SDK, Claude Agent SDK, doc/action URLs.
+- **B2 (PR #68, shipped):** **SKYE.md** primary + dual-read CLAUDE.md fallback (loaders `config.ts`/`claudemd.ts`, classifier, hooks, settings, doctor), generator body+filename, `Memory (SKYE.md)` label, memory mapping + tests. Own PR (loader entanglement: 63 engine + 10 skye-frontend files).
+- **C (PR #69, shipped):** logs/errors/dialog/comment sweep across engine + skye-frontend (plan-named `update.ts`/`mcp.tsx` no longer exist — sweep ran over every file with hits: 393 changed); `claude.ai style` → `Skye-style` design comments; external/interop keeps enumerated in §17.6.
+- **E (PR #70, shipped):** top-level dirs renamed to **`skye-backend`** (engine) and **`skye-frontend`** (web) via `git mv` + full reference repoint (Dockerfile, render.yaml, server spawn, tests, `.gitignore`, docs). Render **service name kept** to preserve the deploy URL; package name `claude-code-cli-web` kept; audit gate = exactly those two protects.
+- **D (PR #70, shipped):** identifier sweep — tokens `ClaudeCode`→`Skye`, `claudeCode`→`skye`, `ClaudeInChrome`→`SkyeInChrome` (+lowercase), `ClaudeForChrome`→`SkyeForChrome`; binary display `program.name('claude')`→`'skye'` + usage strings (`skye ssh/auth/mcp/--remote//logout`); teleport branch prefix `claude/`→`skye/`;8 files/dirs renamed (`skyeHints`, `skyeGuideAgent`, `SkyeHint/`, `utils/skyeInChrome/`, `SkyeInChromeOnboarding`, skill file,2 hooks). Interop keeps: MDM/registry/winget `ClaudeCode` paths, `getClaudeCodeUserAgent`, persisted config keys, wire `ClaudeCodeInternalEvent`, theme tokens, tmux/alias plumbing, `/home/claude`, `claude.ai`/`.claude`/model IDs.
+- Logo: parked (abstract spark placeholder until a Skye/Cactus mark is designed). Package names: kept.
 
 ### 17.3 Phase A verification notes
 - Replacement executed as an audited table (68 rules with expected counts, fail-loud) + broad residual gate; deferred hits confirmed = skills.js (B) + generated CLAUDE.md (B2) only.
-- Suites **45/45** + `proxy.test.js` (real-dist E2E); live checks: both `<title>Skew</title>`, sidebar `<span>Skew</span>`, composer `Message Skew Agent…` ×3, `Welcome to Skew`, zero `Claude Code` in served `app.js`, banner `Skew web interface listening`.
-- Environment restored post branch-switch (cli-web + clew-code `--legacy-peer-deps` installs, `node build.mjs` → 25.9 MB).
+- Suites **45/45** + `proxy.test.js` (real-dist E2E); live checks: both `<title>Skye</title>`, sidebar `<span>Skye</span>`, composer `Message Skye Agent…` ×3, `Welcome to Skye`, zero `Claude Code` in served `app.js`, banner `Skye web interface listening`.
+- Environment restored post branch-switch (skye-frontend + skye-backend `--legacy-peer-deps` installs, `node build.mjs` → 25.9 MB).
 
 ### 17.4 Phase B verification notes (PR #67)
 - 28 audited replacements (fail-loud counts) across `system.ts`, `prompts.ts`, `coordinatorMode.ts`, `autoMode.ts`, `mcp.tsx`, 6 built-in agent personas, `execPromptHook.ts`, `execAgentHook.ts`, `undercover.ts`, `skills.js`.
 - Escaping lessons: file bytes for `prompts.ts:452` are single-backslash `\n`; `autoMode` quotes are plain `"` — verify with python `repr()` before writing replacement tables.
-- Bundle gates after `node build.mjs`: `official CLI for Claude` → **0**, `You are Skew Agent` present, `hook in Skew Agent` present.
-- Suites: GUI **45/45**, proxy incl. real-dist E2E, Codex E2E **5/5**; live `/api/skills` shows `Skew in Chrome` + `Skew Agent harness`, `Claude API` kept as external name.
+- Bundle gates after `node build.mjs`: `official CLI for Claude` → **0**, `You are Skye Agent` present, `hook in Skye Agent` present.
+- Suites: GUI **45/45**, proxy incl. real-dist E2E, Codex E2E **5/5**; live `/api/skills` shows `Skye in Chrome` + `Skye Agent harness`, `Claude API` kept as external name.
 - Deferred on purpose: 393 `Claude Code` hits in 189 engine files = Phase C (errors/settings descriptions/validate warnings/logs/comments) + D (identifiers) + keeps (github-app action refs, MACRO package URLs, keychain service strings).
 
 ### 17.5 Phase B2 verification notes (PR #68)
-- Engine: new `utils/memoryPaths.ts` (`MEMORY_FILE_CANDIDATES = SKEW.md → CLAUDE.md → AGENTS.md`, local variants, `resolveExistingMemoryPath()`); reads wrapped at claudemd loader sites (project/dot-claude/local + Managed/User), settings-sync reads (writes keep SKEW), onboarding, `MemoryFileSelector`; `getMemoryPath` returns SKEW names (write semantics); `isMemoryFile` accepts all five names; write-telemetry triggers match `\b(SKEW|CLAUDE|AGENTS)(\.local)?\.md$`.
-- Model-facing prompts retargeted: `/init` (old+new prompt, descriptions — Claude Code→Skew Agent, claude.ai label stripped, `CLAUDE.md`→`SKEW.md`, bare Claude→Skew), `remember` skill, insights, verification + guide agents; behavior strings (yolo/hooks/settings describe/doctor/banner/tips/suggestions) → SKEW.md.
-- cli-web: server dual-reads (`hasClaudeMd`, `/api/init` exists), generator `# SKEW.md` + Skew Agent guidance, fileMatch + intent regex accept skew.md, `/api/tool/write` guard allows SKEW.md + CLAUDE.md; app.js /init steps write SKEW.md; memory module `MEMORY_FILE='SKEW.md'` + `LEGACY_MEMORY_FILE` + client `readMemoryFile()` fallback (6 read sites), writes always SKEW.
-- Tests: `memory-codex` retargeted (5→**6** with new legacy-fallback case: SKEW missing + CLAUDE present → dialog reads legacy, saves SKEW.md with content preserved); `settings-panel` label `Memory (SKEW.md)`.
+- Engine: new `utils/memoryPaths.ts` (`MEMORY_FILE_CANDIDATES = SKYE.md → CLAUDE.md → AGENTS.md`, local variants, `resolveExistingMemoryPath()`); reads wrapped at claudemd loader sites (project/dot-claude/local + Managed/User), settings-sync reads (writes keep SKYE), onboarding, `MemoryFileSelector`; `getMemoryPath` returns SKYE names (write semantics); `isMemoryFile` accepts all five names; write-telemetry triggers match `\b(SKYE|CLAUDE|AGENTS)(\.local)?\.md$`.
+- Model-facing prompts retargeted: `/init` (old+new prompt, descriptions — Claude Code→Skye Agent, claude.ai label stripped, `CLAUDE.md`→`SKYE.md`, bare Claude→Skye), `remember` skill, insights, verification + guide agents; behavior strings (yolo/hooks/settings describe/doctor/banner/tips/suggestions) → SKYE.md.
+- skye-frontend: server dual-reads (`hasClaudeMd`, `/api/init` exists), generator `# SKYE.md` + Skye Agent guidance, fileMatch + intent regex accept skye.md, `/api/tool/write` guard allows SKYE.md + CLAUDE.md; app.js /init steps write SKYE.md; memory module `MEMORY_FILE='SKYE.md'` + `LEGACY_MEMORY_FILE` + client `readMemoryFile()` fallback (6 read sites), writes always SKYE.
+- Tests: `memory-codex` retargeted (5→**6** with new legacy-fallback case: SKYE missing + CLAUDE present → dialog reads legacy, saves SKYE.md with content preserved); `settings-panel` label `Memory (SKYE.md)`.
 - Verification: engine build + esbuild parse of 16 touched files, GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**, live curls (fallback read, dual save, write guard, `/api/init` header).
-- Kept deliberately: `CLAUDE_*` env, `.claude/` dirs, sync-key `projects/<id>/CLAUDE.local.md`, `AGENTS.md` mapping primary now SKEW, comment-only mentions → Phase C.
+- Kept deliberately: `CLAUDE_*` env, `.claude/` dirs, sync-key `projects/<id>/CLAUDE.local.md`, `AGENTS.md` mapping primary now SKYE, comment-only mentions → Phase C.
 
 ### 17.6 Phase C verification notes (PR #69)
-- Sweep engine: audited rule script (style-first → literal protects [models/plans/accounts/`claude.ai`/API-SDK/keychain/path/archive] → `Claude Code`→`Skew Agent` → `\bClaude\b`→`Skew` → surgical `Anthropic` phrase table [11 phrases] → restore); `github-app.ts` skipped wholesale.
+- Sweep engine: audited rule script (style-first → literal protects [models/plans/accounts/`claude.ai`/API-SDK/keychain/path/archive] → `Claude Code`→`Skye Agent` → `\bClaude\b`→`Skye` → surgical `Anthropic` phrase table [11 phrases] → restore); `github-app.ts` skipped wholesale.
 - Counts: style 16, Claude Code 400, bare Claude 584, Anthropic 23; **393 files changed** (983+/983−); 115 files all-keep (Anthropic API/SDK types, marketplace, accounts, claude.ai, models).
-- Post-gates: remaining `Claude Code` = exactly 15 keep lines (github-app 10, keychain 3, native-host path 1, archive 1); forbidden artifacts (`Skew API/SDK/Opus/account/Code/.ai`, `Cactus API/SDK/account`, style leftovers) = 0; `Skew + Capitalized` bigram audit → all adjudicated (Agent/Chrome/Slack/Git/Web/Milk/Got/Desktop/Chat = ours or Phase-A precedent).
-- Restores after first pass: `Claude AI` service refs ×6, `Claude Enterprise/Team` plan labels, URL-bound `Claude GitHub app` error + review comment, `Claude model family` fact sentence; kept Phase-A-shipped `Set up Skew GitHub Actions` / `Install the Skew Slack app` (data.js) and aligned the engine command descriptions to them.
-- Suites: GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**; bundle gates `official CLI for Claude`=0; live curls: served JS 0 `Claude Code`, `/api/init` `guidance to Skew Agent`, banner `Skew web interface listening`.
+- Post-gates: remaining `Claude Code` = exactly 15 keep lines (github-app 10, keychain 3, native-host path 1, archive 1); forbidden artifacts (`Skye API/SDK/Opus/account/Code/.ai`, `Cactus API/SDK/account`, style leftovers) = 0; `Skye + Capitalized` bigram audit → all adjudicated (Agent/Chrome/Slack/Git/Web/Milk/Got/Desktop/Chat = ours or Phase-A precedent).
+- Restores after first pass: `Claude AI` service refs ×6, `Claude Enterprise/Team` plan labels, URL-bound `Claude GitHub app` error + review comment, `Claude model family` fact sentence; kept Phase-A-shipped `Set up Skye GitHub Actions` / `Install the Skye Slack app` (data.js) and aligned the engine command descriptions to them.
+- Suites: GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**; bundle gates `official CLI for Claude`=0; live curls: served JS 0 `Claude Code`, `/api/init` `guidance to Skye Agent`, banner `Skye web interface listening`.
+
+### 17.7 Skye rename + E/D verification notes (PR #70)
+- **Skye sweep:** three rule classes — `Skew`→`Skye` (1,228 exact), `SKEW`→`SKYE` (200), targeted lowercase (`skye-agent-dist`×7, intent `(?:skye|claude)`, `skye.md`, plan text, simulator prompt, `claude-web-config`→`skye-web-config`); post-gate `Skew|SKEW`=0 and lowercase remainder = exactly the3 `clock skew`/`skews` verb lines.
+- **E:** `git mv` both dirs (node_modules/dist travel along), reference sweep187+135 across41 files with2 protects (`name: clew-code` in render.yaml, `claude-code-cli-web` in package files); gate shows only those4 lines.
+- **D:** fail-loud token table with literal protects (`getClaudeCodeUserAgent`,3 persisted config keys, `ClaudeCodeInternalEvent`) + lookbehind protect `(?<=[/\.])ClaudeCode` for paths/registry/winget (10 hits); phrase table for binary usage (106 hits incl. `claude mcp`×24, `claude --`×32, `claude ssh`×17); teleport.tsx file-scoped `claude/`→`skye/` (6, guarded against `.claude/`);8 `git mv` renames with import paths rewritten by the same tokens. One over-protect miss caught by gate (`REPL.tsx` `SkyeHint` import) and fixed.
+- Remaining standalone `claude` eyeballed = keeps only: intent regex, theme palette keys, tmux socket/registry, shell aliases, `/home/claude`, `.claude`-dir matcher.
+- Suites: GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**; bundle `official CLI for Claude`=0, `You are Skye Agent`×3; live banner `Skye web interface listening`, served JS0 `Skew`/0 `Claude Code`, `/api/init` `# SKYE.md`.
