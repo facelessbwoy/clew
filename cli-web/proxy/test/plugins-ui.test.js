@@ -25,7 +25,9 @@ function makeEl(tag) {
     disabled: false,
     get textContent() {
       if (el._text) return el._text;
-      return el.children.map((c) => (c && c.textContent) || '').join('');
+      if (el.children.length) return el.children.map((c) => (c && c.textContent) || '').join('');
+      // innerHTML-only elements (icon+label buttons) expose tag-stripped markup
+      return String(el._html || '').replace(/<[^>]*>/g, '');
     },
     set textContent(v) {
       el._text = String(v);
@@ -93,7 +95,7 @@ function fakeCatalog() {
       installed: false,
       installs: 1000 - i,
       authorName: 'tester',
-      category: 'test',
+      category: i % 4 < 2 ? 'development' : 'design',
       marketplaceName: 'main',
       sourceLabel: 'main',
       tags: [],
@@ -106,7 +108,10 @@ function fakeCatalog() {
   return {
     plugins,
     installedCount: 0,
-    categories: [],
+    categories: [
+      { name: 'development', label: 'Development', count: 50 },
+      { name: 'design', label: 'Design', count: 50 },
+    ],
     marketplaces: [],
     officialSources: [],
     mcpServers: [],
@@ -305,6 +310,123 @@ test('browse: infinite-scroll sentinel + filter sheet Verified/Community', () =>
       assert.ok(
         !String(filterBtn().className).includes('active'),
         'filter button inactive after clearing'
+      );
+
+      mgr.setOpen(false);
+    } finally {
+      if (prevFetch === undefined) delete globalThis.fetch;
+      else globalThis.fetch = prevFetch;
+    }
+  }));
+
+test('All tab: Categories section → Show all opens the page module; picking a category filters the list', () =>
+  withDom(async () => {
+    const prevFetch = globalThis.fetch;
+    const catalog = fakeCatalog();
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => catalog });
+    try {
+      const { mountPluginsManager } = await import(
+        '../../public/gui/modules/pluginsManager/index.js'
+      );
+      const root = makeEl('div');
+      const mgr = mountPluginsManager(root, {
+        onClose: () => {},
+        onOpenChange: () => {},
+        onPluginsChanged: () => {},
+        onCreateWithClaude: () => {},
+        mcpAuth: null,
+      });
+      mgr.setOpen(true);
+      await new Promise((r) => setImmediate(r));
+      await new Promise((r) => setImmediate(r));
+      let all = walk(root);
+
+      // Home ends with a Categories section header + Show all + inline rows
+      const catSection = all.find(
+        (e) => e.className === 'pl-section' && e.textContent.startsWith('Categories')
+      );
+      assert.ok(catSection, 'home shows the Categories section');
+      const catHead = catSection.children[0];
+      const showAll = catHead.children.find(
+        (c) => String(c.className).split(/\s+/).includes('pl-show-all-btn')
+      );
+      assert.ok(showAll, 'Show all button on the Categories header');
+      assert.ok(showAll.textContent.includes('Show all'), 'Show all label');
+      assert.ok(
+        catSection.children[1] &&
+          walk(catSection.children[1]).some((e) =>
+            String(e.className).split(/\s+/).includes('pl-cat-row')
+          ),
+        'inline category rows under the header'
+      );
+
+      // Show all → separate page module (claude.ai style)
+      showAll.listeners.click[0]();
+      all = walk(root);
+      assert.ok(all.some((e) => e.className === 'pl-cats-page'), 'categories page module rendered');
+      const back = all.find((e) => e.className === 'pl-cats-back');
+      assert.ok(back, 'back link present');
+      assert.ok(back.textContent.includes('Plugins'), '← Plugins back label');
+      assert.equal(
+        all.find((e) => e.className === 'pl-cats-title').textContent,
+        'Categories',
+        'large page title'
+      );
+      assert.equal(
+        all.find((e) => e.className === 'pl-cats-topic').textContent,
+        'Topic',
+        'Topic group label'
+      );
+      const pageRows = all.filter((e) => e.className === 'pl-cat-row');
+      assert.deepEqual(
+        pageRows.map((r) => r.textContent),
+        ['Development', 'Design'],
+        'icon rows list every category'
+      );
+      assert.ok(all.some((e) => e.className === 'pl-search-input'), 'Search input on page');
+      assert.ok(all.some((e) => e.className === 'pl-add-btn'), 'Add ▾ button on page');
+      assert.ok(
+        !all.some((e) => String(e.className).includes('pl-icon-btn')),
+        'no filter icon button on the categories page'
+      );
+
+      // Live search narrows the rows without a full re-render
+      const catSearch = all.find((e) => e.className === 'pl-search-input');
+      catSearch.value = 'des';
+      catSearch.listeners.input[0]();
+      all = walk(root);
+      let rows = all.filter((e) => e.className === 'pl-cat-row');
+      assert.deepEqual(rows.map((r) => r.textContent), ['Design'], 'search narrows the rows');
+      catSearch.value = '';
+      catSearch.listeners.input[0]();
+
+      // Pick a category → page closes, chip + filtered results on the All tab
+      all = walk(root);
+      const designRow = all
+        .filter((e) => e.className === 'pl-cat-row')
+        .find((r) => r.textContent === 'Design');
+      designRow.listeners.click[0]();
+      all = walk(root);
+      assert.ok(!all.some((e) => e.className === 'pl-cats-page'), 'page closed after picking');
+      const chip = all.find((e) => String(e.className).split(/\s+/).includes('pl-filter-chip'));
+      assert.ok(chip, 'category chip in the search bar');
+      assert.equal(chip.textContent, 'Design', 'chip labels the category');
+      assert.equal(
+        all.find((e) => e.className === 'pl-section-title').textContent,
+        'Results (50)',
+        'list filtered by category'
+      );
+
+      // Chip × clears the category → back home with the Categories section
+      chip.listeners.click[0]();
+      all = walk(root);
+      assert.ok(
+        !all.some((e) => String(e.className).split(/\s+/).includes('pl-filter-chip')),
+        'category chip cleared'
+      );
+      assert.ok(
+        all.some((e) => e.className === 'pl-cats-inline'),
+        'home Categories section visible again after clearing'
       );
 
       mgr.setOpen(false);

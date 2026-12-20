@@ -1,7 +1,16 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#63`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#64`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Added (Plugins Categories Section & Page — PR #64)
+- **All tab now ends with a Categories section** (claude.ai style): a `Categories` section header with an ×-less `Show all →` button plus inline icon rows for the top 10 real catalog categories (`/api/plugins/catalog` → `categories`, sorted by count). Tapping a row jumps straight to the plugin list filtered by that category.
+- **`Show all` opens a separate categories page module** — new file `modules/pluginsManager/components/categoriesPage.js`, matching the reference screenshots: `← Plugins` back link, large serif `Categories` title, Search + Add ▾ toolbar (no filter icon), `Topic` group label, and full-width icon+label rows for every category. The search box filters the rows live (local to the page, focus preserved).
+- **Category filtering reuses the filter-chip pattern:** picking a category closes the page, lands on the All tab, and shows an ×-clearable `Design`-style chip in the search bar alongside the existing Verified/Community chips — the chip row is now a `.pl-filter-chips` container so multiple active chips sit side by side (padding measured after attach). `filteredPlugins()` gained a `st.category` check; the filter button also lights up while a category is active.
+- **Module wiring:** `st.categoriesOpen` + `st.category` state; browse view yields to the page module; `hasSubView()`/`closeTop()` include the categories page (Android/back closes it after sheets and detail). Category icons are self-contained in the new module (keyword-matched stroke SVG set + generic tag fallback).
+- **Tests:** `plugins-ui.test.js` gained the end-to-end flow (section header → Show all → page structure → live search → row pick → chip + `Results (50)` → × clear → home) and the fixture now ships two categories; DOM stub `textContent` exposes tag-stripped markup for `innerHTML`-only elements. GUI suite **45/45**.
 
 ## [Unreleased] — 2026-12-18
 
