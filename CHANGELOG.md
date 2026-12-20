@@ -1,9 +1,21 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#66`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#67`). Dates in UTC.
 
 ## [Unreleased] — 2026-12-20
+
+### Changed (Skew Rebrand Phase B — Persona & Prompts — PR #67)
+- **Every model-facing persona now introduces Skew Agent:** `DEFAULT_PREFIX` / resume prefix / `DEFAULT_AGENT_PROMPT` → `You are Skew Agent, Cactus's official CLI for Skew.`; Agent-SDK presets → `You are a Skew agent, built on Anthropic's Claude Agent SDK.` (external SDK name kept); coordinator orchestrator prompt; all built-in sub-agent personas (general-purpose, explore, plan, statusline-setup, guide agent — `You are the Skew guide agent…`).
+- **Product copy rewritten or stripped:**
+  - `/help` line → "Get help with using Skew Agent"
+  - availability answer → `Skew Agent runs in this web app and as a terminal CLI.` (was CLI/desktop/claude.ai-code/IDE list)
+  - fast-mode answer keeps model facts, product name → Skew Agent
+  - **stripped** the Anthropic-internal bug-report tail (ccshare link + Slack `#claude-code-feedback` channel offer) from the feedback recommendation
+  - GitHub-issue format example → `facelessbwoy/clew#100`
+  - auto-mode classifier critique prompt, MCP reset message, hook-eval/stop-condition prompts, undercover phrase rules → Skew Agent
+- **Skills catalog:** `Claude in Chrome` → `Skew in Chrome`, update-config → "Configure the Skew Agent harness…". **Kept** `Claude API` / `Anthropic SDK` / `Claude Agent SDK` / doc & action URLs as external names (same class as model IDs).
+- **Verification:** built bundle gate = **0** occurrences of `official CLI for Claude`, persona present ×3 lines; GUI **45/45** + proxy suite incl. real-dist E2E + Codex E2E **5/5**; live `/api/skills` serves new labels; Phase-B source files show **zero** `Claude Code`.
 
 ### Changed (Skew Rebrand Phase A — Brand Surface — PR #66)
 - **Product rebrand begins: Claude Code → Skew / Claude Code → Skew Agent / Anthropic → Cactus.** Phase A covers every user-visible chrome string:

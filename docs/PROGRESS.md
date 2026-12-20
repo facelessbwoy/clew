@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#66**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#67**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -90,7 +90,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#63** | `3fd953d` | OpenAI Codex plugin support in clew-code: `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` discovery, `{source:'local'}`/`owner` normalization, validate warnings for Codex-only keys (+ E2E suite). |
 | **#64** | `ed2466d` | Plugins Categories section at the All-tab tail (header + Show all → + inline icon rows) opening a **separate categories page module** (← Plugins, title, Search + Add ▾, Topic, full category list); category pick filters the list via a multi-chip `.pl-filter-chips` container. |
 | **#65** | `1c4b829` | Categories page header (back + title + Search/Add toolbar) pinned on scroll via shared `pl-sticky-top` mechanism; page split into `pl-cats-sticky` + `.pl-cats-body`. |
-| **#66** | _this PR_ | **Skew rebrand Phase A (brand surface):** Claude Code → Skew / Skew Agent across titles, sidebar, composer, cards, raw terminal, server banner, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus`. Functional keeps untouched (CLAUDE.md, ANTHROPIC_*, model IDs, identifiers). |
+| **#66** | `b001228` | **Skew rebrand Phase A (brand surface):** Claude Code → Skew / Skew Agent across titles, sidebar, composer, cards, raw terminal, server banner, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus`. Functional keeps untouched (CLAUDE.md, ANTHROPIC_*, model IDs, identifiers). |
+| **#67** | _this PR_ | **Skew rebrand Phase B (persona & prompts):** all system/agent/sub-agent personas → "You are Skew Agent, Cactus's official CLI for Skew"; product copy rewritten (availability, /help, fast mode) + ccshare/Slack feedback tail stripped; skills catalog `Skew in Chrome`/`Skew Agent harness` (external API/SDK names kept). |
 
 ---
 
@@ -512,7 +513,7 @@ Research only, per request:
 
 ### 17.2 Phase plan (6 PRs: A → B → B2 → C → E → D)
 - **A (PR #66, shipped):** brand surface — all visible chrome strings, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus` footer. No Anthropic copyrights existed; third-party notices (Fira Code, js vectors) kept.
-- **B:** persona prompts (`system.ts` DEFAULT_PREFIX → "You are Skew Agent, Cactus's official CLI for Skew"), product-copy strips (ccshare / `#claude-code-feedback` Slack / claude.ai-code availability blurb), skills catalog copy, engine TUI product strings.
+- **B (PR #67, shipped):** persona prompts (`system.ts` DEFAULT_PREFIX → "You are Skew Agent, Cactus's official CLI for Skew"), product-copy strips (ccshare / `#claude-code-feedback` Slack / claude.ai-code availability blurb), skills catalog copy, engine TUI product strings + all built-in sub-agent personas + hook-eval prompts. External names kept: Claude API, Anthropic SDK, Claude Agent SDK, doc/action URLs.
 - **B2:** **SKEW.md** primary + dual-read CLAUDE.md fallback (loaders `config.ts`/`claudemd.ts`, classifier, hooks, settings, doctor), generator body+filename, `Memory (SKEW.md)` label, memory mapping + tests. Own PR (loader entanglement: 63 engine + 10 cli-web files).
 - **C:** logs/errors sweep (`update.ts`, `mcp.tsx`, dialogs), comment sweep (`claude.ai style` → Skew-style).
 - **E:** directory renames `clew-code` → `skew-backend`, `cli-web` → `skew-frontend` (Dockerfile/render.yaml/server spawn/tests/docs-live; Render **service name kept** to preserve URL; audit gate: `rg 'clew-code|cli-web'` → history only).
@@ -523,3 +524,10 @@ Research only, per request:
 - Replacement executed as an audited table (68 rules with expected counts, fail-loud) + broad residual gate; deferred hits confirmed = skills.js (B) + generated CLAUDE.md (B2) only.
 - Suites **45/45** + `proxy.test.js` (real-dist E2E); live checks: both `<title>Skew</title>`, sidebar `<span>Skew</span>`, composer `Message Skew Agent…` ×3, `Welcome to Skew`, zero `Claude Code` in served `app.js`, banner `Skew web interface listening`.
 - Environment restored post branch-switch (cli-web + clew-code `--legacy-peer-deps` installs, `node build.mjs` → 25.9 MB).
+
+### 17.4 Phase B verification notes (PR #67)
+- 28 audited replacements (fail-loud counts) across `system.ts`, `prompts.ts`, `coordinatorMode.ts`, `autoMode.ts`, `mcp.tsx`, 6 built-in agent personas, `execPromptHook.ts`, `execAgentHook.ts`, `undercover.ts`, `skills.js`.
+- Escaping lessons: file bytes for `prompts.ts:452` are single-backslash `\n`; `autoMode` quotes are plain `"` — verify with python `repr()` before writing replacement tables.
+- Bundle gates after `node build.mjs`: `official CLI for Claude` → **0**, `You are Skew Agent` present, `hook in Skew Agent` present.
+- Suites: GUI **45/45**, proxy incl. real-dist E2E, Codex E2E **5/5**; live `/api/skills` shows `Skew in Chrome` + `Skew Agent harness`, `Claude API` kept as external name.
+- Deferred on purpose: 393 `Claude Code` hits in 189 engine files = Phase C (errors/settings descriptions/validate warnings/logs/comments) + D (identifiers) + keeps (github-app action refs, MACRO package URLs, keychain service strings).
