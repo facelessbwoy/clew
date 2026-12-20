@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#63**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#64**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -87,7 +87,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#60** | `d4d4e86` | Single CSS entry point: `styles/base.css` `@import`s all 34 stylesheets; `index.html` reduced to one stylesheet link (+ drift-guard test). |
 | **#61** | `e3cfd52` | Plugins: infinite scroll (sentinel + IntersectionObserver) replacing "Show more"; filter icon opens Verified/Community bottom sheet (old inline filter bar removed). |
 | **#62** | `c299506` | Active filter shown as an ×-clearable chip inside the plugins search bar (claude.ai style). |
-| **#63** | _this PR_ | OpenAI Codex plugin support in clew-code: `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` discovery, `{source:'local'}`/`owner` normalization, validate warnings for Codex-only keys (+ E2E suite). |
+| **#63** | `3fd953d` | OpenAI Codex plugin support in clew-code: `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` discovery, `{source:'local'}`/`owner` normalization, validate warnings for Codex-only keys (+ E2E suite). |
+| **#64** | _this PR_ | Plugins Categories section at the All-tab tail (header + Show all → + inline icon rows) opening a **separate categories page module** (← Plugins, title, Search + Add ▾, Topic, full category list); category pick filters the list via a multi-chip `.pl-filter-chips` container. |
 
 ---
 
@@ -466,3 +467,22 @@ Research only, per request:
   5. claude marketplace+plugin regression → add/install/list unchanged.
 - `cd clew-code && node build.mjs` → `dist/main.js` 25.9 MB (2 pre-existing warnings); `dist/` gitignored; **Render Docker stage 1 rebuilds dist from src** so the layer deploys on merge.
 - GUI suites **44/44** + `proxy.test.js`; live server restarted (new `plugins-api.js`) — `/api/plugins/catalog` → 439 plugins, `warnings: []`.
+
+---
+
+## 15. Plugins Categories Section & Separate Page Module (PR #64)
+
+### 15.1 What was built (matches the uploaded claude.ai screenshots)
+- **All tab tail → Categories section** (`index.js`, `buildBodyContent` home branch): `Categories` section header + `Show all →` button (`.pl-show-all-btn`) + up to 10 inline icon rows (`.pl-cats-inline` → `.pl-cat-row`) from `st.catalog.categories` (`{name,label,count}` sorted by count, `plugins-api.js` `prettyName` labels). Rows sit after the existing sections and before `.pl-catalog-foot`.
+- **Separate module `modules/pluginsManager/components/categoriesPage.js`** (own file, as required): `renderCategoriesPage({categories,onBack,onOpenAdd,onPickCategory})` renders `← Plugins` back, large serif `Categories` title, `.pl-toolbar` Search + Add ▾ (**no filter icon**), `Topic` label, full `.pl-cats-list` of icon+label rows. Search filters rows **locally** (input listener re-renders only the list → focus kept). Exports `renderCategoryRow` + `iconForCategory` (keyword-matched stroke-SVG set + generic tag fallback) reused by the home section.
+- **Navigation/state:** `st.categoriesOpen` + `st.category` in state; browse guard `!st.detailPluginId && !st.categoriesOpen`; the page branch appends `renderCategoriesPage(...)` to the panel scroll; `hasSubView()`/`closeTop()` include the page (close order: sheet → detail → categories page); `pickCategory(c)` closes the page, sets `st.category`, resets `tab:'all'`/`showAllSection`/`listLimit`, and re-renders.
+
+### 15.2 Category filter reuses the chip pattern (multi-chip)
+- `filteredPlugins()` drops non-matching `p.category` first; `hasFilter` includes `st.category` (home ⇄ results switch works); filter button `active` includes it too.
+- Chip block now builds an `activeChips[]` list (category label looked up from `st.catalog.categories`, then Verified/Community) inside one `.pl-filter-chips` container — multiple chips sit side by side in front of the input; each chip's click clears only its own filter (`listLimit=40`, re-render). Post-attach padding measures the **container** (`offsetLeft+offsetWidth+8`).
+- CSS: `plugins.css?v=11` (base.css bump) — `.pl-filter-chips` takes over the absolute positioning, `.pl-filter-chip` becomes a flex pill; plus `.pl-cats-page/-back/-title/-toolbar/-topic/-list`, `.pl-cats-inline`, `.pl-cat-row/-ic/-label`.
+
+### 15.3 Tests & verification
+- `plugins-ui.test.js` **test 3** covers: home Categories header + Show all + inline rows → click opens `.pl-cats-page` (back/`Topic`/rows `['Development','Design']`/Search/Add, **no** `.pl-icon-btn`) → live search narrows rows → row pick → page closes, `.pl-filter-chip` = `Design`, `Results (50)` → × clears → home `.pl-cats-inline` again. Fixture: `category: i%4<2?'development':'design'` + two `categories` entries.
+- DOM stub: `textContent` getter falls back to **tag-stripped `_html`** for innerHTML-only elements (needed for `Show all` label assertions; keeps `chip.textContent === 'Design'` exact).
+- GUI suites **45/45** + `proxy.test.js`; `npm install` re-run after workspace reset (`cli-web` + `clew-code --legacy-peer-deps`), `node build.mjs` → `dist/main.js` 25.9 MB; server restarted → live `/api/plugins/catalog` = 439 plugins / **14 categories** (Development, Productivity, Database, Monitoring, Security, Design, Deployment, Finance, …).

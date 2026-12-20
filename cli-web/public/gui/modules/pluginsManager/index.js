@@ -32,6 +32,7 @@ import {
 } from './components/addMenu.js';
 import { renderMarketplacesModal } from './components/marketplacesSheet.js';
 import { renderFilterSheet } from './components/filterSheet.js';
+import { renderCategoriesPage, renderCategoryRow } from './components/categoriesPage.js';
 
 export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChanged, onCreateWithClaude, mcpAuth }) {
   const st = {
@@ -45,6 +46,8 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     filterOpen: false, // filter bottom sheet open (Verified / Community)
     officialOnly: false,
     communityOnly: false,
+    category: '', // active category slug shown as a chip + filters the list
+    categoriesOpen: false, // full categories page module open (Show all →)
     showAllSection: '', // '' | 'most-used' | 'connectors' | 'knowledge'
     listLimit: 40,
     moreMenuOpen: false,
@@ -292,6 +295,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     const all = (st.catalog && st.catalog.plugins) || [];
     const q = st.query.trim().toLowerCase();
     return all.filter((p) => {
+      if (st.category && p.category !== st.category) return false;
       if (st.tab === 'connectors' && p.kind !== 'connector') return false;
       if (st.tab === 'skills' && p.kind !== 'skill') return false;
       if (st.tab === 'installed' && !p.installed) return false;
@@ -394,6 +398,17 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       st.authBusyServer = '';
       render();
     }
+  }
+
+  // Category row picked from the home section or the categories page:
+  // close the page, land on the All tab with the chip + filtered results.
+  function pickCategory(c) {
+    st.category = c && c.name ? c.name : '';
+    st.categoriesOpen = false;
+    st.showAllSection = '';
+    st.tab = 'all';
+    st.listLimit = 40;
+    render();
   }
 
   async function handleOAuthStart(scopedName) {
@@ -632,7 +647,18 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       }
     }
 
-    if (!st.detailPluginId) {
+    // Separate categories page module (Show all →): full-page category
+    // browser replacing the browse view while open.
+    if (!st.detailPluginId && st.categoriesOpen && st.catalog) {
+      scroll.append(renderCategoriesPage({
+        categories: st.catalog.categories || [],
+        onBack: () => { st.categoriesOpen = false; render(); },
+        onOpenAdd: () => { st.subView = 'add-menu'; render(); },
+        onPickCategory: pickCategory,
+      }));
+    }
+
+    if (!st.detailPluginId && !st.categoriesOpen) {
       // Top Header: Plugins + ... + Close
       const head = document.createElement('header');
       head.className = 'pl-header';
@@ -773,34 +799,47 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       searchInput.addEventListener('blur', () => {
         setTimeout(() => { suggestBox.hidden = true; }, 120);
       });
-      // Active filter chip inside the search bar (claude.ai style):
-      // shows the bottom-sheet filter with an × that clears it.
-      if (st.officialOnly || st.communityOnly) {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'pl-filter-chip';
-        const chipLabel = st.officialOnly ? 'Verified' : 'Community';
-        chip.setAttribute('aria-label', `Clear ${chipLabel} filter`);
-        const chipTxt = document.createElement('span');
-        chipTxt.textContent = chipLabel;
-        const chipX = document.createElement('span');
-        chipX.className = 'pl-filter-chip-x';
-        chipX.innerHTML = ICONS.close;
-        chip.append(chipTxt, chipX);
-        chip.addEventListener('click', () => {
-          st.officialOnly = false;
-          st.communityOnly = false;
-          st.listLimit = 40;
-          render();
-        });
-        searchWrap.append(sIcon, chip, searchInput, suggestBox);
+      // Active filter chips inside the search bar (claude.ai style): the
+      // category chip plus Verified/Community chips, each with an × that
+      // clears only that filter. Rendered as one inline container so they
+      // sit side by side in front of the search input.
+      const activeChips = [];
+      if (st.category) {
+        const catLabel = ((st.catalog && st.catalog.categories) || [])
+          .find((c) => c.name === st.category)?.label || st.category;
+        activeChips.push({ label: catLabel, clear: () => { st.category = ''; } });
+      }
+      if (st.officialOnly) activeChips.push({ label: 'Verified', clear: () => { st.officialOnly = false; } });
+      if (st.communityOnly) activeChips.push({ label: 'Community', clear: () => { st.communityOnly = false; } });
+      if (activeChips.length) {
+        const chips = document.createElement('div');
+        chips.className = 'pl-filter-chips';
+        for (const c of activeChips) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'pl-filter-chip';
+          chip.setAttribute('aria-label', `Clear ${c.label} filter`);
+          const chipTxt = document.createElement('span');
+          chipTxt.textContent = c.label;
+          const chipX = document.createElement('span');
+          chipX.className = 'pl-filter-chip-x';
+          chipX.innerHTML = ICONS.close;
+          chip.append(chipTxt, chipX);
+          chip.addEventListener('click', () => {
+            c.clear();
+            st.listLimit = 40;
+            render();
+          });
+          chips.append(chip);
+        }
+        searchWrap.append(sIcon, chips, searchInput, suggestBox);
       } else {
         searchWrap.append(sIcon, searchInput, suggestBox);
       }
 
       const filterBtn = document.createElement('button');
       filterBtn.type = 'button';
-      filterBtn.className = `pl-icon-btn${(st.filterOpen || st.officialOnly || st.communityOnly) ? ' active' : ''}`;
+      filterBtn.className = `pl-icon-btn${(st.filterOpen || st.officialOnly || st.communityOnly || st.category) ? ' active' : ''}`;
       filterBtn.title = 'Filter plugins';
       filterBtn.setAttribute('aria-label', 'Filter plugins');
       filterBtn.innerHTML = PLUGIN_ICONS.filter;
@@ -872,16 +911,16 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
 
     observeListSentinel();
 
-    // Pad the search input around the filter chip (measure after attach)
-    const fChip = root.querySelector('.pl-filter-chip');
+    // Pad the search input around the filter chips (measure after attach)
+    const fChips = root.querySelector('.pl-filter-chips');
     const sInput = root.querySelector('.pl-search-input');
-    if (fChip && sInput) {
-      const pad = fChip.offsetLeft + fChip.offsetWidth + 8;
+    if (fChips && sInput) {
+      const pad = fChips.offsetLeft + fChips.offsetWidth + 8;
       if (Number.isFinite(pad) && pad > 34) sInput.style.paddingLeft = `${pad}px`;
     }
 
     // Filter bottom sheet — Verified / Community (claude.ai style)
-    if (!st.subView && !st.detailPluginId && st.filterOpen && st.catalog) {
+    if (!st.subView && !st.detailPluginId && !st.categoriesOpen && st.filterOpen && st.catalog) {
         root.append(renderFilterSheet({
           officialOnly: st.officialOnly,
           communityOnly: st.communityOnly,
@@ -1098,7 +1137,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
       slot.append(wb);
     }
 
-    const hasFilter = Boolean(st.query.trim() || st.officialOnly || st.communityOnly);
+    const hasFilter = Boolean(st.query.trim() || st.category || st.officialOnly || st.communityOnly);
     const isHome = st.tab === 'all' && !hasFilter && !st.showAllSection;
 
     if (isHome) {
@@ -1141,6 +1180,38 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
         slot.append(renderSection('Knowledge work', knowledge, {
           onShowAll: () => { st.showAllSection = 'knowledge'; render(); },
         }));
+      }
+
+      // Categories section (claude.ai style): header + Show all → opens the
+      // separate categories page module; rows below jump straight to the
+      // filtered list for that category.
+      const cats = (st.catalog && st.catalog.categories) || [];
+      if (cats.length) {
+        const catSec = document.createElement('section');
+        catSec.className = 'pl-section';
+        const catHead = document.createElement('div');
+        catHead.className = 'pl-section-head';
+        const catTitle = document.createElement('h3');
+        catTitle.className = 'pl-section-title';
+        catTitle.textContent = 'Categories';
+        catHead.append(catTitle);
+        const catShow = document.createElement('button');
+        catShow.type = 'button';
+        catShow.className = 'pl-show-all-btn';
+        catShow.innerHTML = `<span>Show all</span>${PLUGIN_ICONS.arrowRight}`;
+        catShow.addEventListener('click', () => {
+          st.categoriesOpen = true;
+          render();
+        });
+        catHead.append(catShow);
+        catSec.append(catHead);
+        const catRows = document.createElement('div');
+        catRows.className = 'pl-cats-inline';
+        for (const c of cats.slice(0, 10)) {
+          catRows.append(renderCategoryRow(c, { onClick: pickCategory }));
+        }
+        catSec.append(catRows);
+        slot.append(catSec);
       }
 
       const foot = document.createElement('div');
@@ -1252,10 +1323,11 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     handleOAuthComplete,
     refresh: () => loadCatalog(true),
     isOpen: () => st.open,
-    hasSubView: () => Boolean(st.subView || st.detailPluginId),
+    hasSubView: () => Boolean(st.subView || st.detailPluginId || st.categoriesOpen),
     closeTop: () => {
       if (st.subView) { st.subView = null; render(); return true; }
       if (st.detailPluginId) { st.detailPluginId = null; st.detailData = null; render(); return true; }
+      if (st.categoriesOpen) { st.categoriesOpen = false; render(); return true; }
       return false;
     },
   };
