@@ -1,5 +1,5 @@
 /**
- * Interactive UI for Claude Code's `AskUserQuestion` tool (`can_use_tool` protocol).
+ * Interactive UI for Skew Agent's `AskUserQuestion` tool (`can_use_tool` protocol).
  * Built strictly from the tool's real schema in clew-code/src/tools/AskUserQuestionTool/:
  * - 1–4 questions with short `header` chips, progress tabs, and Prev/Next/Submit flow
  * - Single-select (radio) or multiSelect (checkbox, comma-separated answers)

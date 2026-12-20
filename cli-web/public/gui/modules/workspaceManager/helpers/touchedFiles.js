@@ -1,5 +1,5 @@
 /**
- * Extracts workspace files touched by Claude Code (Write / Edit / Read) from the active chat.
+ * Extracts workspace files touched by Skew Agent (Write / Edit / Read) from the active chat.
  * Normalizes paths relative to session.cwd so they link cleanly with /api/workspace/*.
  */
 const ACTION_RANK = { write: 3, edit: 2, read: 1 };

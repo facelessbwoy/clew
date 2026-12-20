@@ -40,7 +40,7 @@ function resolveModel(requestedModel, ctx = {}) {
   const req = String(requestedModel || '').trim();
   const fallback = getDefaultModel();
   if (!req || req === 'default') return fallback;
-  // Map Anthropic model aliases / Claude IDs that Claude Code sends internally
+  // Map Anthropic model aliases / Claude IDs that Skew Agent sends internally
   if (/^(haiku|sonnet|opus)$/i.test(req) || /^claude-/i.test(req)) {
     return fallback;
   }

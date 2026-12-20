@@ -1,6 +1,6 @@
 /**
  * Screenshot-matched slide-over sidebar:
- * Anthropic spark + "Claude Code", close toggle, New chat / Search / Tools,
+ * Skew spark + "Skew Agent", close toggle, New chat / Search / Tools,
  * grouped chat history (Today / Yesterday / Earlier) with ··· Rename/Delete,
  * and pinned Settings + Buddy / CLI footer.
  */

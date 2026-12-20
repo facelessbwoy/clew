@@ -1624,7 +1624,7 @@ export function isOverageProvisioningAllowed(): boolean {
   const accountInfo = getOauthAccountInfo()
   const billingType = accountInfo?.billingType
 
-  // Must be a Claude subscriber with a supported subscription type
+  // Must be a Skew subscriber with a supported subscription type
   if (!isClaudeAISubscriber() || !billingType) {
     return false
   }

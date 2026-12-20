@@ -572,7 +572,7 @@
   white-space: nowrap;
 }
 
-/* Full categories page (claude.ai style) — header block pins on scroll */
+/* Full categories page (Skew style) — header block pins on scroll */
 .pl-cats-page {
   padding: 0;
 }
@@ -1520,7 +1520,7 @@
   height: 38px;
 }
 
-/* Active filter chips inside the search bar (claude.ai style): a floating
+/* Active filter chips inside the search bar (Skew style): a floating
    container holds the category chip plus Verified/Community chips side by
    side in front of the search input. */
 .pl-filter-chips {

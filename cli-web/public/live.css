@@ -377,7 +377,7 @@ html, body {
   background: var(--accent);
 }
 
-/* Settings view — flat Anthropic design language */
+/* Settings view — flat Skew design language */
 .settings-scroll {
   flex: 1;
   min-height: 0;

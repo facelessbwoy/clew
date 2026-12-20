@@ -839,7 +839,7 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         const repo = src.source === 'github' ? src.repo : (src.source === 'git' ? parseGitHubOwnerRepo(src.url) : null);
         let manifest = null;
         if (info.installLocation) {
-          // Claude-native manifest first, then Codex (.agents/plugins/)
+          // Skew-native manifest first, then Codex (.agents/plugins/)
           manifest =
             safeReadJson(
               path.join(info.installLocation, '.claude-plugin', 'marketplace.json'),
@@ -1577,7 +1577,7 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
         return true;
       }
 
-      // POST /api/plugins/create — scaffold real Claude Code plugin & install locally
+      // POST /api/plugins/create — scaffold real Skew Agent plugin & install locally
       if (pathname === '/api/plugins/create' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const slug = sanitizeSlug(body.name);

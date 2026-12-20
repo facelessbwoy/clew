@@ -270,7 +270,7 @@ async function run() {
       assert.ok(String(parsed.result || '').includes('Tool result received'), `Unexpected result: ${parsed.result}`);
       // Verify the tool_result actually round-tripped back to NIM
       const sawToolRole = mock.recorded.some((r) => Array.isArray(r.body.messages) && r.body.messages.some((m) => m.role === 'tool'));
-      assert.ok(sawToolRole, 'Expected Claude Code Read tool_result to round-trip as role:"tool" to mock NIM');
+      assert.ok(sawToolRole, 'Expected Skew Agent Read tool_result to round-trip as role:"tool" to mock NIM');
       console.log('E2E REAL dist/main.js -> /proxy/nim -> mock NIM TOOL-CALL ROUND-TRIP PASSED:', parsed.result);
     } else {
       console.log('SKIPPED E2E dist/main.js (not built)');

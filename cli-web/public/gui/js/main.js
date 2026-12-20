@@ -1,5 +1,5 @@
 /**
- * Entry point for the modular Claude Code Chat GUI (/gui/).
+ * Entry point for the modular Skew Agent Chat GUI (/gui/).
  * Coordinates theme switching, localStorage chat history, sidebar drawer,
  * folder inspector, header popover, floating composer, and /ws/stdio transport.
  */
@@ -528,7 +528,7 @@ const transcript = mountTranscript(document.getElementById('gui-transcript'), {
 
 // Lightweight spinner animation: updates glyphs, main turn elapsed time, AND
 // running sub-agent card timers in-place (zero full re-renders), and rotates
-// Claude Code thinking verbs every ~4.5s while a turn is active.
+// Skew Agent thinking verbs every ~4.5s while a turn is active.
 let spinnerFrameTimer = null;
 let spinnerVerbTimer = null;
 let spinnerFrameIdx = 0;

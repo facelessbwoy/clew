@@ -627,7 +627,7 @@ async function planLocalAgentTurn(prompt, mode) {
       ],
       response:
         `From \`clew-code/README.md\` and \`src/utils/undercover.ts\`:\n\n` +
-        `- **Undercover Mode** — strips internal model codenames and Anthropic-internal clues when employees contribute to public repos.\n` +
+        `- **Undercover Mode** — strips internal model codenames and Cactus-internal clues when employees contribute to public repos.\n` +
         `- **KAIROS** — proactive assistant mode gated behind \`feature('KAIROS')\` (156 references in \`src/\`).\n` +
         `- **ULTRAPLAN** — offloads complex planning to a remote session (10 feature-flag references in \`src/\`).\n\n` +
         `Try \`@clew-code/src/utils/undercover.ts\` or ask me to search any term!`,
@@ -689,7 +689,7 @@ async function planLocalAgentTurn(prompt, mode) {
       response:
         mode === 'plan'
           ? `I'm currently in **Plan Mode** (\`⏸ plan mode on\`), so I won't modify files yet.\n\nPress \`shift+tab\` to cycle modes, or run \`/init\` to generate a real \`SKEW.md\` with an interactive Write permission prompt.`
-          : `I checked the workspace in local simulator mode (no live LLM API key is configured, so arbitrary code edits aren't synthesized by Claude). You can still:\n\n- Run **real** shell commands with \`!command\` (e.g. \`!ls -la\`, \`!git log -n 3\`)\n- Generate a real \`SKEW.md\` via \`/init\` (with interactive approval + colored diff)\n- Read and search any file in \`clew-code/src/\` using \`@path\` or \`search <term>\``,
+          : `I checked the workspace in local simulator mode (no live LLM API key is configured, so arbitrary code edits aren't synthesized by Skew). You can still:\n\n- Run **real** shell commands with \`!command\` (e.g. \`!ls -la\`, \`!git log -n 3\`)\n- Generate a real \`SKEW.md\` via \`/init\` (with interactive approval + colored diff)\n- Read and search any file in \`clew-code/src/\` using \`@path\` or \`search <term>\``,
     };
   }
 

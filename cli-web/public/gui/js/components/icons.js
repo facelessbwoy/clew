@@ -1,6 +1,6 @@
 /**
  * Compact crisp SVG icon library matching Anthropic's stroke style and the
- * screenshot layout (sidebar toggle, Anthropic spark, actions, tool icons, theme).
+ * screenshot layout (sidebar toggle, Skew spark, actions, tool icons, theme).
  */
 export const ICONS = Object.freeze({
   brand: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">

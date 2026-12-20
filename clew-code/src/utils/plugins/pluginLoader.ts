@@ -1,7 +1,7 @@
 /**
  * Plugin Loader Module
  *
- * This module is responsible for discovering, loading, and validating Claude Code plugins
+ * This module is responsible for discovering, loading, and validating Skew Agent plugins
  * from various sources including marketplaces and git repositories.
  *
  * NPM packages are also supported but must be referenced through marketplaces - the marketplace
@@ -997,7 +997,7 @@ export async function cachePlugin(
   const claudeManifestPath = join(tempPath, '.claude-plugin', 'plugin.json')
   const codexManifestPath = join(tempPath, '.codex-plugin', 'plugin.json')
   const legacyManifestPath = join(tempPath, 'plugin.json')
-  // Claude-native manifest first, then Codex (.codex-plugin/plugin.json)
+  // Skew-native manifest first, then Codex (.codex-plugin/plugin.json)
   const manifestPath = (await pathExists(claudeManifestPath))
     ? claudeManifestPath
     : (await pathExists(codexManifestPath))
@@ -1383,7 +1383,7 @@ export async function createPluginFromPath(
 
   // Step 1: Load or create the plugin manifest
   // This provides metadata about the plugin (name, version, etc.)
-  // Claude-native .claude-plugin first, then Codex .codex-plugin
+  // Skew-native .claude-plugin first, then Codex .codex-plugin
   const manifestPath =
     (await findPluginManifestPath(pluginPath)) ??
     join(pluginPath, '.claude-plugin', 'plugin.json')
@@ -2257,7 +2257,7 @@ async function loadPluginFromMarketplaceEntry(
     // Always copy local plugins to versioned cache
     try {
       // Try to load manifest from plugin directory to check for version field first
-      // (Claude .claude-plugin, then Codex .codex-plugin)
+      // (Skew .claude-plugin, then Codex .codex-plugin)
       const manifestPath =
         (await findPluginManifestPath(sourcePluginPath)) ??
         join(sourcePluginPath, '.claude-plugin', 'plugin.json')
@@ -2456,7 +2456,7 @@ async function finishLoadingPluginFromPath(
   const errors: PluginError[] = []
 
   // Check if plugin.json exists to determine if we should use marketplace
-  // manifest (Claude .claude-plugin or Codex .codex-plugin both count)
+  // manifest (Skew .claude-plugin or Codex .codex-plugin both count)
   const hasManifest = (await findPluginManifestPath(pluginPath)) !== null
 
   const { plugin, errors: pluginErrors } = await createPluginFromPath(

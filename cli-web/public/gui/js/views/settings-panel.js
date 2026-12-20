@@ -1,5 +1,5 @@
 /**
- * Claude.ai-style Settings sheet:
+ * Skew-style Settings sheet:
  * - Header: back ‹ | centered title | × close (Escape also closes)
  * - Sectioned rows: label + muted description + control beneath, hairline dividers
  * - Sections: Appearance · Model · Notifications · API access (no Account — no user mgmt yet)

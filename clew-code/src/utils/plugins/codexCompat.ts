@@ -1,20 +1,20 @@
 /**
  * OpenAI Codex plugin compatibility.
  *
- * Codex (v0.117+, March 2026) and Claude Code share the same plugin
+ * Codex (v0.117+, March 2026) and Skew Agent share the same plugin
  * design: identical component layout (skills/, commands/, agents/,
  * hooks/, .mcp.json), identical './'-prefixed relative paths, and a
- * marketplace.json entry schema that Codex reads from Claude repos
+ * marketplace.json entry schema that Codex reads from Skew repos
  * natively. This module bridges the only remaining differences:
  *
- * | Claude Code                  | OpenAI Codex                      |
+ * | Skew Agent                  | OpenAI Codex                      |
  * |------------------------------|-----------------------------------|
  * | .claude-plugin/plugin.json   | .codex-plugin/plugin.json         |
  * | .claude-plugin/marketplace.json | .agents/plugins/marketplace.json |
  * | entry source "./path"        | entry source {source:"local",path}|
  *   (normalized in PluginSourceSchema)
  *
- * Discovery always prefers the Claude-native path first, so existing
+ * Discovery always prefers the Skew-native path first, so existing
  * plugins behave exactly as before; Codex paths are pure fallbacks.
  */
 import { join } from 'path'
@@ -66,7 +66,7 @@ export async function findMarketplaceManifestPath(
   return null
 }
 
-/** Whether a directory name is a plugin-manifest container (Claude or Codex). */
+/** Whether a directory name is a plugin-manifest container (Skew or Codex). */
 export function isPluginManifestDirName(dirName: string): boolean {
   return dirName === '.claude-plugin' || dirName === CODEX_MANIFEST_DIR
 }

@@ -471,7 +471,7 @@ export function mountComposer(root, {
       submit();
       return;
     }
-    // Mirrors Claude Code REPL: ArrowUp at start of empty input pops queued messages for editing.
+    // Mirrors Skew Agent REPL: ArrowUp at start of empty input pops queued messages for editing.
     if (e.key === 'ArrowUp' && !input.value && queuedItems.length > 0 && onPopQueue) {
       e.preventDefault();
       onPopQueue('');

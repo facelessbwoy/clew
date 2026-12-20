@@ -1,5 +1,5 @@
 /**
- * Dynamic permission card driven directly by Claude Code's real `can_use_tool` payload:
+ * Dynamic permission card driven directly by Skew Agent's real `can_use_tool` payload:
  * - Renders real diffs for Write (via /api/tool/file-raw), Edit, and MultiEdit inputs
  * - Shows clean command block for Bash and key/value params for other tools (+ collapsible Raw JSON)
  * - Builds action options dynamically from `permission_suggestions[]` (updatedPermissions)
@@ -255,7 +255,7 @@ export function renderPermissionCard(item, onDecision) {
   header.append(titleEl, badge);
   card.append(header);
 
-  // Real protocol metadata lines (rendered only when provided by Claude Code)
+  // Real protocol metadata lines (rendered only when provided by Skew Agent)
   for (const text of [item.description, item.decisionReason, item.blockedPath ? `Path: ${item.blockedPath}` : '']) {
     if (!text) continue;
     const meta = document.createElement('div');
@@ -374,7 +374,7 @@ export function renderPermissionCard(item, onDecision) {
 
   card.append(options);
 
-  // Optional feedback ("No, tell Claude what to do differently") + Deny & stop
+  // Optional feedback ("No, tell Skew what to do differently") + Deny & stop
   const footRow = document.createElement('div');
   footRow.className = 'perm-foot-row';
 

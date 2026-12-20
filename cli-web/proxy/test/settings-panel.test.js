@@ -1,6 +1,6 @@
 'use strict';
 
-// Settings sheet tests: claude.ai-style sectioned panel with instant apply.
+// Settings sheet tests: Skew-style sectioned panel with instant apply.
 // Uses a minimal DOM stub (same approach as gui-markdown tool-card tests).
 
 const assert = require('node:assert/strict');
@@ -89,7 +89,7 @@ const DEFAULT_PREFS = {
   notifyPermission: false,
 };
 
-test('settings panel renders claude.ai-style sections with live controls', async () => {
+test('settings panel renders Skew-style sections with live controls', async () => {
   const prevDoc = globalThis.document;
   const prevFetch = globalThis.fetch;
   const prevNotif = globalThis.Notification;
