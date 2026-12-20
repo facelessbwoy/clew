@@ -7,7 +7,7 @@
   font-size: 10.5px;
   font-weight: 600;
   background: var(--surface-press, rgba(255, 255, 255, 0.08));
-  color: var(--fg-dim, #9a9891);
+  color: var(--fg-dim, #7e8ca8);
 }
 
 .wm-img-viewer,
@@ -42,7 +42,7 @@
 .wm-media-name {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -50,7 +50,7 @@
 
 .wm-media-info {
   font-size: 11px;
-  color: var(--fg-dim, #9a9891);
+  color: var(--fg-dim, #7e8ca8);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -71,7 +71,7 @@
   border-radius: 7px;
   border: 1px solid var(--rule, rgba(255, 255, 255, 0.12));
   background: var(--surface-elevated, rgba(255, 255, 255, 0.04));
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
   font-size: 11.5px;
   text-decoration: none;
   cursor: pointer;
@@ -146,7 +146,7 @@ html[data-theme="light"] .wm-pdf-pill {
 .wm-pdf-page-ind {
   font-family: var(--mono);
   font-size: 11px;
-  color: var(--fg-dim, #9a9891);
+  color: var(--fg-dim, #7e8ca8);
   padding: 0 4px;
   white-space: nowrap;
 }
@@ -185,7 +185,7 @@ html[data-theme="light"] .wm-pdf-pill {
 
 .wm-pdf-page-label {
   font-size: 11px;
-  color: var(--fg-dim, #9a9891);
+  color: var(--fg-dim, #7e8ca8);
 }
 
 .wm-pdf-status,
@@ -193,7 +193,7 @@ html[data-theme="light"] .wm-pdf-pill {
   padding: 28px 16px;
   text-align: center;
   font-size: 13px;
-  color: var(--fg-dim, #9a9891);
+  color: var(--fg-dim, #7e8ca8);
 }
 
 .wm-pdf-error {
@@ -719,13 +719,13 @@ html[data-theme="light"] .wm-nb-viewer {
 .wm-doc-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
   word-break: break-word;
 }
 
 .wm-doc-meta {
   font-size: 12px;
-  color: var(--fg-dim, #9a9891);
+  color: var(--fg-dim, #7e8ca8);
   line-height: 1.45;
 }
 
@@ -742,6 +742,6 @@ html[data-theme="light"] .wm-nb-viewer {
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;
-  background: var(--accent, #d97757);
+  background: var(--accent, #4c9aff);
   color: #fff;
 }

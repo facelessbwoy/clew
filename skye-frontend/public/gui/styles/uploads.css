@@ -10,8 +10,8 @@
 }
 
 .composer-box.upl-drop-active {
-  border-color: var(--accent, #d97757);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #d97757) 28%, transparent);
+  border-color: var(--accent, #4c9aff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4c9aff) 28%, transparent);
 }
 
 /* Inline validation / upload error notice */
@@ -135,14 +135,14 @@ html[data-theme="light"] .upl-error-bar {
   justify-content: center;
   border: 0;
   border-radius: 999px;
-  background: rgba(20, 20, 19, 0.72);
+  background: rgba(14, 26, 47, 0.72);
   backdrop-filter: blur(4px);
-  color: #faf9f5;
+  color: #f6efe3;
   cursor: pointer;
 }
 
 .upl-img-rm:hover {
-  background: rgba(20, 20, 19, 0.92);
+  background: rgba(14, 26, 47, 0.92);
 }
 
 /* Composer & Sent Non-Image File Cards (Manus style) */
@@ -156,7 +156,7 @@ html[data-theme="light"] .upl-error-bar {
   border-radius: 14px;
   border: 1px solid var(--rule-strong, rgba(255, 255, 255, 0.12));
   background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
   text-decoration: none;
   overflow: hidden;
   min-width: 0;
@@ -187,7 +187,7 @@ html[data-theme="light"] .upl-error-bar {
 
 .upl-file-card.is-clickable:focus-visible,
 .msg-file-card.is-clickable:focus-visible {
-  outline: 2px solid var(--accent, #d97757);
+  outline: 2px solid var(--accent, #4c9aff);
   outline-offset: 2px;
 }
 
@@ -227,7 +227,7 @@ html[data-theme="light"] .upl-error-bar {
 .upl-card-name {
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -235,7 +235,7 @@ html[data-theme="light"] .upl-error-bar {
 
 .upl-card-sub {
   font-size: 11.5px;
-  color: var(--fg-dim, #9a9891);
+  color: var(--fg-dim, #7e8ca8);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -256,13 +256,13 @@ html[data-theme="light"] .upl-error-bar {
   border: 0;
   border-radius: 999px;
   background: var(--surface-press, rgba(255, 255, 255, 0.1));
-  color: var(--fg-muted, #c4c2ba);
+  color: var(--fg-muted, #a9b4c8);
   cursor: pointer;
 }
 
 .upl-card-rm:hover {
   background: var(--rule-hover, rgba(255, 255, 255, 0.2));
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
 }
 
 .upl-chip-progress {
@@ -276,7 +276,7 @@ html[data-theme="light"] .upl-error-bar {
 
 .upl-chip-progress-fill {
   height: 100%;
-  background: var(--accent, #d97757);
+  background: var(--accent, #4c9aff);
   transition: width 0.12s linear;
 }
 
@@ -345,7 +345,7 @@ html[data-theme="light"] .upl-error-bar {
 
 .msg-file-card {
   flex: 0 0 auto;
-  background: var(--surface, #1f1e1d);
+  background: var(--surface, #14233d);
   padding: 10px 14px 10px 11px;
   min-width: 210px;
   max-width: 260px;
@@ -383,7 +383,7 @@ html[data-theme="light"] .upl-error-bar {
 .upl-lightbox-title {
   font-size: 13px;
   font-weight: 500;
-  color: #f5f4ef;
+  color: #f6efe3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -402,7 +402,7 @@ html[data-theme="light"] .upl-error-bar {
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.08);
-  color: #f5f4ef;
+  color: #f6efe3;
   font-size: 12.5px;
   text-decoration: none;
   cursor: pointer;
@@ -458,7 +458,7 @@ html[data-theme="light"] .upl-kind-badge.pdf { background: rgba(200, 48, 38, 0.1
   padding: 0 2px;
   font-size: 12px;
   line-height: 1.3;
-  color: var(--fg-dim, #9a9891);
+  color: var(--fg-dim, #7e8ca8);
 }
 
 .upl-text-limit-bar[hidden] {

@@ -7,8 +7,8 @@ import type { Color, TextStyles } from './styles.js'
  * COLORTERM=truecolor. chalk's supports-color doesn't recognize
  * TERM_PROGRAM=vscode (it only knows iTerm.app/Apple_Terminal), so it falls
  * through to the -256color regex → level 2. At level 2, chalk.rgb()
- * downgrades to the nearest 6×6×6 cube color: rgb(215,119,87) (Skye
- * orange) → idx 174 rgb(215,135,135) — washed-out salmon.
+ * downgrades to the nearest 6×6×6 cube color: rgb(76,154,255) (Skye
+ * blue) → idx 75 rgb(51,153,255) — off-hue.
  *
  * Gated on level === 2 (not < 3) to respect NO_COLOR / FORCE_COLOR=0 —
  * those yield level 0 and are an explicit "no colors" request. Desktop VS

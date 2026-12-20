@@ -10,7 +10,7 @@
 }
 
 /* Rarity palette tokens matching skye-backend/src/buddy/types.ts */
-[data-rarity="common"] { --buddy-color: var(--fg-muted, #9a9891); }
+[data-rarity="common"] { --buddy-color: var(--fg-muted, #7e8ca8); }
 [data-rarity="uncommon"] { --buddy-color: #46a758; }
 [data-rarity="rare"] { --buddy-color: #3b82d6; }
 [data-rarity="epic"] { --buddy-color: #9b6fe0; }
@@ -166,9 +166,9 @@
   max-width: min(290px, calc(100vw - 44px));
   padding: 6px 11px;
   border-radius: 12px 12px 4px 12px;
-  background: var(--surface, #1f1e1d);
+  background: var(--surface, #14233d);
   border: 1px solid var(--buddy-color, var(--rule-strong));
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
   font-size: 11.5px;
   line-height: 1.35;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
@@ -234,7 +234,7 @@
   max-width: 440px;
   max-height: 88dvh;
   overflow-y: auto;
-  background: var(--surface, #1f1e1d);
+  background: var(--surface, #14233d);
   border: 1px solid var(--rule-strong, rgba(255, 255, 255, 0.14));
   border-radius: 20px 20px 0 0;
   padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px));
@@ -262,7 +262,7 @@
   margin: 0;
   font-size: 18px;
   font-weight: 600;
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -363,7 +363,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 11px;
-  background: var(--surface, #1f1e1d);
+  background: var(--surface, #14233d);
   border: 1px solid var(--rule, rgba(255, 255, 255, 0.1));
   color: var(--fg-muted);
 }
@@ -435,7 +435,7 @@
   appearance: none;
   border: 1px solid var(--rule-strong, rgba(255, 255, 255, 0.14));
   background: var(--surface-subtle, rgba(255, 255, 255, 0.05));
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
   border-radius: 10px;
   padding: 9px 8px;
   font-size: 12.5px;
@@ -448,8 +448,8 @@
 }
 
 .buddy-btn.primary {
-  background: var(--accent, #d97757);
-  border-color: var(--accent, #d97757);
+  background: var(--accent, #4c9aff);
+  border-color: var(--accent, #4c9aff);
   color: #fff;
 }
 
@@ -481,13 +481,13 @@
   border-radius: 10px;
   border: 1px solid var(--rule-strong, rgba(255, 255, 255, 0.14));
   background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
   font-size: 12px;
 }
 
 .buddy-sheet-status {
   font-size: 11.5px;
-  color: var(--accent, #d97757);
+  color: var(--accent, #4c9aff);
   text-align: center;
 }
 

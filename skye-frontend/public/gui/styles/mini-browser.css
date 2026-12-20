@@ -96,7 +96,7 @@
 }
 
 .mb-addr-dot.live { background: var(--ok); }
-.mb-addr-dot.loading { background: var(--accent); }
+.mb-addr-dot.loading { background: var(--bloom); }
 .mb-addr-dot.error { background: var(--err); }
 
 .mb-addr-input {

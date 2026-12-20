@@ -217,9 +217,9 @@ export function mountSettingsPanel(root, { getPrefs, onThemePreview, onPrefsChan
 
     const fontSelect = createCustomSelect({
       label: 'Font',
-      value: prefs.uiFont || 'anthropic',
+      value: prefs.uiFont || 'skye',
       options: [
-        { value: 'anthropic', label: 'Anthropic', hint: 'Anthropic Sans + Serif headings' },
+        { value: 'skye', label: 'Skye', hint: 'Inter + Newsreader headings' },
         { value: 'system', label: 'System', hint: 'Device UI font' },
         { value: 'mono', label: 'Monospace', hint: 'Code-style everywhere' },
       ],

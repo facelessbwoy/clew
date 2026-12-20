@@ -1,7 +1,15 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#70`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#71`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Changed (Skye Brand Color System — PR #71)
+- **Anthropic exact-copy colors removed, Skye palette installed:** `gui/styles/tokens.css` rewritten from "Exact Anthropic warm design tokens" to the Skye system — **Skye Blue `#4C9AFF`** (accent/fill/buttons/focus), **Midnight `#0E1A2F`** (dark bg + text on light), **Sand `#F6EFE3`** (text on dark), **Dune `#C9BBA3`** (strong borders), Cactus `#2F7D5B` success, **Bloom `#F27B5B`** working dot, plus the UI roles (light page `#FBF8F3`, surfaces `#F6EFE3`/`#FFFFFF`, borders `#E5DAC6`, user bubble `#1B2E4F`/`#E3EEFF`, code `#0A1424`, per-mode success/warning/error). Contrast rules enforced: links on light use deep **`#1A63C7`** (Skye Blue ≈2.7:1 on cream), buttons use **Midnight text on Skye Blue** (≈6.1:1), **light hover darkens `#3B87EB` / dark hover lightens `#6AAEFF`**, warning-on-light darkened to `#92600F` for AA text.
+- **Full-stack sync (one palette everywhere):** GUI component fallbacks across 9 stylesheets, `live.css` root tokens, xterm theme (`live.js` cursor → Skye Blue, selection → navy), `styles.css` `:root` defaults, `data.js` **all 6 themes** + backend `theme.ts` source of truth (`claude`/`claudeShimmer`/`clawd_body`/`briefLabelClaude` → per-mode blue; daltonized = CVD-safe blue; ANSI = `ansi:blueBright`), `heatmap.ts` `claudeOrange`→`skyeBlue` `#4c9aff`, file-icon palette (json→blue, md→`#a9b4c8`), both `theme-color` metas → `#0E1A2F`/`#FBF8F3` (inline + runtime updater). Font stacks drop `Anthropic Sans/Serif/Mono`, Styrene, Tiempos — Inter + Newsreader + JetBrains Mono remain (all vendored locally); Settings → Font option `Anthropic` → **`Skye`** (value `skye`; legacy stored `anthropic` renders the identical default stack, no reload). New `--bloom` token drives the agent-working dots (header busy, mini-browser loading).
+- **Kept deliberately:** semantic category colors (PDF/zip/rarity/tone badges), generic syntax hues, terminal neutral grays, `provider: 'anthropic'` API id, `CLAUDE_*` keys; light-mode code blocks stay light (`#F6EFE3`) so the light syntax set remains readable (spec's always-dark code would strand it).
+- **Verification:** engine build (2 warnings), GUI **46/46** (css-entry integrity: 9 `?v` bumps, no orphan/duplicate imports), proxy real-dist E2E, Codex E2E **5/5**; residual gate = **0** (`215,119,87`, `#d97757`, `#d77757`, `#c6613f`, `#faf9f5`, `#f0efe9`, `Anthropic Sans/Serif/Mono`, `Styrene`, `Tiempos`, `Skye orange`, `claudeOrange`); live: served `tokens.css` 15×Skye/0 coral, `data.js` 8×`rgb(76,154,255)`/0 coral, `theme-color #0e1a2f`, font option `Skye`.
 
 ## [Unreleased] — 2026-12-20
 
