@@ -130,7 +130,7 @@
   flex-shrink: 0;
 }
 .hdr-dot.live { background: var(--ok); }
-.hdr-dot.busy { background: var(--accent); }
+.hdr-dot.busy { background: var(--bloom); }
 .hdr-dot.dead { background: var(--err); }
 
 /* Header title dropdown popover */

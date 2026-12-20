@@ -20,7 +20,7 @@ export const DEFAULT_PREFS = Object.freeze({
   notifyFinished: false, // browser notification when a reply finishes
   notifyPermission: false, // browser notification for questions/permission prompts
   textSize: 'auto', // 'auto' | 'sm' | 'lg' | 'xl' — GUI transcript text scale (claude-style)
-  uiFont: 'anthropic', // 'anthropic' | 'system' | 'mono' — UI font stack
+  uiFont: 'skye', // 'skye' | 'system' | 'mono' — UI font stack
 });
 
 export function loadPrefs() {
@@ -55,7 +55,7 @@ export function applyTheme(themePref) {
   const resolved = resolveTheme(themePref);
   document.documentElement.dataset.theme = resolved;
   const meta = document.getElementById('meta-theme-color');
-  if (meta) meta.setAttribute('content', resolved === 'light' ? '#faf9f5' : '#141413');
+  if (meta) meta.setAttribute('content', resolved === 'light' ? '#fbf8f3' : '#0e1a2f');
 }
 
 const TEXT_SCALES = { sm: 0.92, auto: 1, lg: 1.14, xl: 1.28 };
@@ -69,5 +69,5 @@ export function applyTypography(textSize, uiFont) {
   if (typeof document === 'undefined') return;
   const scale = TEXT_SCALES[textSize] || 1;
   document.documentElement.style.setProperty('--text-scale', String(scale));
-  document.documentElement.dataset.font = uiFont || 'anthropic';
+  document.documentElement.dataset.font = uiFont || 'skye';
 }

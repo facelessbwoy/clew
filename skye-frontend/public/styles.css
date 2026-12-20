@@ -15,8 +15,8 @@
   --inverseText: rgb(0, 0, 0);
   --inactive: rgb(153, 153, 153);
   --subtle: rgb(80, 80, 80);
-  --claude: rgb(215, 119, 87);
-  --claudeShimmer: rgb(235, 159, 127);
+  --claude: rgb(76, 154, 255);
+  --claudeShimmer: rgb(125, 182, 255);
   --autoAccept: rgb(175, 135, 255);
   --bashBorder: rgb(253, 93, 177);
   --permission: rgb(177, 185, 249);
@@ -32,7 +32,7 @@
   --diffRemoved: rgb(122, 41, 54);
   --diffAddedWord: rgb(56, 166, 96);
   --diffRemovedWord: rgb(179, 89, 107);
-  --clawd_body: rgb(215, 119, 87);
+  --clawd_body: rgb(76, 154, 255);
   --clawd_background: rgb(0, 0, 0);
   --userMessageBackground: rgb(55, 55, 55);
   --userMessageBackgroundHover: rgb(70, 70, 70);

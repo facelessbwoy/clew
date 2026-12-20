@@ -15,7 +15,7 @@ skye-frontend/public/gui/
 │   ├── markdown-it.min.mjs      # Vendored markdown-it 15.1.0 ESM build (MIT, no CDN)
 │   └── markdown-it.LICENSE.txt  # markdown-it license text
 ├── styles/
-│   ├── tokens.css               # Dark (#141413) & Light (#faf9f5) tokens + syntax colors
+│   ├── tokens.css               # Dark (#0e1a2f) & Light (#fbf8f3) tokens + syntax colors
 │   ├── layout.css               # Shared header, title popover, shell, transcript container
 │   ├── sidebar.css              # Shared drawer visuals
 │   ├── messages.css             # Shared bubbles, rails, thinking verbs, 10-line code blocks
@@ -56,8 +56,8 @@ skye-frontend/public/gui/
 
 ## Theme Tokens
 
-- **Dark (`data-theme="dark"`):** `--bg: #141413`, `--sidebar-bg: #181817`, `--surface: #1f1e1d`, `--fg: #faf9f5`, `--accent: #d97757`.
-- **Light (`data-theme="light"`, milk white):** `--bg: #faf9f5`, `--sidebar-bg: #f3f2ec`, `--surface: #ffffff`, `--user-bubble: #eeece3`, `--fg: #141413`, `--accent: #c6613f`.
+- **Dark (`data-theme="dark"`):** `--bg: #0e1a2f`, `--sidebar-bg: #101c33`, `--surface: #14233d`, `--fg: #f6efe3`, `--accent: #4c9aff`.
+- **Light (`data-theme="light"`, cream):** `--bg: #fbf8f3`, `--sidebar-bg: #f6efe3`, `--surface: #ffffff`, `--user-bubble: #e3eeff`, `--fg: #0e1a2f`, `--accent: #1a63c7`.
 - **System:** Follows `prefers-color-scheme` live.
 
 ## Key Server Endpoints

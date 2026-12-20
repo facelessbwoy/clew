@@ -28,12 +28,12 @@
 
 .q-row-badge.skill {
   background: var(--accent-soft, rgba(217, 119, 87, 0.14));
-  color: var(--accent, #d97757);
+  color: var(--accent, #4c9aff);
 }
 
 .q-row-badge.file {
   background: var(--surface-press, rgba(255, 255, 255, 0.08));
-  color: var(--fg-muted, #c4c2ba);
+  color: var(--fg-muted, #a9b4c8);
 }
 
 .q-send-btn {
@@ -45,7 +45,7 @@
   border-radius: 7px;
   border: 0;
   background: transparent;
-  color: var(--fg-muted, #d4d2c9);
+  color: var(--fg-muted, #a9b4c8);
   font-family: var(--sans, inherit);
   font-size: 11.5px;
   font-weight: 500;
@@ -55,7 +55,7 @@
 }
 
 .q-send-btn:hover {
-  color: var(--fg, #faf9f5);
+  color: var(--fg, #f6efe3);
   background: var(--surface-press, rgba(255, 255, 255, 0.08));
 }
 
@@ -76,13 +76,13 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--fg-muted, #c4c2ba);
+  color: var(--fg-muted, #a9b4c8);
   cursor: pointer;
   transition: color 0.14s ease, background 0.14s ease;
 }
 
 .q-more-btn:hover {
-  color: var(--fg, #faf9f5);
+  color: var(--fg, #f6efe3);
   background: var(--surface-press, rgba(255, 255, 255, 0.08));
 }
 
@@ -117,7 +117,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  color: var(--fg, #f0efe9);
+  color: var(--fg, #f6efe3);
   font-family: var(--sans, inherit);
   font-size: 13px;
   font-weight: 500;
@@ -155,8 +155,8 @@
   align-items: center;
   height: 28px;
   border-radius: 999px;
-  background: var(--accent-fill, #d97757);
-  color: var(--accent-fg, #fff);
+  background: var(--accent-fill, #4c9aff);
+  color: var(--accent-fg, #0e1a2f);
   overflow: hidden;
   transition: opacity 0.14s ease;
 }

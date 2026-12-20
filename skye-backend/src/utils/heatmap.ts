@@ -154,10 +154,10 @@ export function generateHeatmap(
   lines.push(
     '    Less ' +
       [
-        claudeOrange('░'),
-        claudeOrange('▒'),
-        claudeOrange('▓'),
-        claudeOrange('█'),
+        skyeBlue('░'),
+        skyeBlue('▒'),
+        skyeBlue('▓'),
+        skyeBlue('█'),
       ].join(' ') +
       ' More',
   )
@@ -177,21 +177,21 @@ function getIntensity(
   return 1
 }
 
-// Skye orange color (hex #da7756)
-const claudeOrange = chalk.hex('#da7756')
+// Skye blue color (hex #4c9aff)
+const skyeBlue = chalk.hex('#4c9aff')
 
 function getHeatmapChar(intensity: number): string {
   switch (intensity) {
     case 0:
       return chalk.gray('·')
     case 1:
-      return claudeOrange('░')
+      return skyeBlue('░')
     case 2:
-      return claudeOrange('▒')
+      return skyeBlue('▒')
     case 3:
-      return claudeOrange('▓')
+      return skyeBlue('▓')
     case 4:
-      return claudeOrange('█')
+      return skyeBlue('█')
     default:
       return chalk.gray('·')
   }

@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#70**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#71**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -95,6 +95,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#68** | `6bfde99` | **Skye rebrand Phase B2 (SKYE.md dual-read):** `SKYE.md` default with `CLAUDE.md`/`AGENTS.md` legacy read fallback (engine `resolveExistingMemoryPath`, memory dialog read-fallback + SKYE writes, `/init` + generator + simulator scope, prompts/tips/settings strings); new legacy-fallback test. |
 | **#69** | `b86e5bb` | **Skye rebrand Phase C (logs/errors/comments):** ~400 `Claude Code`→`Skye Agent` + ~584 `Claude`→`Skye` + 23 `Anthropic`→`Cactus` narrative + 16 `claude.ai style`→`Skye-style` across 393 files; keeps (github-app, keychain, native-host path, models/plans/accounts, claude.ai, Anthropic API/SDK) + adjudicated restores; tests 46/46 + E2E green. |
 | **#70** | _this PR_ | **Skye rename + Phases E/D combined:** Skew→Skye sweep (1,228+200+targeted,420 files, `SKYE.md`, `/tmp/skye-web-config`); dirs → `skye-backend`/`skye-frontend` (refs×322, Render service + package name kept); identifier tokens (`ClaudeCode`→`Skye`, `ClaudeInChrome`→`SkyeInChrome`, binary→`skye`,8 file renames) with interop keeps; tests46/46 + E2E green. |
+| **#71** | _this PR_ | **Skye brand color system (Anthropic exact-copy removal):** `tokens.css` → Skye palette (Skye Blue `#4C9AFF`, Midnight `#0E1A2F`, Sand `#F6EFE3`, Dune, Cactus, Bloom `#F27B5B`; light `#FBF8F3`/deep-blue links `#1A63C7`; Midnight-on-blue buttons; light hover darkens) + full-stack sync (9 stylesheet fallbacks, `live.css`, xterm cursor, `data.js` 6 themes + `theme.ts`, heatmap, file icons, theme-colors, Font option → `Skye`); residual gate 0; tests 46/46 + E2E green. |
 
 ---
 
@@ -556,3 +557,11 @@ Research only, per request:
 - **D:** fail-loud token table with literal protects (`getClaudeCodeUserAgent`,3 persisted config keys, `ClaudeCodeInternalEvent`) + lookbehind protect `(?<=[/\.])ClaudeCode` for paths/registry/winget (10 hits); phrase table for binary usage (106 hits incl. `claude mcp`×24, `claude --`×32, `claude ssh`×17); teleport.tsx file-scoped `claude/`→`skye/` (6, guarded against `.claude/`);8 `git mv` renames with import paths rewritten by the same tokens. One over-protect miss caught by gate (`REPL.tsx` `SkyeHint` import) and fixed.
 - Remaining standalone `claude` eyeballed = keeps only: intent regex, theme palette keys, tmux socket/registry, shell aliases, `/home/claude`, `.claude`-dir matcher.
 - Suites: GUI **46/46**, proxy real-dist E2E, Codex E2E **5/5**; bundle `official CLI for Claude`=0, `You are Skye Agent`×3; live banner `Skye web interface listening`, served JS0 `Skew`/0 `Claude Code`, `/api/init` `# SKYE.md`.
+
+### 17.8 Brand color system notes (PR #71)
+- **Palette:** Skye Blue `#4C9AFF` (accent/fill/send/focus), deep `#1A63C7` (light-mode links/accent text, AA), Midnight `#0E1A2F` (dark bg + button text), Sand `#F6EFE3` (dark-mode fg), Dune `#C9BBA3` (strong rules), Cactus `#2F7D5B` (light ok), Bloom `#F27B5B` (`--bloom`: header busy + mini-browser loading dots only).
+- **Structure kept:** every existing `--*` token name unchanged (components untouched at runtime); `base.css` import count unchanged (9 version bumps only); theme system still applies live from `data.js` (`applyTheme` = CSS-var passthrough) — no-reload rule intact.
+- **Per-mode values:** dark bg `#0E1A2F`/surface `#14233D`/fg `#F6EFE3`; light bg `#FBF8F3`/surface `#FFFFFF`/fg `#0E1A2F`; hover asymmetry (light `#3B87EB`, dark `#6AAEFF`) is the reviewed fix; `--accent-fg` = Midnight and only ever pairs with blue `--accent-fill` (verified all8 call sites).
+- **Sync map:** `data.js` ↔ `theme.ts` (6 themes: dark/daltonized bright `rgb(76,154,255)`+shimmer `rgb(125,182,255)`, light/daltonized deep `rgb(26,99,199)`, ANSI `blueBright`/`#1a63c7`/`#4c9aff`); `styles.css` defaults; `live.css` + `live.js` xterm; `heatmap.ts` `skyeBlue`; metas in both `index.html`s + `prefs.js` runtime updater.
+- **Verification:** build (2 warnings); GUI **46/46** incl. css-entry drift guard; proxy real-dist E2E; Codex **5/5**; residual gate 0 over `skye-frontend/public` + `skye-backend/src`; live curls confirm served tokens/data/metas.
+
