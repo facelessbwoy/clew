@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#65**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#66**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -89,7 +89,8 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#62** | `c299506` | Active filter shown as an ×-clearable chip inside the plugins search bar (claude.ai style). |
 | **#63** | `3fd953d` | OpenAI Codex plugin support in clew-code: `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` discovery, `{source:'local'}`/`owner` normalization, validate warnings for Codex-only keys (+ E2E suite). |
 | **#64** | `ed2466d` | Plugins Categories section at the All-tab tail (header + Show all → + inline icon rows) opening a **separate categories page module** (← Plugins, title, Search + Add ▾, Topic, full category list); category pick filters the list via a multi-chip `.pl-filter-chips` container. |
-| **#65** | _this PR_ | Categories page header (back + title + Search/Add toolbar) pinned on scroll via shared `pl-sticky-top` mechanism; page split into `pl-cats-sticky` + `.pl-cats-body`. |
+| **#65** | `1c4b829` | Categories page header (back + title + Search/Add toolbar) pinned on scroll via shared `pl-sticky-top` mechanism; page split into `pl-cats-sticky` + `.pl-cats-body`. |
+| **#66** | _this PR_ | **Skew rebrand Phase A (brand surface):** Claude Code → Skew / Skew Agent across titles, sidebar, composer, cards, raw terminal, server banner, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus`. Functional keeps untouched (CLAUDE.md, ANTHROPIC_*, model IDs, identifiers). |
 
 ---
 
@@ -495,3 +496,30 @@ Research only, per request:
 - `categoriesPage.js` wraps back link + title + toolbar in `div.pl-cats-sticky.pl-sticky-top`; `Topic` + rows moved into `div.pl-cats-body`. Reuses the browse view's sticky machinery — `.pl-sticky-top` (sticky top:0, `var(--bg)`, z-index 20, transparent→`var(--rule)` border) and the existing `scroll` listener that toggles `is-scrolled` past 6px, plus the render-time restore.
 - CSS split so the pinned block's background covers the gutters: `.pl-cats-page` padding → 0; `.pl-cats-sticky { padding: 6px 14px 10px }`; `.pl-cats-body { padding: 14px 14px 30px }`; title margin `0 0 18px`, back link margin-top removed, toolbar margin-bottom 0 (gap recreated by body padding-top so the stuck band stays tight). `base.css` → `plugins.css?v=12`.
 - Verified: GUI suites **45/45** (new assertions: wrapper present, carries `pl-sticky-top`, contains back/title/toolbar); live server serves the module + v12 CSS; catalog API 439/14 (environment reinstalled after branch reset: `cli-web npm install`, `clew-code --legacy-peer-deps` + `node build.mjs` → dist 25.9 MB).
+
+---
+
+## 17. Skew Rebrand (multi-phase, PR #66+)
+
+### 17.1 Naming dictionary (locked)
+| Original | Ours | Rule |
+|---|---|---|
+| Claude (the assistant) | **Skew** | assistant-addressing UI + narrative |
+| Claude Code (the CLI/agent) | **Skew Agent** | identity strings, persona, logs |
+| Anthropic (the company) | **Cactus** | narrative/company mentions only |
+| `claude-*` model IDs, `ANTHROPIC_*` env/keys/URLs, `api.anthropic.com` | **keep** | functional plumbing, never narrative |
+| `CLAUDE.md` → **SKEW.md** (Phase B2, dual-read fallback), `.claude-plugin/`, `claude-plugins-official`, `getClaudeCodeUserAgent`, `claude-code-main.zip`, `~/.claude.json` | **keep standard/artifact names** | interop + mimicry, invisible |
+
+### 17.2 Phase plan (6 PRs: A → B → B2 → C → E → D)
+- **A (PR #66, shipped):** brand surface — all visible chrome strings, engine label `skew-agent-dist`, README + `Copyright © 2026 Cactus` footer. No Anthropic copyrights existed; third-party notices (Fira Code, js vectors) kept.
+- **B:** persona prompts (`system.ts` DEFAULT_PREFIX → "You are Skew Agent, Cactus's official CLI for Skew"), product-copy strips (ccshare / `#claude-code-feedback` Slack / claude.ai-code availability blurb), skills catalog copy, engine TUI product strings.
+- **B2:** **SKEW.md** primary + dual-read CLAUDE.md fallback (loaders `config.ts`/`claudemd.ts`, classifier, hooks, settings, doctor), generator body+filename, `Memory (SKEW.md)` label, memory mapping + tests. Own PR (loader entanglement: 63 engine + 10 cli-web files).
+- **C:** logs/errors sweep (`update.ts`, `mcp.tsx`, dialogs), comment sweep (`claude.ai style` → Skew-style).
+- **E:** directory renames `clew-code` → `skew-backend`, `cli-web` → `skew-frontend` (Dockerfile/render.yaml/server spawn/tests/docs-live; Render **service name kept** to preserve URL; audit gate: `rg 'clew-code|cli-web'` → history only).
+- **D:** engine identifier sweep (deferred until A–C green).
+- Logo: parked (abstract spark placeholder until a Skew/Cactus mark is designed). Package names: kept.
+
+### 17.3 Phase A verification notes
+- Replacement executed as an audited table (68 rules with expected counts, fail-loud) + broad residual gate; deferred hits confirmed = skills.js (B) + generated CLAUDE.md (B2) only.
+- Suites **45/45** + `proxy.test.js` (real-dist E2E); live checks: both `<title>Skew</title>`, sidebar `<span>Skew</span>`, composer `Message Skew Agent…` ×3, `Welcome to Skew`, zero `Claude Code` in served `app.js`, banner `Skew web interface listening`.
+- Environment restored post branch-switch (cli-web + clew-code `--legacy-peer-deps` installs, `node build.mjs` → 25.9 MB).

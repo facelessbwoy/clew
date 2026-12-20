@@ -250,7 +250,7 @@ const pluginsManager = mountPluginsManager(pluginsRoot, {
   },
   onCreateWithClaude: () => {
     pluginsManager.setOpen(false);
-    composer.setValue('Help me create and validate a custom Claude Code plugin (plugin.json + skill/command/hook/MCP connector). Start by asking what it should do.');
+    composer.setValue('Help me create and validate a custom Skew plugin (plugin.json + skill/command/hook/MCP connector). Start by asking what it should do.');
   },
   mcpAuth: {
     isConnected: () => transport.isOpen(),

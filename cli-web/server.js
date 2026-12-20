@@ -74,7 +74,7 @@ function renderOAuthCallbackPage({ ok, title, message }) {
 function sendProcControlRequest(proc, request, timeoutMs = 45000) {
   return new Promise((resolve, reject) => {
     if (!proc || proc.exitCode !== null || !proc.stdin || proc.stdin.destroyed) {
-      return reject(new Error('Claude session is no longer running'));
+      return reject(new Error('Skew session is no longer running'));
     }
     const reqId = `oauthsrv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const timer = setTimeout(() => {
@@ -286,7 +286,7 @@ function getDiagnostics() {
   const hasApiKey = hasApiCredentials();
   const hasBaseUrl = Boolean(process.env.ANTHROPIC_BASE_URL);
   const realCliReady = hasDist && hasApiKey;
-  const engine = realCliReady ? 'claude-code-dist' : 'local-simulator';
+  const engine = realCliReady ? 'skew-agent-dist' : 'local-simulator';
 
   let srcFileCount = 0;
   let bunBundleCount = 0;
@@ -541,7 +541,7 @@ async function planLocalAgentTurn(prompt, mode) {
         `- **Bun-only build primitives:** \`src/\` contains **${diag.bunBundleCount}** \`bun:bundle\` / \`bun:ffi\` references and **${diag.macroCount}** compile-time \`MACRO.*\` constants.\n` +
         `- **Private & native packages:** ${diag.antPackages.length} internal or native addons are imported (including ${diag.antPackages.slice(0, 5).map((p) => `\`${p}\``).join(', ')}).\n` +
         `- **No API credentials:** \`ANTHROPIC_API_KEY\` is not set in this sandbox.\n\n` +
-        `This interactive interface runs locally on Node ${diag.nodeVersion} and mirrors Claude Code's Ink terminal UI using real files, themes, sprites, commands, and spinner verbs from \`clew-code/src/\`.`,
+        `This interactive interface runs locally on Node ${diag.nodeVersion} and mirrors Skew Agent's Ink terminal UI using real files, themes, sprites, commands, and spinner verbs from \`clew-code/src/\`.`,
     };
   }
 
@@ -745,7 +745,7 @@ async function planLocalAgentTurn(prompt, mode) {
         `Try these commands:\n` +
         `- \`/help\` — browse commands & shortcuts\n` +
         `- \`/buddy\` — hatch & pet your deterministic terminal companion\n` +
-        `- \`/theme\` — switch between all 6 real Claude Code themes\n` +
+        `- \`/theme\` — switch between all 6 real Skew themes\n` +
         `- \`/context\` — view the colored context window grid\n` +
         `- \`/doctor\` — inspect why raw \`npm install\` failed\n` +
         `- \`search SPINNER_VERBS\` or \`!git status\` — real repo tools!`,
@@ -784,7 +784,7 @@ async function planLocalAgentTurn(prompt, mode) {
   return {
     steps: [],
     response:
-      `Hello! You're using the **local interactive simulator** of Claude Code v2.1.88 (no \`ANTHROPIC_API_KEY\` is configured in this sandbox).\n\n` +
+      `Hello! You're using the **local interactive simulator** of Skew Agent v2.1.88 (no \`ANTHROPIC_API_KEY\` is configured in this sandbox).\n\n` +
       `Everything in this interface mimics the real CLI and connects to real files in \`/home/user/clew\`:\n` +
       `- \`/help\` — open the tabbed help dialog\n` +
       `- \`/buddy\` — meet your companion rolled from \`src/buddy/companion.ts\`\n` +
@@ -1016,7 +1016,7 @@ class ClaudeCliWorker {
       this.active = null;
       this.lastUsedAt = Date.now();
       turn.resolve({
-        engine: 'claude-code-dist',
+        engine: 'skew-agent-dist',
         steps: turn.steps,
         response: responseText,
         sessionId: msg.session_id || this.cliSessionId || this.sessionId,
@@ -2148,7 +2148,7 @@ const server = http.createServer(async (req, res) => {
           finished = true;
           if (res.writableEnded || res.destroyed) return;
           return sendJson(res, 500, {
-            engine: 'claude-code-dist',
+            engine: 'skew-agent-dist',
             error: err && err.message ? err.message : 'Failed to run claude-code dist/main.js',
           });
         }
@@ -2563,7 +2563,7 @@ function attachStdioSession(ws, url) {
       if (entry && entry.proc === proc) {
         clearTimeout(entry.timer);
         pendingServerOAuthReqs.delete(id);
-        entry.reject(new Error('Claude session closed'));
+        entry.reject(new Error('Skew session closed'));
       }
     }
     pendingAuthNames.clear();
@@ -2746,7 +2746,7 @@ server.requestTimeout = 300000;
 
 server.listen(PORT, HOST, () => {
   const diag = getCachedDiagnostics();
-  console.log(`Claude Code CLI web interface listening on http://${HOST}:${PORT}`);
+  console.log(`Skew web interface listening on http://${HOST}:${PORT}`);
   console.log(`Workspace: ${WORKSPACE_ROOT} (${diag.srcFileCount} source files indexed)`);
   console.log(`Engine: ${diag.engine} (dist/main.js=${diag.hasDist ? `${(diag.distSizeBytes / 1048576).toFixed(1)}MB` : 'missing'}, apiKey=${diag.hasApiKey}, baseUrl=${diag.hasBaseUrl})`);
   console.log(`Live WebSocket streams: /ws/pty (interactive TUI), /ws/stdio (stream-json NDJSON)`);

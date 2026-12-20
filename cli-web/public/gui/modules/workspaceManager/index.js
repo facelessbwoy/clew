@@ -570,7 +570,7 @@ export function mountWorkspaceManager(root, { getState, onClose }) {
     } else {
       const empty = document.createElement('p');
       empty.className = 'wm-home-empty';
-      empty.textContent = 'Files Claude creates, edits, or reads during this chat appear here automatically.';
+      empty.textContent = 'Files Skew creates, edits, or reads during this chat appear here automatically.';
       sec.append(empty);
     }
 

@@ -200,7 +200,7 @@ export function mountSettingsPanel(root, { getPrefs, onThemePreview, onPrefsChan
       value: prefs.textSize || 'auto',
       options: [
         { value: 'sm', label: 'Small', hint: 'Compact transcript text' },
-        { value: 'auto', label: 'Default', hint: 'Claude-style standard size' },
+        { value: 'auto', label: 'Default', hint: 'Skew-style standard size' },
         { value: 'lg', label: 'Large', hint: 'Bigger, easier reading' },
         { value: 'xl', label: 'Extra large', hint: 'Maximum size' },
       ],

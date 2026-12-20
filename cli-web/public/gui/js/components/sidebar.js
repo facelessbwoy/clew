@@ -35,7 +35,7 @@ export function mountSidebar(root, {
   top.className = 'sb-top';
   const brand = document.createElement('div');
   brand.className = 'sb-brand';
-  brand.innerHTML = `${ICONS.brand}<span>Claude Code</span>`;
+  brand.innerHTML = `${ICONS.brand}<span>Skew</span>`;
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'sb-close-btn';
@@ -107,7 +107,7 @@ export function mountSidebar(root, {
   return {
     update(state) {
       buddyFace.textContent = state.buddy.muted ? '' : (state.buddy.face || '(◉◉)');
-      buddyName.textContent = state.buddy.muted ? 'Claude Code' : (state.buddy.name || 'Pip');
+      buddyName.textContent = state.buddy.muted ? 'Skew Agent' : (state.buddy.name || 'Pip');
 
       searchBox.hidden = !state.searchOpen;
       if (state.searchOpen && !prevSearchOpen) {

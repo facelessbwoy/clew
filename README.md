@@ -1,6 +1,6 @@
 # Clew
 
-Web and mobile interface for **Claude Code** (`clew-code/`), powered by a lean Node + Python bridge (`cli-web/`) with a zero-build ES-module Chat GUI (`/gui/`), raw terminal view (`/`), Plugins & MCP manager, Workspace Manager with in-app PDF & Jupyter notebook previews, and modular file uploads.
+Web and mobile interface for **Skew** (`clew-code/`), powered by a lean Node + Python bridge (`cli-web/`) with a zero-build ES-module Chat GUI (`/gui/`), raw terminal view (`/`), Plugins & MCP manager, Workspace Manager with in-app PDF & Jupyter notebook previews, and modular file uploads.
 
 ## Documentation
 
@@ -11,7 +11,7 @@ Web and mobile interface for **Claude Code** (`clew-code/`), powered by a lean N
 
 ## Repository Layout
 
-- `clew-code/` — Claude Code engine source, `build.mjs`, stubs, and bundled `dist/main.js`.
+- `clew-code/` — Skew Agent engine source, `build.mjs`, stubs, and bundled `dist/main.js`.
 - `cli-web/` — Node HTTP/WebSocket server (`server.js`), `server-modules/uploads/`, `plugins-api.js`, in-process provider proxy (`proxy/`), `pty_bridge.py`, and `public/gui/`.
 - `Dockerfile`, `render.yaml` — Multi-stage Docker build and Render Blueprint (`clew-code`, `/healthz`).
 
@@ -44,3 +44,7 @@ Open `http://localhost:3000/gui/` for the Chat GUI or `http://localhost:3000/` f
 - **Notebooks:** `.ipynb` (JSON validated; full in-app notebook viewer with code, markdown, outputs, and `Preview`/`Source` toggle).
 - **Office / ebook / archive containers:** `.docx`, `.xlsx`, `.pptx`, `.epub`, `.odt`, `.ods`, `.odp`, `.zip` (ZIP `PK` magic-byte verified; stored untouched with no extraction and passed via `@<absPath>` for CLI tools).
 - **Plain text & code:** non-binary text files passing the `8 KB` buffer check.
+
+---
+
+Copyright © 2026 Cactus.

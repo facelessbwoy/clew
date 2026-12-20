@@ -202,7 +202,7 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
     socket.onclose = () => {
       if (ws !== socket) return;
       ws = null;
-      rejectAllPendingControl('Connection to Claude closed');
+      rejectAllPendingControl('Connection to Skew closed');
       if (keepaliveTimer) {
         clearInterval(keepaliveTimer);
         keepaliveTimer = null;
@@ -256,7 +256,7 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
   function sendControlRequest(request, timeoutMs = 30000) {
     return new Promise((resolve, reject) => {
       if (!ws || ws.readyState !== WebSocket.OPEN) {
-        return reject(new Error('Not connected to Claude session. Wait for reconnect and try again.'));
+        return reject(new Error('Not connected to Skew session. Wait for reconnect and try again.'));
       }
       const reqId = `ctl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const timer = setTimeout(() => {

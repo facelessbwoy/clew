@@ -1,4 +1,4 @@
-# Claude Code Chat GUI (`/gui/`)
+# Skew Chat GUI (`/gui/`)
 
 Modular, zero-build ES-module web interface for `clew-code` over `/ws/stdio`.
 For full project history (**PR #1–#53**), see [`CHANGELOG.md`](../../../CHANGELOG.md) and [`docs/PROGRESS.md`](../../../docs/PROGRESS.md).
@@ -39,7 +39,7 @@ cli-web/public/gui/
 │   │                            # search-results (favicon link list), syntax, diff-view, icons,
 │   │                            # spinner-verbs, buddy-badge, custom-select, inspector
 │   └── views/
-│       └── settings-panel.js    # Claude.ai-style sheet: Appearance/Model/Notifications/API, instant apply
+│       └── settings-panel.js    # Skew-style sheet: Appearance/Model/Notifications/API, instant apply
 └── modules/
     ├── fileUploads/             # Strict validator, canvas image prep, resilient multipart/fetch
     │                            # API (buffer + retry + fallback), chips, camera/file/drop/paste

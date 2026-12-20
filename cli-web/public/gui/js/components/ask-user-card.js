@@ -242,7 +242,7 @@ export function renderAskUserCard(item, onDecision) {
     const noteInput = document.createElement('input');
     noteInput.type = 'text';
     noteInput.className = 'ask-input';
-    noteInput.placeholder = 'Optional note for Claude…';
+    noteInput.placeholder = 'Optional note for Skew…';
     noteInput.hidden = !draft.noteOpen[qText];
     noteInput.value = draft.notes[qText] || '';
     noteInput.addEventListener('input', () => { draft.notes[qText] = noteInput.value; });

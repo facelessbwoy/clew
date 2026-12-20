@@ -1277,7 +1277,7 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
       safeWriteJson(manifestPath, {
         name: LOCAL_MKT_NAME,
         owner: { name: 'Local Workspace' },
-        metadata: { description: 'User-created and uploaded plugins managed in Claude Code Web.' },
+        metadata: { description: 'User-created and uploaded plugins managed in Skew Web.' },
         plugins: [],
       });
     }
