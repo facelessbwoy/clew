@@ -7,6 +7,7 @@ import { formatAgentDuration } from './components/agent-card.js';
 import { mountComposer } from './components/composer.js';
 import { mountHeader } from './components/header.js';
 import { mountInspector } from './components/inspector.js';
+import { promptRename } from './components/rename-modal.js';
 import { mountSidebar } from './components/sidebar.js';
 import { mountTranscript } from './components/transcript.js';
 import { pickSpinnerVerb, SPINNER_FRAMES } from './components/spinner-verbs.js';
@@ -312,8 +313,8 @@ function startNewChat() {
   transport.connect();
 }
 
-function renameChat(id, currentTitle) {
-  const next = window.prompt('Rename chat', currentTitle || 'New chat');
+async function renameChat(id, currentTitle) {
+  const next = await promptRename(currentTitle || 'New chat');
   if (!next || !next.trim()) return;
   const trimmed = next.trim();
   store.update((s) => {
