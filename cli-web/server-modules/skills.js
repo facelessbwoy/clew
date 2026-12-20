@@ -37,7 +37,7 @@ const BUNDLED_SKILLS = [
   },
   {
     name: 'claude-in-chrome',
-    label: 'Claude in Chrome',
+    label: 'Skew in Chrome',
     description: 'Automate your Chrome browser to interact with web pages, fill forms, and capture screenshots.',
     source: 'built-in',
     verified: true,
@@ -110,7 +110,7 @@ const BUNDLED_SKILLS = [
   {
     name: 'update-config',
     label: 'Update config',
-    description: 'Configure the Claude Code harness via settings.json and automated behaviors.',
+    description: 'Configure the Skew Agent harness via settings.json and automated behaviors.',
     source: 'built-in',
     verified: true,
     kind: 'skill',
