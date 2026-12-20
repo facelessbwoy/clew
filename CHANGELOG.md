@@ -1,7 +1,15 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#71`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#72`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Added (Custom Rename-Chat Modal — PR #72)
+- **Native `window.prompt` removed from chat renaming:** new `components/rename-modal.js` (`promptRename()` → Promise) renders an in-app dialog on the existing modal system (`.gui-modal-root` + `.settings-dialog` — same family as Settings & Memory): title "Rename chat", prefilled auto-selected input, **Cancel / OK**. Behaviors: Enter confirms (IME-composition safe), Escape cancels, scrim tap cancels, empty input = no change (identical to the old prompt contract), focus restored to the trigger on close. Mounted at `#gui-rename-root`; wired into both call sites (header title menu + sidebar chat item) via the now-async `renameChat`.
+- **Styles:** `.rn-*` block in `controls.css` (v11→v12) — 420px card, `--accent` focus ring with `color-mix` glow, primary OK uses `--accent-fill`/`--accent-fg` (Skye Blue + Midnight), ghost Cancel; all tokens, both themes.
+- **Not touched:** the separate `window.prompt` for "New file path" in Workspace Manager (out of scope), `/buddy` inline rename (already custom).
+- **Verification:** esbuild parse of `main.js` + module, GUI **50/50** (4 new `rename-modal` source-assert tests: prompt gone, dialog semantics, root mounted, styles imported), proxy real-dist E2E, live curls (module 200, `gui-rename-root` present, served `main.js` 0 `window.prompt`, `controls.css?v=12` + `.rn-dialog`).
 
 ## [Unreleased] — 2026-12-20
 

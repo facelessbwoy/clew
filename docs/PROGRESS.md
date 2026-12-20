@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#71**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#72**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -96,6 +96,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#69** | `b86e5bb` | **Skye rebrand Phase C (logs/errors/comments):** ~400 `Claude Code`→`Skye Agent` + ~584 `Claude`→`Skye` + 23 `Anthropic`→`Cactus` narrative + 16 `claude.ai style`→`Skye-style` across 393 files; keeps (github-app, keychain, native-host path, models/plans/accounts, claude.ai, Anthropic API/SDK) + adjudicated restores; tests 46/46 + E2E green. |
 | **#70** | _this PR_ | **Skye rename + Phases E/D combined:** Skew→Skye sweep (1,228+200+targeted,420 files, `SKYE.md`, `/tmp/skye-web-config`); dirs → `skye-backend`/`skye-frontend` (refs×322, Render service + package name kept); identifier tokens (`ClaudeCode`→`Skye`, `ClaudeInChrome`→`SkyeInChrome`, binary→`skye`,8 file renames) with interop keeps; tests46/46 + E2E green. |
 | **#71** | _this PR_ | **Skye brand color system (Anthropic exact-copy removal):** `tokens.css` → Skye palette (Skye Blue `#4C9AFF`, Midnight `#0E1A2F`, Sand `#F6EFE3`, Dune, Cactus, Bloom `#F27B5B`; light `#FBF8F3`/deep-blue links `#1A63C7`; Midnight-on-blue buttons; light hover darkens) + full-stack sync (9 stylesheet fallbacks, `live.css`, xterm cursor, `data.js` 6 themes + `theme.ts`, heatmap, file icons, theme-colors, Font option → `Skye`); residual gate 0; tests 46/46 + E2E green. |
+| **#72** | _this PR_ | **Custom rename-chat modal:** native `window.prompt` → in-app `promptRename()` dialog (`components/rename-modal.js`, `.gui-modal-root` + `.settings-dialog` family, `#gui-rename-root`), Enter/Escape/scrim-cancel, prefill select, focus restore; `.rn-*` styles in `controls.css` v12; tests **50/50** + E2E green. |
 
 ---
 
