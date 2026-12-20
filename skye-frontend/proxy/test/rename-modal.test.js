@@ -32,6 +32,20 @@ test('rename-modal component: dialog semantics + promise contract', () => {
   assert.match(src, /isComposing/, 'IME Enter must not confirm');
 });
 
+test('rename-modal matches the reference shape (header ×, hint, label, stacked buttons)', () => {
+  const src = read('js/components/rename-modal.js');
+  assert.match(src, /className = 'rn-head'/, 'header row with title + close');
+  assert.match(src, /Use \$\{MIN_LEN\} to \$\{MAX_LEN\} characters/, 'helper line');
+  assert.match(src, /maxLength = MAX_LEN/, 'input capped at 100');
+  assert.match(src, /'Chat name'/, 'field label');
+  assert.match(src, /mkBtn\('Rename', 'rn-btn rn-btn-primary'/, 'Rename = primary, stacked first');
+  assert.match(src, /mkBtn\('Cancel', 'rn-btn rn-btn-outline'/, 'Cancel = outline, below');
+  assert.match(src, /okBtn\.disabled/, 'Rename disabled while invalid');
+  const css = read('styles/controls.css');
+  assert.match(css, /\.rn-actions \{[^}]*flex-direction: column/s, 'buttons stack vertically');
+  assert.match(css, /\.rn-btn \{[^}]*width: 100%/s, 'buttons are full-width');
+});
+
 test('index.html mounts the rename modal root', () => {
   const html = read('index.html');
   assert.match(html, /id="gui-rename-root" hidden/);

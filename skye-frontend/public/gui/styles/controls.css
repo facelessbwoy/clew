@@ -625,32 +625,84 @@
   overflow: hidden;
 }
 
-/* Rename-chat modal (PR #72) — small dialog from the same modal system */
+/* Rename-chat modal (PR #72) — reference shape: header + hint + labeled
+   field + stacked full-width buttons, in Skye brand tokens */
 .rn-dialog {
-  width: min(420px, 100%);
+  width: min(480px, 100%);
   display: flex;
   flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
+
+.rn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 18px;
 }
 
 .rn-title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   letter-spacing: -0.01em;
+  color: var(--fg);
+}
+
+.rn-close {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.rn-close:hover {
+  background: var(--surface-press);
+  color: var(--fg);
+}
+
+.rn-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rn-hint {
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+}
+
+.rn-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.rn-label {
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--fg);
 }
 
 .rn-input {
   width: 100%;
-  padding: 9px 11px;
+  padding: 10px 12px;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 14.5px;
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   outline: none;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
@@ -662,37 +714,47 @@
 
 .rn-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  flex-direction: column;
+  gap: 9px;
 }
 
 .rn-btn {
   appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--fg-muted);
+  width: 100%;
+  padding: 11px 16px;
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 600;
-  padding: 8px 16px;
-  border-radius: var(--radius-sm);
+  text-align: center;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
 }
 
-.rn-btn:hover {
-  background: var(--surface-press);
-  color: var(--fg);
+.rn-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .rn-btn-primary {
+  border: 1px solid transparent;
   background: var(--accent-fill);
   color: var(--accent-fg);
 }
 
-.rn-btn-primary:hover {
+.rn-btn-primary:hover:not(:disabled) {
   background: var(--accent-fill-hover);
   color: var(--accent-fg);
+}
+
+.rn-btn-outline {
+  border: 1px solid var(--rule-strong);
+  background: transparent;
+  color: var(--fg);
+}
+
+.rn-btn-outline:hover {
+  background: var(--surface-press);
 }
 
 .rn-btn:focus-visible {

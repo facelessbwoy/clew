@@ -3,12 +3,19 @@
  * in-app dialog from the existing modal system (.gui-modal-root +
  * .settings-dialog, same family as Settings & Memory).
  *
- * Promise-based: resolves to the raw (untrimmed) input, or null when the
- * user cancels (Cancel button, Escape, overlay tap, or re-entrant open).
- * Trimming + empty-check stay in main.js, exactly as before.
+ * Shape follows the reference modal: header (title + × close), helper line,
+ * field label, stacked full-width Rename/Cancel buttons — all rendered in
+ * Skye brand tokens.
+ *
+ * Promise-based: resolves to the trimmed title (1–100 chars), or null when
+ * the user cancels (Cancel, ×, Escape, scrim tap, invalid input).
+
  */
 
 const root = document.getElementById('gui-rename-root');
+
+const MIN_LEN = 1;
+const MAX_LEN = 100;
 
 let open = false;
 let resolvePromise = null;
@@ -49,7 +56,7 @@ function mkBtn(label, className, onClick) {
 /**
  * Open the rename dialog.
  * @param {string} value pre-filled current title
- * @returns {Promise<string|null>} input value, or null if cancelled
+ * @returns {Promise<string|null>} trimmed title (1–100), or null if cancelled
  */
 export function promptRename(value = '') {
   if (!root) return Promise.resolve(null);
@@ -66,29 +73,73 @@ export function promptRename(value = '') {
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-label', 'Rename chat');
 
+  /* ----- header: title + × close ----- */
+  const head = document.createElement('div');
+  head.className = 'rn-head';
   const title = document.createElement('h2');
   title.className = 'rn-title';
   title.textContent = 'Rename chat';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'rn-close';
+  closeBtn.setAttribute('aria-label', 'Close');
+  closeBtn.innerHTML =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2.25" stroke-linecap="round" aria-hidden="true">' +
+    '<path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+  closeBtn.addEventListener('click', () => finish(null));
+  head.append(title, closeBtn);
 
+  /* ----- helper line ----- */
+  const hint = document.createElement('p');
+  hint.className = 'rn-hint';
+  hint.textContent = `Use ${MIN_LEN} to ${MAX_LEN} characters.`;
+
+  /* ----- field: label + input ----- */
+  const field = document.createElement('div');
+  field.className = 'rn-field';
+  const label = document.createElement('label');
+  label.className = 'rn-label';
+  label.setAttribute('for', 'rn-input');
+  label.textContent = 'Chat name';
   const input = document.createElement('input');
   input.className = 'rn-input';
   input.type = 'text';
+  input.id = 'rn-input';
   input.value = value;
-  input.setAttribute('aria-label', 'Chat title');
+  input.minLength = MIN_LEN;
+  input.maxLength = MAX_LEN;
+  input.setAttribute('aria-describedby', 'rn-hint');
+  field.append(label, input);
+
+  /* ----- stacked actions: Rename (primary) over Cancel (outline) ----- */
+  const actions = document.createElement('div');
+  actions.className = 'rn-actions';
+  const okBtn = mkBtn('Rename', 'rn-btn rn-btn-primary', () => confirm());
+  const cancelBtn = mkBtn('Cancel', 'rn-btn rn-btn-outline', () => finish(null));
+  actions.append(okBtn, cancelBtn);
+
+  const syncValid = () => {
+    const len = input.value.trim().length;
+    okBtn.disabled = len < MIN_LEN || len > MAX_LEN;
+  };
+  input.addEventListener('input', syncValid);
+  syncValid();
+
   input.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
-    finish(input.value);
+    confirm();
   });
 
-  const actions = document.createElement('div');
-  actions.className = 'rn-actions';
-  actions.append(
-    mkBtn('Cancel', 'rn-btn', () => finish(null)),
-    mkBtn('OK', 'rn-btn rn-btn-primary', () => finish(input.value)),
-  );
+  function confirm() {
+    const trimmed = input.value.trim();
+    if (trimmed.length < MIN_LEN || trimmed.length > MAX_LEN) return;
+    finish(trimmed);
+  }
 
-  dialog.append(title, input, actions);
+  hint.id = 'rn-hint';
+  dialog.append(head, hint, field, actions);
   root.append(dialog);
 
   // Tap on the scrim cancels; taps inside the dialog never reach here.
