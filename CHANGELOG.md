@@ -1,7 +1,16 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#72`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#73`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Changed (Skye Plugins Storefront + Connector Auth Policy — PR #73)
+- **Marketplace rebrand (UI chrome only):** `Anthropic Official` → **Skye Plugins**, `Knowledge Work Plugins` → **Skye Plugins · Workflows** (+ new descriptions); "Loading Anthropic plugin catalog…" → "Loading Skye Plugins…"; "Browse Anthropic sources" → **"Browse Skye Plugins"**; marketplaces sheet → **"Skye verified sources"** with `Skye verified` tooltip; official-mode source cards show **"Auto-synced · N plugins"** instead of the `anthropics/…` repo line (repo retained in Manage view + fetch config). Fetch repos, slugs, and `ALLOWED_OFFICIAL_NAMES` unchanged (immutable install ids, Apache-2.0 sources).
+- **Hide list — 14 Claude-ecosystem plugins filtered from browse** (`HIDDEN_PLUGINS` in `plugins-api.js`, guarded at the remote-catalog + local-manifest loops; installed copies stay manageable): `agent-sdk-dev`, `b12-claude-plugin`, `champion-kit`, `claude-code-setup`, `claude-for-financial-advisors`, `claude-md-management`, `claude-security`, `cwc-makers`, `informatica-for-claude-platform`, `plugin-dev`, `receipts`, `remember`, `session-report`, `unreal-engine-skills-for-claude-code`. Catalog 439 → **424 entries**.
+- **Connector auth policy (locked decision: key/token paste or Skye OAuth only):** Sign-in field now declares **`OAuth via Skye`** / **`API key`** / `API key (header)` (was `OAuth sign-in` / `API key / env var` / `Header auth`); **provider-pinned OAuth clients refused** — the non-automatic (localhost-paste) flow no longer renders "Open sign-in page"/paste box/Complete; instead an honest note: *"approval page would never say Skye — Skye won't open it. Add this connector with your own API key instead."* Automatic (Skye-owned/DCR) flows keep working incl. the manual-URL escape hatch.
+- **Stale brand sweep:** user-visible `Clew` → `Skye` (notification titles ×2, settings notification description, memory-export header, OAuth auto-redirect note); tests updated (`notifications`, `memory-codex`).
+- **Verification:** esbuild parse of 9 touched modules, GUI **58/58** (6 new `marketplace-brand` tests: labels, 14-name hide list + both guards, auth labels, refusal + paste-box gating, no Anthropic chrome, Clew sweep), Codex **5/5**, proxy real-dist E2E; live after server restart: catalog labels `Skye Plugins`/`Skye Plugins · Workflows`, **424** served, hidden = NONE, `"Anthropic Official"` = 0, served GUI modules show new strings.
 
 ## [Unreleased] — 2026-12-20
 

@@ -30,14 +30,14 @@ const OFFICIAL_MARKETPLACES = [
   {
     name: 'claude-plugins-official',
     repo: 'anthropics/claude-plugins-official',
-    label: 'Anthropic Official',
-    description: 'Official directory of Anthropic-curated skills, hooks, agents, LSPs, and verified partner MCP plugins.',
+    label: 'Skye Plugins',
+    description: 'Curated skills, hooks, agents, LSPs, and verified partner connectors for Skye.',
   },
   {
     name: 'knowledge-work-plugins',
     repo: 'anthropics/knowledge-work-plugins',
-    label: 'Knowledge Work Plugins',
-    description: 'Role-specific workflow plugins (design, marketing, finance, legal, productivity, small business) from Anthropic.',
+    label: 'Skye Plugins · Workflows',
+    description: 'Role-specific workflow plugins (design, marketing, finance, legal, productivity, small business) for Skye.',
   },
 ];
 
@@ -50,6 +50,15 @@ const ALLOWED_OFFICIAL_NAMES = new Set([
   'agent-skills',
   'life-sciences',
   'knowledge-work-plugins',
+]);
+
+// Claude-ecosystem plugins hidden from the Skye Plugins catalog (PR #73).
+// Installed copies remain manageable; only browse/listing is filtered.
+const HIDDEN_PLUGINS = new Set([
+  'agent-sdk-dev', 'b12-claude-plugin', 'champion-kit', 'claude-code-setup',
+  'claude-for-financial-advisors', 'claude-md-management', 'claude-security',
+  'cwc-makers', 'informatica-for-claude-platform', 'plugin-dev', 'receipts',
+  'remember', 'session-report', 'unreal-engine-skills-for-claude-code',
 ]);
 
 const CATALOG_CACHE_VERSION = 2;
@@ -1010,6 +1019,7 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
     for (const [mktName, srcData] of Object.entries(remote.sources || {})) {
       const isOfficial = ALLOWED_OFFICIAL_NAMES.has(mktName.toLowerCase());
       for (const entry of srcData.plugins || []) {
+        if (HIDDEN_PLUGINS.has(String(entry.name || '').trim())) continue;
         const pid = `${entry.name}@${mktName}`;
         const norm = normalizeEntry(entry, mktName, srcData.repo, isOfficial, installsMap, enrichedMap[pid] || null);
         if (norm) pluginMap.set(norm.pluginId, norm);
@@ -1022,6 +1032,7 @@ function createPluginsApi({ distEntry, workspaceRoot, resolveConfigDir, sendJson
       const manifest = safeReadJson(path.join(mkt.installLocation, '.claude-plugin', 'marketplace.json'), null);
       if (!manifest || !Array.isArray(manifest.plugins)) continue;
       for (const entry of manifest.plugins) {
+        if (HIDDEN_PLUGINS.has(String(entry.name || '').trim())) continue;
         const norm = normalizeEntry(entry, mkt.name, mkt.repo, mkt.official, installsMap);
         if (norm) pluginMap.set(norm.pluginId, norm);
       }

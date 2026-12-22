@@ -56,7 +56,7 @@ export function claudeToCodex(claudeText) {
   const raw = String(claudeText || '').trim();
   if (!raw) return '';
   const body = ensureH1(raw, 'Agent instructions');
-  const header = `<!-- Exported from Clew memory (${MEMORY_FILE}) on ${today()} -->`;
+  const header = `<!-- Exported from Skye memory (${MEMORY_FILE}) on ${today()} -->`;
   return `${header}\n\n${body}\n`;
 }
 

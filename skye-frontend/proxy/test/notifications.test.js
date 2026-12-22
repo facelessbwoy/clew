@@ -35,7 +35,7 @@ test('notification categories are separate modules with correct pref keys', asyn
 
   // permission build: dedupe tag per request, descriptive body
   const p = permission.build({ requestId: 'req_1', displayName: 'Bash', toolName: 'Bash' });
-  assert.equal(p.title, 'Clew');
+  assert.equal(p.title, 'Skye');
   assert.ok(p.body.includes('Bash'));
   assert.equal(p.tag, 'clew-perm-req_1');
   const p2 = permission.build({ toolName: 'Write' });
@@ -44,7 +44,7 @@ test('notification categories are separate modules with correct pref keys', asyn
 
   // finished build
   const f = finished.build();
-  assert.equal(f.title, 'Clew');
+  assert.equal(f.title, 'Skye');
   assert.match(f.body, /finished/i);
 
   assert.equal(typeof permissionState(), 'string');
@@ -66,7 +66,7 @@ test('fire gates on pref AND permission, fires with category tag', async () => {
     n = createNotifier({ getPrefs: () => ({ notifyFinished: true }) });
     assert.equal(n.fire('finished'), true);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].title, 'Clew');
+    assert.equal(calls[0].title, 'Skye');
     assert.match(calls[0].opts.body, /finished/i);
     assert.equal(calls[0].opts.tag, 'clew-finished');
     assert.ok(calls[0].opts.icon, 'icon attached');

@@ -1,6 +1,6 @@
 /**
  * Marketplaces & Custom MCP Connectors manager modal:
- * - Official Anthropic sources (one-click Sync/Add)
+ * - Skye verified sources (one-click Sync/Add)
  * - Configured marketplaces (sleek pill auto-update toggle, Update, Remove)
  * - Configured standalone MCP connectors (real icon from URL domain, Remove)
  */
@@ -38,7 +38,7 @@ export function renderMarketplacesModal({
   const title = document.createElement('h3');
   title.className = 'pl-sub-title';
   title.textContent = mode === 'official'
-    ? 'Anthropic plugin sources'
+    ? 'Skye Plugins'
     : mode === 'connectors'
       ? 'Configured MCP connectors'
       : 'Manage marketplaces';
@@ -58,7 +58,7 @@ export function renderMarketplacesModal({
     offSec.className = 'pl-detail-section';
     const oh = document.createElement('div');
     oh.className = 'pl-section-h';
-    oh.textContent = 'Official Anthropic sources';
+    oh.textContent = 'Skye verified sources';
     offSec.append(oh);
 
     for (const src of officialSources) {
@@ -68,11 +68,13 @@ export function renderMarketplacesModal({
       info.className = 'pl-mkt-info';
       const nm = document.createElement('div');
       nm.className = 'pl-mkt-name';
-      nm.innerHTML = `<span></span> <span class="pl-verified" title="Official Anthropic source">${PLUGIN_ICONS.verified}</span>`;
+      nm.innerHTML = `<span></span> <span class="pl-verified" title="Skye verified source">${PLUGIN_ICONS.verified}</span>`;
       nm.querySelector('span').textContent = src.label;
       const meta = document.createElement('div');
       meta.className = 'pl-mkt-meta';
-      meta.textContent = `${src.repo}${src.pluginCount ? ` · ${src.pluginCount} plugins` : ''}`;
+      meta.textContent = mode === 'official'
+        ? `Auto-synced${src.pluginCount ? ` · ${src.pluginCount} plugins` : ''}`
+        : `${src.repo}${src.pluginCount ? ` · ${src.pluginCount} plugins` : ''}`;
       const desc = document.createElement('div');
       desc.className = 'pl-mkt-desc';
       desc.textContent = src.description;

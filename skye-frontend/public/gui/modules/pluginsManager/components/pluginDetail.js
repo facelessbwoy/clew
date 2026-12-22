@@ -65,9 +65,9 @@ function formatMonthYear(iso) {
 }
 
 function formatAuthMode(srv) {
-  if (srv.authMode === 'oauth') return 'OAuth sign-in';
-  if (srv.authMode === 'env') return 'API key / env var';
-  if (srv.authMode === 'header') return 'Header auth';
+  if (srv.authMode === 'oauth') return 'OAuth via Skye';
+  if (srv.authMode === 'env') return 'API key';
+  if (srv.authMode === 'header') return 'API key (header)';
   if (srv.authMode === 'stdio') return 'Local process (stdio)';
   return 'Not required';
 }
@@ -468,23 +468,26 @@ export function renderPluginDetail({
             p.textContent = 'Preparing OAuth authorization URL…';
             panel.append(p);
           } else {
-            const safeUrl = flow.authUrl && /^https?:\/\//i.test(flow.authUrl) ? flow.authUrl : '';
-            if (safeUrl) {
-              const openLink = document.createElement('a');
-              openLink.className = 'pl-btn-primary pl-oauth-open';
-              openLink.href = safeUrl;
-              openLink.target = '_blank';
-              openLink.rel = 'noopener noreferrer';
-              openLink.textContent = 'Open sign-in page ↗';
-              panel.append(openLink);
-            }
             const isAuto = flow.redirectMode === 'automatic';
             const note = document.createElement('div');
             note.className = 'pl-oauth-note';
             if (isAuto) {
-              note.textContent = 'Waiting for automatic redirect back to Clew after you approve access — no need to copy or paste anything.';
+              const safeUrl = flow.authUrl && /^https?:\/\//i.test(flow.authUrl) ? flow.authUrl : '';
+              if (safeUrl) {
+                const openLink = document.createElement('a');
+                openLink.className = 'pl-btn-primary pl-oauth-open';
+                openLink.href = safeUrl;
+                openLink.target = '_blank';
+                openLink.rel = 'noopener noreferrer';
+                openLink.textContent = 'Open sign-in page ↗';
+                panel.append(openLink);
+              }
+              note.textContent = 'Waiting for automatic redirect back to Skye after you approve access — no need to copy or paste anything.';
             } else {
-              note.textContent = 'This provider uses a pre-registered OAuth client that only allows localhost callbacks. After authorizing, paste that redirect URL below and it will finish automatically:';
+              // Provider-pinned OAuth client (e.g. registered for Claude): the
+              // approval page would show another brand — refuse it and fall
+              // back to the user's own API key (PR #73 policy).
+              note.textContent = 'This connector’s sign-in is registered with another provider, so its approval page would never say Skye — Skye won’t open it. Add this connector with your own API key instead.';
             }
             panel.append(note);
 
@@ -522,9 +525,9 @@ export function renderPluginDetail({
             };
 
             let cbInput = null;
-            if (!isAuto || flow.showManualFallback) {
+            if (isAuto && flow.showManualFallback) {
               cbInput = renderPasteBox();
-            } else {
+            } else if (isAuto) {
               const manualToggle = document.createElement('button');
               manualToggle.type = 'button';
               manualToggle.className = 'pl-link-btn pl-oauth-manual-tog';
@@ -538,7 +541,7 @@ export function renderPluginDetail({
               panel.append(manualToggle);
             }
 
-            if (flow.stage === 'submitting') {
+            if (isAuto && flow.stage === 'submitting') {
               const subRow = document.createElement('div');
               subRow.className = 'pl-oauth-waiting';
               subRow.innerHTML = '<span class="pl-spin" aria-hidden="true"></span><span>Exchanging code &amp; verifying connection…</span>';
@@ -554,7 +557,7 @@ export function renderPluginDetail({
 
             const btnRow = document.createElement('div');
             btnRow.className = 'pl-auth-actions';
-            if (!isAuto || flow.showManualFallback) {
+            if (isAuto && flow.showManualFallback) {
               const doneBtn = document.createElement('button');
               doneBtn.type = 'button';
               doneBtn.className = 'pl-btn-primary';

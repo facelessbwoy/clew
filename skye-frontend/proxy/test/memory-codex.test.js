@@ -24,7 +24,7 @@ test('claudeToCodex adds AGENTS.md header and keeps memory intact', async () => 
   const { claudeToCodex } = await import('../../public/gui/modules/memory/codex.js');
   const claude = '# SKYE.md\n\n## Preferences\n\nAlways write tests.';
   const out = claudeToCodex(claude);
-  assert.match(out, /^<!-- Exported from Clew memory \(SKYE\.md\) on \d{4}-\d{2}-\d{2} -->/);
+  assert.match(out, /^<!-- Exported from Skye memory \(SKYE\.md\) on \d{4}-\d{2}-\d{2} -->/);
   assert.ok(out.includes('## Preferences'));
   assert.ok(out.includes('Always write tests.'));
   // H1 ensured when missing
@@ -234,7 +234,7 @@ test('memory dialog: import steps, codex import, add-to-memory, export tab', asy
     assert.equal(saves.length, 3, 'AGENTS.md written');
     assert.equal(saves[2].path, 'AGENTS.md');
     assert.ok(saves[2].content.includes('Existing rules.'), 'mapped content');
-    assert.ok(saves[2].content.includes('Exported from Clew memory'), 'export header');
+    assert.ok(saves[2].content.includes('Exported from Skye memory'), 'export header');
 
     // Escape closes
     docListeners.keydown[0]({ key: 'Escape' });
