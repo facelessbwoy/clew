@@ -3,7 +3,7 @@
  * Top row: auto-growing borderless textarea.
  * Bottom row: '+' quick menu | compact model/provider pill ▾ | circular ↑ send / ■ stop.
  */
-import { isBuddyTriggerText, parseBuddyCommand } from '../../modules/buddy/commandHandler.js';
+import { parseBuddyCommand } from '../../modules/buddy/commandHandler.js';
 import { ICONS } from './icons.js';
 import { createFileUploads } from '../../modules/fileUploads/index.js';
 import { countTextLength, createTextFileFromContent, createTextLimitBar, shouldAutoConvertPaste } from '../../modules/fileUploads/textToFile.js';
@@ -305,7 +305,6 @@ export function mountComposer(root, {
     if (!text && attachments.length === 0 && chosenSkills.length === 0) return;
     input.value = '';
     autoResize();
-    if (text) buddy.handleUserMessage(text);
     if (onInterruptAndSend) onInterruptAndSend(text, attachments, chosenSkills);
     else {
       if (onStop) onStop();
@@ -399,9 +398,6 @@ export function mountComposer(root, {
   const autoResize = () => {
     input.style.height = 'auto';
     input.style.height = `${Math.min(170, input.scrollHeight)}px`;
-    const isBuddyTrigger = isBuddyTriggerText(input.value);
-    box.classList.toggle('buddy-rainbow-active', isBuddyTrigger);
-    buddy.setInputText(input.value);
     syncSendVisual();
   };
 
@@ -410,7 +406,6 @@ export function mountComposer(root, {
     if (text && parseBuddyCommand(text) && !uploads.hasReady() && !skillsMenu.hasSkills()) {
       input.value = '';
       autoResize();
-      void buddy.handleCommand(text).catch(() => {});
       return;
     }
     if (countTextLength(text).exceeded) {
@@ -430,7 +425,6 @@ export function mountComposer(root, {
       const chosenSkills = skillsMenu.hasSkills() ? skillsMenu.takeSkills() : [];
       input.value = '';
       autoResize();
-      if (text) buddy.handleUserMessage(text);
       if (onQueue) onQueue(text, attachments, chosenSkills);
       else onSend(text, attachments, chosenSkills);
       return;
@@ -441,7 +435,6 @@ export function mountComposer(root, {
     if (!text && attachments.length === 0 && chosenSkills.length === 0) return;
     input.value = '';
     autoResize();
-    if (text) buddy.handleUserMessage(text);
     onSend(text, attachments, chosenSkills);
   };
 
@@ -484,7 +477,6 @@ export function mountComposer(root, {
     restoreAttachments: (list) => uploads.restoreAttachments(list),
     restoreSkills: (list) => skillsMenu.restoreSkills(list),
     refreshSkills: () => skillsMenu.refreshSkills(),
-    openBuddy: () => buddy.openSheet(),
     clearAttachments: (opts) => uploads.clear(opts),
     setSkillsCount: (n) => {
       if (!skillsBadgeEl) return;
@@ -499,7 +491,6 @@ export function mountComposer(root, {
     update(state) {
       isBusy = Boolean(state.busy);
       isLive = state.connection === 'live';
-      buddy.update(state.buddy);
       const nextMode = state.session?.permissionMode || 'default';
       if (nextMode !== currentPermMode) {
         currentPermMode = nextMode;
