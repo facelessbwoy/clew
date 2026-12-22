@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#73**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#74**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -98,6 +98,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#71** | _this PR_ | **Skye brand color system (Anthropic exact-copy removal):** `tokens.css` → Skye palette (Skye Blue `#4C9AFF`, Midnight `#0E1A2F`, Sand `#F6EFE3`, Dune, Cactus, Bloom `#F27B5B`; light `#FBF8F3`/deep-blue links `#1A63C7`; Midnight-on-blue buttons; light hover darkens) + full-stack sync (9 stylesheet fallbacks, `live.css`, xterm cursor, `data.js` 6 themes + `theme.ts`, heatmap, file icons, theme-colors, Font option → `Skye`); residual gate 0; tests 46/46 + E2E green. |
 | **#72** | _this PR_ | **Custom rename-chat modal (reference shape + size):** native `window.prompt` → in-app `promptRename()` (`components/rename-modal.js`, `.gui-modal-root` + `.settings-dialog` family, `#gui-rename-root`) — header ×, hint "Use 1 to 100 characters.", Chat name label, stacked full-width Rename (Skye Blue)/Cancel (outline); **640px compact card** via `.settings-dialog.rn-dialog` override (opts out of the mobile full-screen sheet); Enter/Escape/scrim cancel, `maxLength=100`, live disable, focus restore; `controls.css` v14; tests **52/52** + E2E green. |
 | **#73** | _this PR_ | **Skye Plugins storefront + auth policy:** marketplace labels → `Skye Plugins` / `Skye Plugins · Workflows` (strings + official-sheet repo line hidden in official mode); `HIDDEN_PLUGINS` (14 Claude-ecosystem slugs) filtered from browse (439→424); Sign-in field → `OAuth via Skye`/`API key`; provider-pinned OAuth refused with honest key-paste note (paste box gated on automatic flows); stale `Clew`→`Skye` strings; tests **58/58** + Codex 5/5 + E2E green. |
+| **#74** | _this PR_ | **Light-mode refresh + buddy pulled + composer polish:** neutral light palette from reference (`#F6F6F4` bg, `#1B1B1A` text, neutral rules, `#ECECEA` bubble; Skye Blue accents kept, dark untouched); mode switcher pill `999px`; light send → gray `#E8E8E5`; buddy UI surfaces removed (sidebar mini, composer strip, inspector row; `/buddy` command kept); theme-colors updated; tests **58/58** + Codex 5/5 + E2E green. |
 
 ---
 

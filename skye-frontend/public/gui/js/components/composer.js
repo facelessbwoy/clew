@@ -3,7 +3,6 @@
  * Top row: auto-growing borderless textarea.
  * Bottom row: '+' quick menu | compact model/provider pill ▾ | circular ↑ send / ■ stop.
  */
-import { createBuddyBadge } from './buddy-badge.js';
 import { isBuddyTriggerText, parseBuddyCommand } from '../../modules/buddy/commandHandler.js';
 import { ICONS } from './icons.js';
 import { createFileUploads } from '../../modules/fileUploads/index.js';
@@ -43,11 +42,6 @@ export function mountComposer(root, {
 }) {
   const inner = document.createElement('div');
   inner.className = 'composer-inner';
-
-  const strip = document.createElement('div');
-  strip.className = 'buddy-strip';
-  const buddy = createBuddyBadge();
-  strip.append(buddy.el);
 
   const queueView = createQueueView({
     onSendNow: (id) => {
@@ -352,7 +346,7 @@ export function mountComposer(root, {
 
   box.append(skillsMenu.menuEl, chipRowWrap, uploads.errorEl, input, textLimitBar.el, bar, pop, uploads.fileInputEl, uploads.cameraInputEl);
 
-  inner.append(strip, queueStrip, box);
+  inner.append(queueStrip, box);
   root.innerHTML = '';
   root.append(inner);
 

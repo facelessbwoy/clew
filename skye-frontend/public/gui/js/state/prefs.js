@@ -55,7 +55,7 @@ export function applyTheme(themePref) {
   const resolved = resolveTheme(themePref);
   document.documentElement.dataset.theme = resolved;
   const meta = document.getElementById('meta-theme-color');
-  if (meta) meta.setAttribute('content', resolved === 'light' ? '#fbf8f3' : '#0e1a2f');
+  if (meta) meta.setAttribute('content', resolved === 'light' ? '#f6f6f4' : '#0e1a2f');
 }
 
 const TEXT_SCALES = { sm: 0.92, auto: 1, lg: 1.14, xl: 1.28 };

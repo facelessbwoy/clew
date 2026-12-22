@@ -83,18 +83,12 @@ export function mountSidebar(root, {
   const settingsBtn = mkAction(ICONS.sliders, 'Settings', onOpenSettings);
   const metaRow = document.createElement('div');
   metaRow.className = 'sb-meta-row';
-  const buddyMini = document.createElement('div');
-  buddyMini.className = 'sb-buddy-mini';
-  const buddyFace = document.createElement('span');
-  buddyFace.className = 'sb-buddy-face';
-  const buddyName = document.createElement('span');
-  buddyMini.append(buddyFace, buddyName);
   const cliLink = document.createElement('a');
   cliLink.className = 'sb-cli-link';
   cliLink.href = '/';
   cliLink.textContent = 'CLI';
   cliLink.title = 'Switch to raw PTY terminal';
-  metaRow.append(buddyMini, cliLink);
+  metaRow.append(cliLink);
   foot.append(settingsBtn, metaRow);
 
   inner.append(top, actions, searchBox, chatsWrap, foot);
@@ -106,9 +100,6 @@ export function mountSidebar(root, {
 
   return {
     update(state) {
-      buddyFace.textContent = state.buddy.muted ? '' : (state.buddy.face || '(◉◉)');
-      buddyName.textContent = state.buddy.muted ? 'Skye Agent' : (state.buddy.name || 'Pip');
-
       searchBox.hidden = !state.searchOpen;
       if (state.searchOpen && !prevSearchOpen) {
         setTimeout(() => searchInput.focus(), 40);
