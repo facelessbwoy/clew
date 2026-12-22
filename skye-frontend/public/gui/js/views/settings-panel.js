@@ -355,7 +355,7 @@ export function mountSettingsPanel(root, { getPrefs, onThemePreview, onPrefsChan
     }));
     secNotif.append(row({
       label: 'Permission requests',
-      desc: 'Get a notification when Clew asks a question or waits for tool permission.',
+      desc: 'Get a notification when Skye asks a question or waits for tool permission.',
       control: makeSwitch('notifyPermission', {
         onChange: (ev) => {
           if (ev === 'denied') {

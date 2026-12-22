@@ -7,7 +7,7 @@ export const finished = {
   prefKey: 'notifyFinished',
   build() {
     return {
-      title: 'Clew',
+      title: 'Skye',
       body: 'Response finished.',
       tag: 'clew-finished',
     };

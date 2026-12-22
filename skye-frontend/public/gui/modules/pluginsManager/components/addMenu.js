@@ -1,7 +1,7 @@
 /**
  * Add menu bottom-sheet / popover & real sub-dialogs matching screenshots:
  * - 045815: Upload plugin | Add custom connector | Create a plugin | Create with Skye | Add marketplace
- * - 045836: Add marketplace choice (Browse Anthropic sources | Add from a repository)
+ * - 045836: Add marketplace choice (Browse Skye Plugins | Add from a repository)
  * - 045851 / 045910: Add from a repository (owner/repo or Git URL, pill toggle switch, live Will add URL)
  * ZERO native OS <select> menus — uses reusable createCustomSelect() everywhere.
  */
@@ -105,8 +105,8 @@ export function renderMarketplaceChoiceModal({ onBrowseOfficial, onAddRepo, onCl
   body.append(
     makeChoice(
       PLUGIN_ICONS.books,
-      'Browse Anthropic sources',
-      'Curated marketplaces of plugins from Anthropic and partners',
+      'Browse Skye Plugins',
+      'Curated plugins — skills, connectors, and workflows for Skye',
       onBrowseOfficial,
     ),
     makeChoice(

@@ -1099,7 +1099,7 @@ export function mountPluginsManager(root, { onClose, onOpenChange, onPluginsChan
     if (st.loading && !st.catalog) {
       const ld = document.createElement('div');
       ld.className = 'pl-state-msg';
-      ld.innerHTML = '<span class="pl-spin" aria-hidden="true"></span><span>Loading Anthropic plugin catalog…</span>';
+      ld.innerHTML = '<span class="pl-spin" aria-hidden="true"></span><span>Loading Skye Plugins…</span>';
       slot.append(ld);
       return slot;
     }

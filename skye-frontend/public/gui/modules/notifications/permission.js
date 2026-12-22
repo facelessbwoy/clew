@@ -10,7 +10,7 @@ export const permission = {
   build(payload = {}) {
     const what = payload.displayName || payload.title || payload.toolName || 'a request';
     return {
-      title: 'Clew',
+      title: 'Skye',
       body: `Waiting for permission: ${what}`,
       tag: payload.requestId ? `clew-perm-${payload.requestId}` : 'clew-permission',
     };
