@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#74**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#75**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -99,6 +99,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#72** | _this PR_ | **Custom rename-chat modal (reference shape + size):** native `window.prompt` → in-app `promptRename()` (`components/rename-modal.js`, `.gui-modal-root` + `.settings-dialog` family, `#gui-rename-root`) — header ×, hint "Use 1 to 100 characters.", Chat name label, stacked full-width Rename (Skye Blue)/Cancel (outline); **640px compact card** via `.settings-dialog.rn-dialog` override (opts out of the mobile full-screen sheet); Enter/Escape/scrim cancel, `maxLength=100`, live disable, focus restore; `controls.css` v14; tests **52/52** + E2E green. |
 | **#73** | _this PR_ | **Skye Plugins storefront + auth policy:** marketplace labels → `Skye Plugins` / `Skye Plugins · Workflows` (strings + official-sheet repo line hidden in official mode); `HIDDEN_PLUGINS` (14 Claude-ecosystem slugs) filtered from browse (439→424); Sign-in field → `OAuth via Skye`/`API key`; provider-pinned OAuth refused with honest key-paste note (paste box gated on automatic flows); stale `Clew`→`Skye` strings; tests **58/58** + Codex 5/5 + E2E green. |
 | **#74** | _this PR_ | **Light-mode refresh + buddy pulled + composer polish:** neutral light palette from reference (`#F6F6F4` bg, `#1B1B1A` text, neutral rules, `#ECECEA` bubble; Skye Blue accents kept, dark untouched); mode switcher pill `999px`; light send → gray `#E8E8E5`; buddy UI surfaces removed (sidebar mini, composer strip, inspector row; `/buddy` command kept); theme-colors updated; tests **58/58** + Codex 5/5 + E2E green. |
+| **#75** | _this PR_ | **Bugfix:** #74 buddy pull left 8 dangling `buddy.*` call sites in `composer.js` — `buddy.update()` threw in the render loop, killing send + sidebar. Removed all refs (command swallow kept, rainbow tease dropped); new `buddy-ui.test.js` static guard; tests **59/59** + Codex 5/5 + E2E green. |
 
 ---
 

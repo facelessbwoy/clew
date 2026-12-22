@@ -1,7 +1,15 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#74`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#75`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Fixed (Dangling Buddy References Broke Composer + Sidebar — PR #75)
+- **Root cause of "can't send / sidebar dead":** PR #74 removed the buddy object (`const buddy = createBuddyBadge()`) but left all **8 call sites** in `composer.js` — `buddy.update(state.buddy)` (first line of `update()`, so the render loop threw immediately), `buddy.handleUserMessage` ×3 (send paths), `buddy.setInputText` (input handler), `buddy.handleCommand` (submit), `buddy.openSheet` (API), plus the `isBuddyTriggerText`/rainbow tease. First `ReferenceError` froze composer + sidebar.
+- **Fix:** all 8 refs removed; `/buddy`-prefixed text is still intercepted and swallowed silently (never leaks to Skye); `parseBuddyCommand` gate kept; `openBuddy` API dropped (zero callers); rainbow-on-trigger visual removed with the feature.
+- **Regression test:** new `buddy-ui.test.js` statically asserts no `buddy.*`/`createBuddyBadge`/`openBuddy` refs survive in `composer.js`, no `sb-buddy-mini`/`buddyFace` in `sidebar.js`, no inspector row — suite **59/59**.
+- **Verification:** esbuild ✅ · GUI **59/59** · Codex **5/5** · proxy real-dist E2E ✅ · live served `composer.js` = **0 dangling refs**.
 
 ## [Unreleased] — 2026-12-20
 
