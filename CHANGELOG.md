@@ -1,7 +1,17 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#73`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#74`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Changed (Light-Mode Refresh, Buddy Pulled & Composer Polish — PR #74)
+- **Buddy pulled from the UI** (kept as hidden `/buddy` command + module): sidebar mini-face row, composer buddy strip/badge, inspector "Buddy Micro-strip" row removed (`sidebar.js`, `composer.js`, `inspector.js`).
+- **Fresh light-mode palette (neutral, reference-inspired):** page `#FBF8F3`→**`#F6F6F4`**, sidebar `#F6EFE3`→`#EFEFEC`, rules warm Dune→neutral `#E5E5E2`/`#D4D4D0`/`#B9B9B4`, text Midnight→neutral near-black **`#1B1B1A`** (muted `#61615E`, dim `#8A8A86`), user bubble blue tint→neutral **`#ECECEA`**, code bg→`#F1F1EF`, scrim/shadows neutralized. **Skye Blue accents kept** (links `#1A63C7`, primary fills, `--accent-*`), dark mode untouched.
+- **Mode switcher → pill:** `.composer-model-pill` (Auto mode / model chip) now fully rounded `999px` with `--surface-subtle` fill — matches the reference pill.
+- **Send button light-mode color:** neutral gray `#E8E8E5` + near-black arrow (hover `#DCDCD8`) via light-scoped `.composer-send.ready` override — **dark mode stays Skye Blue**.
+- **theme-color metas** follow the new light bg (`#f6f6f4` inline + runtime updater).
+- **Verification:** esbuild parse of 4 touched modules, GUI **58/58**, Codex **5/5**, proxy real-dist E2E; live: served `tokens.css?v=8` (`f6f6f4`), `controls.css?v=15` (999px pill ×5, light send override ×2), served `composer.js`/`sidebar.js` = 0 buddy surfaces.
 
 ## [Unreleased] — 2026-12-20
 

@@ -12,7 +12,6 @@ const EVENT_MAP = [
   ['tool_result', 'Row Output / Err'],
   ['control_request', 'Allow / Deny Card'],
   ['result', 'Worked for Xs & Cost'],
-  ['buddy', 'Buddy Micro-strip'],
 ];
 
 function makeRow(label, value) {

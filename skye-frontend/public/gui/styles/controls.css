@@ -114,15 +114,16 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 27px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 11px;
   border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
+  border-radius: 999px;
+  background: var(--surface-subtle);
   color: var(--fg-muted);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
 .composer-model-pill:hover {
@@ -1137,4 +1138,14 @@
   color: var(--fg);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Light-mode send button: neutral gray (reference), blue stays for dark mode */
+:root[data-theme="light"] .composer-send.ready {
+  background: var(--send-bg);
+  color: var(--send-fg);
+}
+
+:root[data-theme="light"] .composer-send.ready:hover {
+  background: var(--send-hover);
 }
