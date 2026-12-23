@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#80**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#81**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -105,6 +105,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#78** | _this PR_ | **System-prompt identity:** all `You are Skye…` lines → `You are Skye, the AI assistant from the Cactus AI team.` (3 prefixes in system.ts + simple path + DEFAULT_AGENT_PROMPT + generalPurpose/explore subagents) — Anthropic-SDK and CLI self-description removed; sweep CLEAN, build ✓, Codex 5/5, server restarted on fresh bundle. |
 | **#79** | _this PR_ | **Tool icons inline:** `.tool-head` inset matched to think rows (icons in one column), `ICONS.search` 17→14 (Grep/Glob), icon spans center-aligned; new `tool-icons.test.js`; tests **61/61** + Codex 5/5 + E2E green. |
 | **#80** | _this PR_ | **TodoWrite plan card:** dedicated renderer (task list only, no JSON), checklist_rtl icon, circular checkboxes (green check / spinning in_progress ring / pending), verbs Creating/Created + Updating/Updated via updateIndex; new `todo-card.test.js`; tests **62/62** + Codex 5/5 + E2E green. |
+| **#81** | _this PR_ | **Plan card polish:** collapsible head (button + rotating chevron + onToggle, list gated on open) + pending checkboxes dotted yellow (`--warn`); tests **62/62** + Codex 5/5 + E2E green. |
 
 ---
 

@@ -1274,16 +1274,7 @@
   text-align: right;
 }
 
-/* TodoWrite plan card: task list only — circular checkboxes, spinning active task */
-.todo-card .tool-head {
-  cursor: default;
-}
-
-.todo-card .tool-head:hover {
-  background: transparent;
-  color: var(--fg-muted);
-}
-
+/* TodoWrite plan card: collapsible task list — circular checkboxes, spinning active */
 .todo-list {
   list-style: none;
   margin: 0;
@@ -1322,6 +1313,11 @@
 
 .todo-item.completed .todo-text {
   color: var(--fg-muted);
+}
+
+.todo-item.pending .todo-box {
+  border-style: dotted;
+  border-color: var(--warn);
 }
 
 .todo-item.in_progress .todo-box {

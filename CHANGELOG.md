@@ -1,7 +1,15 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#80`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#81`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Changed (Plan Card — Collapsible + Dotted-Yellow Pending — PR #81)
+- **Droppable (collapsible):** TodoWrite header is now a real button — chevron rotates with `.tool-card.open`, click calls `onToggle(block.id)`; the task list renders only while open. Follows the same lifecycle as every other tool card (mapper: open while running, folds on completion, click re-opens).
+- **Pending state:** incomplete items get a **dotted `var(--warn)` (yellow)** checkbox border; completed green check + in-progress spinner unchanged.
+- Removed the #80 non-interactive header overrides (cursor/hover) — header is interactive again.
+- **Verification:** esbuild ✓, GUI **62/62** (`todo-card.test.js` now asserts toggle wiring + dotted-yellow pending), Codex **5/5**, E2E, live-served files confirmed.
 
 ## [Unreleased] — 2026-12-20
 
