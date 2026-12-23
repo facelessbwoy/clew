@@ -146,6 +146,8 @@ test('renderToolCard: WebSearch/WebFetch show labeled inputs and rich results (n
     assert.ok(!all.some((e) => e.className === 'search-results-caption'), 'query caption must not render');
     assert.ok(!all.some((e) => e.className === 'search-results-prose'), 'prose/payload must not render');
     assert.ok(!all.some((e) => String(e.textContent).includes('Not announced yet')), 'tool response text must not render');
+    assert.ok(all.some((e) => e.className === 'tool-sublabel' && e.textContent === 'Result'),
+      'single hit must label the section Result');
     const { getToolVerb } = await import('../../public/gui/js/components/tool-card.js');
     assert.equal(getToolVerb('WebSearch', 'ok'), 'Searched the web');
 
@@ -228,4 +230,57 @@ test('WebSearch wording is "Searched the web" everywhere', () => {
   const transcript = read('transcript.js');
   assert.ok(transcript.includes("done: 'Searched the web'"), 'group summary verb missing');
   assert.ok(!transcript.includes("done: 'Searched web'"), 'old group verb must be gone');
+});
+
+test('WebSearch section label pluralizes and caps results at 5 with scroll', async () => {
+  // Minimal DOM stub (same pattern as the card test above)
+  function makeEl(tag) {
+    return {
+      tagName: String(tag).toUpperCase(), children: [], attrs: {},
+      className: '', type: '', href: '', target: '', rel: '', alt: '', loading: '', src: '',
+      textContent: '', innerHTML: '', listeners: {},
+      append(...nodes) {
+        for (const n of nodes) {
+          if (n == null) continue;
+          if (n.__isFrag) this.children.push(...n.children);
+          else this.children.push(n);
+        }
+        return this;
+      },
+      appendChild(n) { this.children.push(n); return n; },
+      addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); },
+      setAttribute(k, v) { this.attrs[k] = v; },
+      getAttribute(k) { return this.attrs[k]; },
+      remove() { this._removed = true; },
+      get firstChild() { return this.children[0] || null; },
+    };
+  }
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: (t) => makeEl(t),
+    createDocumentFragment: () => { const f = makeEl('#f'); f.__isFrag = true; return f; },
+    createTextNode: (t) => ({ __text: t }),
+  };
+  try {
+    const { renderToolCard } = await import('../../public/gui/js/components/tool-card.js');
+    const links = Array.from({ length: 7 }, (_, i) => ({ title: `Result ${i + 1}`, url: `https://site${i}.com/x` }));
+    const card = renderToolCard({
+      id: 'b9', type: 'tool_use', name: 'WebSearch', status: 'ok', open: true,
+      input: { query: 'q' },
+      resultText: `Web search results for query: "q"\n\nLinks: ${JSON.stringify(links)}\n\nREMINDER: x`,
+      isError: false,
+    }, () => {});
+    const walk = (el, out = []) => { out.push(el); for (const c of el.children || []) walk(c, out); return out; };
+    const all = walk(card);
+    assert.ok(all.some((e) => e.className === 'tool-sublabel' && e.textContent === 'Results'),
+      'multiple hits must label the section Results');
+    assert.equal(all.filter((e) => e.className === 'search-result-row').length, 7);
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
+
+  const cardsCss = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'gui', 'styles', 'cards.css'), 'utf8');
+  assert.ok(/\.search-results \{[^}]*max-height: calc\(5 \* 56px\)[^}]*overflow-y: auto/s.test(cardsCss),
+    'results section must cap at ~5 rows and scroll');
 });
