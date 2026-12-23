@@ -274,6 +274,22 @@ const inspector = mountInspector(inspectorRoot, {
   onClose: () => inspector.setOpen(false),
 });
 
+function handlePrefsChange(patch, opts = {}) {
+  prefs = { ...prefs, ...patch };
+  savePrefs(prefs);
+  applyTheme(prefs.theme);
+  applyTypography(prefs.textSize, prefs.uiFont);
+  // Connection-affecting changes reconnect the websocket transparently —
+  // the settings sheet stays open, no page reload.
+  if (opts.reconnect) {
+    persistCurrentChat();
+    clearPendingInterrupt();
+    messageQueue.clear();
+    store.resetConversation(prefs);
+    transport.connect();
+  }
+}
+
 const settingsPanel = mountSettingsPanel(settingsRoot, {
   getPrefs: () => prefs,
   onThemePreview: (theme) => {
@@ -281,21 +297,7 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
     savePrefs(prefs);
     applyTheme(theme);
   },
-  onPrefsChange: (patch, opts = {}) => {
-    prefs = { ...prefs, ...patch };
-    savePrefs(prefs);
-    applyTheme(prefs.theme);
-    applyTypography(prefs.textSize, prefs.uiFont);
-    // Connection-affecting changes reconnect the websocket transparently —
-    // the settings sheet stays open, no page reload.
-    if (opts.reconnect) {
-      persistCurrentChat();
-      clearPendingInterrupt();
-      messageQueue.clear();
-      store.resetConversation(prefs);
-      transport.connect();
-    }
-  },
+  onPrefsChange: handlePrefsChange,
   onModeChange: (mode) => setOrchestratorMode(mode),
   onOpenMemory: () => memoryDialog.setOpen(true),
   onClose: () => settingsPanel.setOpen(false),
@@ -474,6 +476,7 @@ const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
   },
   onInterruptAndSend: (text, attachments = [], skills = []) => interruptAndSend(text, attachments, skills),
   onChangePermissionMode: setOrchestratorMode,
+  onSessionPrefs: (patch, opts) => handlePrefsChange(patch, opts),
   onOpenPlugins: () => pluginsManager.setOpen(true),
   onOpenAttachment: (att) => workspaceManager.openUpload(att),
 });
@@ -628,7 +631,10 @@ function flushRenderNow(state = store.getState()) {
     || (state.items.length === 0) !== (lastRenderedRef.itemsLen === 0)
   );
   const planRef = findLastTodoBlock(state.items);
-  const composerChanged = chromeChanged || state.buddy !== lastRenderedRef.buddyRef || planRef !== lastRenderedRef.planRef;
+  const composerChanged = chromeChanged || state.buddy !== lastRenderedRef.buddyRef || planRef !== lastRenderedRef.planRef
+    || state.session.model !== lastRenderedRef.modelRef
+    || state.session.provider !== lastRenderedRef.providerRef
+    || state.session.reasoningEffort !== lastRenderedRef.effortRef;
   const sidebarChanged = (
     chromeChanged
     || state.sidebarOpen !== lastRenderedRef.sidebarOpen
@@ -659,6 +665,9 @@ function flushRenderNow(state = store.getState()) {
     sessionsRef: state.sessions,
     buddyRef: state.buddy,
     planRef,
+    modelRef: state.session.model,
+    providerRef: state.session.provider,
+    effortRef: state.session.reasoningEffort,
   };
 }
 

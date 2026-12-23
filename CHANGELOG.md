@@ -1,7 +1,18 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#86`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#87`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Added (In-Chat Model + Reasoning-Effort Card — PR #87)
+- **Mode pill expands into a full card** (claude.ai-style): **Model** row (current model + `›` → nested **Models** view with provider groups + back button), **Reasoning effort** segmented control (pill segments; only shown when the live provider metadata says the provider supports it — values/labels read from `/api/providers`, canonical High/Low/Off), and the existing **Mode** list (Auto/Manual).
+- **Live model lists — zero hardcoded ids:**
+  - `proxy/providers/Nvidia/modelList.js` — `GET {getBaseUrl()}/models` with the provider's key (`Authorization: Bearer`), returns `{ok, models:[{id,name}], error}` (honest error states: missing key / non-200 / unreachable)
+  - `proxy/providers/Anthropic/modelList.js` — `GET https://api.anthropic.com/v1/models` with `x-api-key` + `anthropic-version`, same shape
+  - `server-modules/models.js` → `GET /api/models/nvidia` + `/api/models/anthropic`, mounted in `server.js` beside `/api/providers`
+- **Selection applies through the existing plumbing:** picking a model sets `{provider, model}` (group switch included — routing correctness), effort sets `reasoningEffort`; both go through the extracted shared `handlePrefsChange(patch, {reconnect:true})` (same path Settings already used: persist → `resetConversation` → transparent WS reconnect, no reload). Composer change gate extended with `modelRef/providerRef/effortRef`.
+- **Verification:** new `model-picker.test.js` (helpers live-fetch + **no hardcoded ids** in either helper, routes mounted, card needles, provider-switch on pick, shared handler, styles), GUI **65/65**, Codex **5/5**, E2E; server restarted — `/api/models/nvidia` + `/api/models/anthropic` return honest JSON, `/api/providers` intact.
 
 ## [Unreleased] — 2026-12-23
 

@@ -1250,3 +1250,130 @@
 .plan-strip .todo-list {
   padding: 0;
 }
+
+/* Model / reasoning-effort / mode card on the composer pill */
+.composer-mode-pop {
+  width: 268px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  gap: 0;
+}
+
+.composer-card-sec {
+  padding: 4px 4px 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.composer-card-sec:first-child {
+  border-top: none;
+}
+
+.composer-card-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-dim);
+  padding: 4px 6px 7px;
+}
+
+.composer-card-pick {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--fg);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.composer-card-pick:hover {
+  background: var(--surface-press);
+}
+
+.composer-card-value {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-card-chev {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-dim);
+  flex-shrink: 0;
+  font-size: 15px;
+}
+
+.composer-segments {
+  display: flex;
+  gap: 5px;
+  padding: 0 4px;
+}
+
+.composer-seg {
+  appearance: none;
+  flex: 1;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--fg-muted);
+  border-radius: 999px;
+  padding: 6px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.composer-seg:hover {
+  color: var(--fg);
+}
+
+.composer-seg.active {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.composer-models-back {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 8px 5px;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.composer-models-back:hover {
+  color: var(--accent);
+}
+
+.composer-models-group {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-dim);
+  padding: 9px 8px 4px;
+  border-top: 1px solid var(--rule);
+}
+
+.composer-models-note {
+  font-size: 12px;
+  color: var(--fg-dim);
+  padding: 6px 8px 9px;
+}
+
+.composer-models-note.is-err {
+  color: var(--err);
+}
