@@ -1,7 +1,23 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#97`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#98`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (Reload Transcript Integrity — PR #98)
+- **Reload transcript integrity (mobile recovery):** restored chats re-seed the
+  item-id counter above every restored id (`seedItemIdCounter` walks items,
+  blocks and sub-blocks) — previously a fresh page restarted ids at 1, so new
+  cards collided with restored ones: replayed blocks mutated the *first*
+  matching card (task work rendering before the file bubble) and every
+  colliding card rendered its own spinner row (duplicated `Cooking…`/`Working…`
+  rows, one more per reload). The active assistant id and live stream positions
+  now travel with the chat record so replay continues into the SAME card, and
+  connect-meta clears a restored card whenever the turn is no longer live.
+  Restored queue entries also seed the queue-id counter (no `q_N` collisions).
+  Covered by session-rejoin tests (12 now): id re-seed, live-card resume,
+  idle-meta clear, queue seeding, persist-source contract.
 
 ## [Unreleased] — 2026-12-23
 

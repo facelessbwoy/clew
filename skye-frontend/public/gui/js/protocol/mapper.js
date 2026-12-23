@@ -758,9 +758,10 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
           if (turnActive && !s.busy) {
             next.busy = true;
             next.thinkingVerb = s.thinkingVerb || pickSpinnerVerb();
-          } else if (!turnActive && s.busy) {
+          } else if (!turnActive && (s.busy || s.activeAssistantId || s.activeTurnStartedAt)) {
             // Server has no turn in flight (it finished or died while we were
-            // away) — stop the spinner instead of spinning forever.
+            // away) — stop the spinner instead of spinning forever, and drop
+            // the restored live card so the next turn starts a fresh one.
             next.busy = false;
             next.thinkingVerb = '';
             next.activeAssistantId = null;

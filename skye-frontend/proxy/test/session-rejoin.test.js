@@ -211,6 +211,16 @@ test('mapper meta: restores busy spinner when a turn is live, clears it when not
   assert.equal(state.busy, false, 'no live turn -> spinner cleared');
   assert.equal(state.thinkingVerb, '');
   assert.equal(state.activeAssistantId, null);
+
+  // A page restored with a live card but NO live turn (busy still false)
+  // must clear the restored card too — otherwise the next turn reuses it.
+  state.busy = false;
+  state.thinkingVerb = '';
+  state.activeAssistantId = 'asst_restored';
+  state.activeTurnStartedAt = Date.now();
+  feed({ type: 'meta', sessionId: 'cli-1', turnActive: false, lastSeq: 99 });
+  assert.equal(state.activeAssistantId, null, 'idle meta clears a restored card');
+  assert.equal(state.activeTurnStartedAt, 0, 'idle meta clears the turn clock');
 });
 
 // ---------------------------------------------------------------------------
@@ -265,6 +275,15 @@ test('boot restores the EXACT chat and overlay (main.js source contract)', () =>
   assert.ok(mainSrc.includes('const view = isViewOpen(uiViewState.view) ? uiViewState.view : readCurrentView();'),
     'unload flush must reconcile view state from the DOM');
   assert.ok(sessionsSrc.includes("'claude-skye-frontend-view-v1'"), 'view storage key missing');
+
+  // Live-turn state rides along with the record (no split cards / dup spinners).
+  assert.ok(mainSrc.includes('activeAssistantId: s.activeAssistantId || null,'),
+    'persist must carry the active assistant id');
+  assert.ok(mainSrc.includes('activeStreamBlocks: s.activeStreamBlocks || {},'),
+    'persist must carry live stream positions');
+  const storeSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'gui', 'js', 'state', 'store.js'), 'utf8');
+  assert.ok(storeSrc.includes('seedItemIdCounter(next.items);'),
+    'restore must re-seed the id counter above restored ids');
 });
 
 // ---------------------------------------------------------------------------
@@ -505,4 +524,51 @@ test('integration: reload/disconnect never kills the agent; reattach replays', a
       // ignore
     }
   }
+});
+
+
+// ---------------------------------------------------------------------------
+// 6. Reload id safety (dup spinner rows / transcript out of place)
+// ---------------------------------------------------------------------------
+
+test('reload id safety: restore re-seeds ids and resumes the live card', async () => {
+  const { createStore, createInitialState } = await import('../../public/gui/js/state/store.js');
+  const store = createStore(createInitialState({}, []));
+  const asst = { id: 'asst_11', kind: 'assistant', blocks: [{ id: 'txt_13', type: 'text', text: 'yo' }] };
+  const items = [{ id: 'user_9', kind: 'user', text: 'hi' }, asst];
+
+  // Live card + stream positions travel with the record.
+  store.resetConversation({}, {
+    id: 'chat-a', title: 'A', items,
+    activeAssistantId: 'asst_11', activeStreamBlocks: { 0: 'txt_13' }, lastSeq: 50,
+  });
+  const s = store.getState();
+  assert.equal(s.activeAssistantId, 'asst_11', 'restored card keeps its id');
+  assert.deepEqual(s.activeStreamBlocks, { 0: 'txt_13' }, 'stream positions restored');
+
+  // A finished card must not be resumed (footer present).
+  store.resetConversation({}, {
+    id: 'chat-b', title: 'B',
+    items: [{ id: 'user_9', kind: 'user', text: 'hi' }, { ...asst, footer: { summary: 'done' } }],
+    activeAssistantId: 'asst_11',
+  });
+  assert.equal(store.getState().activeAssistantId, null, 'finished card not resumed');
+
+  // Fresh ids after a restore must sit above every restored id — otherwise
+  // the counter restarts at 1 and collides with the transcript (mutations
+  // land in the wrong card + one spinner row per colliding item per reload).
+  store.resetConversation({}, { id: 'chat-c', title: 'C', items });
+  const created = store.ensureActiveAssistant();
+  const n = Number(/_(\d+)$/.exec(created.id)[1]);
+  assert.ok(Number.isFinite(n) && n > 13, `fresh id ${created.id} must exceed restored ids`);
+});
+
+test('queue ids: restored entries seed the counter so fresh ids never collide', async () => {
+  const { createMessageQueue } = await import('../../public/gui/js/state/messageQueue.js');
+  const mq = createMessageQueue();
+  mq.enqueueFront({ id: 'q_7', value: 'restored' });
+  const fresh = mq.enqueue({ value: 'new' });
+  assert.equal(fresh.id, 'q_8', `expected q_8, got ${fresh.id}`);
+  mq.dequeue();
+  mq.dequeue();
 });
