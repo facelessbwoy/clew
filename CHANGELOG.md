@@ -1,7 +1,16 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#75`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#76`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Changed (Message Info Popover Replaces Inline Token Meter — PR #76)
+- **Inline budget text removed** from assistant turn footers (`20896→30 tok · $0.1052`) — replaced by a small **ⓘ circle-i button** (`ICONS.info`, same `msg-act-btn` styling as Copy) between the copy action and the summary meta.
+- **Click ⓘ → "Message info" popover** (reference-matched card: `surface-elevated`, rule border, `shadow-pop`, anchored above the footer, right-aligned): **Model** (`state.model`), **Input** (`N tokens`), **Output** (`N tokens`), **Total** (`$X.XXXX`, shown when cost exists) — values tabular-num, label/value rows.
+- **Dismissal:** click ⓘ again, click anywhere else (root delegated handler), or `Escape`; popover clicks don't close it; only one open at a time; re-renders naturally reset it.
+- **Footer layout:** actions grouped left (`.turn-acts`: copy + info), summary meta stays right — no more full-width 3-way `space-between` spread.
+- **Verification:** esbuild parse ✅ · GUI **60/60** (new `message-info.test.js`: old arrow-meter gone, icon/popover/toggle/CSS present) · Codex **5/5** · proxy real-dist E2E ✅ · live: served `transcript.js` has popover ×6, old meter = 0, `messages.css?v=15`.
 
 ## [Unreleased] — 2026-12-20
 

@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#75**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#76**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -100,6 +100,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#73** | _this PR_ | **Skye Plugins storefront + auth policy:** marketplace labels → `Skye Plugins` / `Skye Plugins · Workflows` (strings + official-sheet repo line hidden in official mode); `HIDDEN_PLUGINS` (14 Claude-ecosystem slugs) filtered from browse (439→424); Sign-in field → `OAuth via Skye`/`API key`; provider-pinned OAuth refused with honest key-paste note (paste box gated on automatic flows); stale `Clew`→`Skye` strings; tests **58/58** + Codex 5/5 + E2E green. |
 | **#74** | _this PR_ | **Light-mode refresh + buddy pulled + composer polish:** neutral light palette from reference (`#F6F6F4` bg, `#1B1B1A` text, neutral rules, `#ECECEA` bubble; Skye Blue accents kept, dark untouched); mode switcher pill `999px`; light send → gray `#E8E8E5`; buddy UI surfaces removed (sidebar mini, composer strip, inspector row; `/buddy` command kept); theme-colors updated; tests **58/58** + Codex 5/5 + E2E green. |
 | **#75** | _this PR_ | **Bugfix:** #74 buddy pull left 8 dangling `buddy.*` call sites in `composer.js` — `buddy.update()` threw in the render loop, killing send + sidebar. Removed all refs (command swallow kept, rainbow tease dropped); new `buddy-ui.test.js` static guard; tests **59/59** + Codex 5/5 + E2E green. |
+| **#76** | _this PR_ | **Message info popover:** inline `in→out tok · $cost` meter replaced with an ⓘ circle-i button; click → "Message info" card (Model / Input / Output / Total); dismiss via re-click / outside / Escape; footer actions grouped left; tests **60/60** + Codex 5/5 + E2E green. |
 
 ---
 
