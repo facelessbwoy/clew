@@ -1,7 +1,27 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#100`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#101`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (LaTeX Rendering Correctness — PR #101)
+- **Uniform math, no tofu (mobile screenshot):** backticked math like
+  `` `$0$` `` leaked placeholder characters — the inline-code stash used NUL
+  (\u0000) slots and markdown-it's CommonMark pass rewrites NUL → U+FFFD,
+  which Android renders as tofu diamonds (the `◇0◇` in the report). Slots
+  are now Private-Use-Area characters (\uE000/\uE001) that markdown-it
+  passes through verbatim, and code is substituted back with `renderInline`
+  (never a wrapping `<p>`).
+- **Structure preserved:** prose is rendered by markdown-it exactly ONCE
+  with math replaced by slots, so `- $\Delta > 0$: two distinct real roots`
+  keeps its `<li>` (formula + text together) and a sentence with inline
+  math stays a single flowing paragraph — no more detached bullets or
+  split lines. Code slots inside a matched tex resolve to their literal
+  content before KaTeX sees them.
+- Tests: gui-markdown math suite extended with the three screenshot
+  regressions (list structure, single-paragraph flow, backticked-math
+  literal + zero placeholder leaks of any kind).
 
 ## [Unreleased] — 2026-12-23
 
