@@ -7,6 +7,15 @@
 const KEEPALIVE_MS = 15000;
 const MAX_BACKOFF_MS = 15000;
 
+// Context resume: when the GUI reconnects inside an active chat (model /
+// effort change), pass the CLI session id so the backend restores history
+// under the new spawn settings instead of starting a blank conversation.
+let resumeIdGetter = null;
+
+export function setResumeIdGetter(fn) {
+  resumeIdGetter = fn;
+}
+
 function buildWsUrl(prefs) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const params = new URLSearchParams();
@@ -20,6 +29,15 @@ function buildWsUrl(prefs) {
   if (prefs.model && prefs.model.trim()) params.set('model', prefs.model.trim());
   if (prefs.baseUrl && prefs.baseUrl.trim()) params.set('baseUrl', prefs.baseUrl.trim());
   if (prefs.useDefaultConfig) params.set('useDefaultConfig', '1');
+  if (resumeIdGetter) {
+    let rid = '';
+    try {
+      rid = String(resumeIdGetter() || '');
+    } catch {
+      rid = '';
+    }
+    if (/^[a-zA-Z0-9_-]{1,64}$/.test(rid)) params.set('resume', rid);
+  }
   const qs = params.toString();
   return `${proto}//${location.host}/ws/stdio${qs ? `?${qs}` : ''}`;
 }

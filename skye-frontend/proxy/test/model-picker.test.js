@@ -29,6 +29,10 @@ test('model list helpers are live-fetch with zero hardcoded model ids', () => {
   const server = read('server.js');
   assert.ok(server.includes('createModelsService'), 'server must mount models service');
   assert.ok(server.includes("pathname.startsWith('/api/models')"), 'server must gate /api/models');
+  assert.ok(server.includes('sessionTranscriptExists') && server.includes("'--resume'"),
+    'server must resume the CLI session on reconnect');
+  assert.ok(server.split('--no-session-persistence').length - 1 === 1,
+    'WS spawn must persist sessions (only the HTTP worker may disable it)');
 });
 
 test('composer pill expands into model / effort / mode card', () => {
@@ -39,7 +43,8 @@ test('composer pill expands into model / effort / mode card', () => {
                         'ICONS.modeAuto', 'ICONS.modeManual', 'ICONS.brandNvidia', 'ICONS.brandAnthropic',
                         'const name = currentModelLabel()', "['high', 'low', 'none']",
                         'composer-card-ic', 'composer-mode-ic', 'composer-pill-text',
-                        'keyConfigured', 'slice(0, 7)', 'No provider API key configured']) {
+                        'keyConfigured', 'slice(0, 7)', 'No provider API key configured',
+                        'keepChat: true', 'composer-models-scroll']) {
     assert.ok(composer.includes(needle), `composer missing ${needle}`);
   }
   // model selection must switch provider too (routing correctness)
@@ -50,6 +55,13 @@ test('composer pill expands into model / effort / mode card', () => {
   assert.ok(main.includes('function handlePrefsChange'), 'shared prefs handler missing');
   assert.ok(main.includes('onSessionPrefs: (patch, opts) => handlePrefsChange'), 'composer not wired to prefs handler');
   assert.ok(main.includes('lastRenderedRef.modelRef'), 'composer change gate missing model ref');
+  assert.ok(main.includes('opts.keepChat'), 'keepChat branch missing (model/effort must not reset chat)');
+  assert.ok(main.includes('setResumeIdGetter(() => store.getState().session.sessionId)'),
+    'transport not wired to session resume id');
+
+  const transport = read('public/gui/js/protocol/transport.js');
+  assert.ok(transport.includes('setResumeIdGetter') && transport.includes("params.set('resume'"),
+    'transport must send resume param');
 
   const css = read('public/gui/styles/controls.css');
   for (const sel of ['.composer-card-pick', '.composer-segments', '.composer-models-group', '.composer-models-back']) {
