@@ -1,7 +1,15 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#79`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#80`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Added (Dedicated TodoWrite Plan Card — PR #80)
+- **Own card design** (replaces generic INPUT/RESULT JSON): fixed header — `checklist_rtl` icon (lines left, check-circles right, drawn in our 14px stroke style — Material source unavailable offline) + tense-aware verb + status — then **the task list only**: `content` rows with **circular checkboxes on the left**: completed = green check circle (muted text), `in_progress` = **spinning ring** (`todoSpin`, accent arc), pending = empty gray circle.
+- **Wording:** `Creating plan` / `Created plan` for the first TodoWrite in a message, `Updating plan` / `Updated plan` for later ones (ordinal computed at both render sites — transcript + agent nested thread — and passed as `opts.updateIndex`); error → `Couldn't create/update plan`.
+- No chevron/expand — the list is the whole card; mid-stream partial `inputRaw` tolerated (empty list until JSON parses).
+- **Verification:** new `todo-card.test.js` (branch + 4 verbs + icon + updateIndex wiring + CSS), GUI **62/62**, Codex **5/5**, E2E, live-served `tool-card.js`/`icons.js`/`cards.css?v=17`.
 
 ## [Unreleased] — 2026-12-20
 

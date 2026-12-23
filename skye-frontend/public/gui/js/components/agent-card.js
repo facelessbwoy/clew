@@ -249,7 +249,12 @@ export function renderAgentCard(block, onToggle, onToggleSubBlock) {
       msg.innerHTML = renderMarkdown(sb.text);
       thread.append(msg);
     } else if (sb.type === 'tool_use') {
-      thread.append(renderToolCard(sb, toggleSub, { onToggleSubBlock }));
+      const updateIndex = sb.name === 'TodoWrite'
+        ? subBlocks
+            .slice(0, Math.max(subBlocks.indexOf(sb), 0))
+            .filter((x) => x.name === 'TodoWrite').length
+        : 0;
+      thread.append(renderToolCard(sb, toggleSub, { onToggleSubBlock, updateIndex }));
     }
   }
 

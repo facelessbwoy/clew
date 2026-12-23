@@ -455,7 +455,14 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
                   body.append(renderToolCard(
                     b,
                     (id) => onToggleBlock(item.id, id),
-                    { onToggleSubBlock: (parentId, subId) => onToggleBlock(item.id, parentId, subId) },
+                    {
+                      onToggleSubBlock: (parentId, subId) => onToggleBlock(item.id, parentId, subId),
+                      updateIndex: b.name === 'TodoWrite'
+                        ? item.blocks
+                            .slice(0, Math.max(item.blocks.indexOf(b), 0))
+                            .filter((x) => x.name === 'TodoWrite').length
+                        : 0,
+                    },
                   ));
                 }
               }

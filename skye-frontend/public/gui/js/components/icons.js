@@ -47,6 +47,14 @@ export const ICONS = Object.freeze({
   bulb: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.2V16h6v-.3c0-.8.4-1.6 1-2.2A6 6 0 0 0 12 3z" />
   </svg>`,
+  checklistRtl: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 7.5h8" />
+    <circle cx="17.5" cy="7.5" r="3" />
+    <path d="M16.1 7.5l1 1 1.9-2.1" />
+    <path d="M3 16.5h8" />
+    <circle cx="17.5" cy="16.5" r="3" />
+    <path d="M16.1 16.5l1 1 1.9-2.1" />
+  </svg>`,
   info: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <circle cx="12" cy="12" r="9" />
     <path d="M12 11v5" />
