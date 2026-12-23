@@ -197,13 +197,14 @@ function buildResultRow(link) {
  * Build a DocumentFragment for a raw WebSearch result string:
  * the extracted link list only — no query caption, no prose/payload.
  */
-export function buildSearchResults(rawText) {
+export function buildSearchResults(rawText, scrollId) {
   const { links } = parseWebSearchResult(rawText);
   const frag = document.createDocumentFragment();
 
   if (links.length > 0) {
     const list = document.createElement('div');
     list.className = 'search-results';
+    if (scrollId) list.setAttribute('data-scroll-id', String(scrollId));
     for (const link of links) list.append(buildResultRow(link));
     frag.append(list);
   } else {

@@ -275,6 +275,9 @@ test('WebSearch section label pluralizes and caps results at 5 with scroll', asy
     assert.ok(all.some((e) => e.className === 'tool-sublabel' && e.textContent === 'Results'),
       'multiple hits must label the section Results');
     assert.equal(all.filter((e) => e.className === 'search-result-row').length, 7);
+    const region = all.find((e) => e.className === 'search-results');
+    assert.ok(region && region.attrs['data-scroll-id'] === 'b9',
+      'search results region must carry the block id for scroll restore');
   } finally {
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
@@ -283,4 +286,11 @@ test('WebSearch section label pluralizes and caps results at 5 with scroll', asy
   const cardsCss = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'gui', 'styles', 'cards.css'), 'utf8');
   assert.ok(/\.search-results \{[^}]*max-height: calc\(5 \* 56px\)[^}]*overflow-y: auto/s.test(cardsCss),
     'results section must cap at ~5 rows and scroll');
+
+  // Streaming re-renders wipe the DOM — tool-card scroll positions must be
+  // snapshotted and restored (same pattern as agent/think bodies).
+  const transcriptSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'gui', 'js', 'components', 'transcript.js'), 'utf8');
+  const snapCount = (transcriptSrc.match(/\.search-results\[data-scroll-id\]/g) || []).length;
+  assert.ok(snapCount >= 2, 'transcript must snapshot AND restore tool-card scroll regions');
+  assert.ok(transcriptSrc.includes('toolScrolls'), 'tool scroll map missing');
 });

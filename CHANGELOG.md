@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#93`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#94`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (Tool-Card Scroll Yank During Streaming — PR #94)
+- **Root cause:** every streaming token re-render wipes the transcript DOM (`inner.innerHTML = ''`) and only agent/think body scroll positions were snapshotted — any other scrollable region (the capped `.search-results` in WebSearch cards) reset to its top, so scrolling a card's results got "pulled back up" on the next update.
+- **Fix:** `.search-results` regions are tagged with `data-scroll-id` (= block id, set in `buildSearchResults(rawText, block.id)`) and the transcript now snapshots/restores them alongside agent/think bodies (`toolScrolls` map, same near-bottom snap).
+- **Verification:** `gui-markdown.test.js` — region carries `data-scroll-id`, transcript source has snapshot **and** restore selectors (≥2) → GUI **67/67**, Codex 5/5, E2E.
 
 ## [Unreleased] — 2026-12-23
 

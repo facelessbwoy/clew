@@ -324,7 +324,7 @@ export function renderToolCard(block, onToggle, opts = {}) {
         const { links } = parseWebSearchResult(block.resultText);
         outLabel.textContent = links.length > 1 ? 'Results' : 'Result';
         // Search-engine style list with favicons — never raw JSON
-        body.append(buildSearchResults(block.resultText));
+        body.append(buildSearchResults(block.resultText, block.id));
       } else if (block.name === 'WebFetch' && block.resultText) {
         // Fetched pages are markdown — render them properly
         const mdDiv = document.createElement('div');
