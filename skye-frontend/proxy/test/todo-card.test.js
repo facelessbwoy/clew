@@ -23,7 +23,13 @@ test('TodoWrite has its own plan card', () => {
   assert.ok(read('js/components/transcript.js').includes('updateIndex'), 'transcript missing updateIndex');
   assert.ok(read('js/components/agent-card.js').includes('updateIndex'), 'agent-card missing updateIndex');
 
+  // collapsible: head is a button with chevron wired to onToggle
+  assert.ok(tool.includes('onToggle(block.id)'), 'todo head not toggleable');
+  assert.ok(tool.includes("if (isOpen)"), 'list not gated on open state');
+
   const css = read('styles/cards.css');
   assert.ok(css.includes('.todo-list') && css.includes('.todo-box'), 'todo styles missing');
   assert.ok(css.includes('todoSpin'), 'active-task spinner missing');
+  assert.ok(/\.todo-item\.pending \.todo-box \{[^}]*border-style: dotted;[^}]*border-color: var\(--warn\)/s.test(css),
+    'pending box must be dotted yellow');
 });
