@@ -16,6 +16,7 @@
 @import url("workspace.css?v=3");
 @import url("workspace-previews.css?v=4");
 @import url("mini-browser.css?v=3");
+@import url("workspace-desktop.css?v=1");
 @import url("plugins.css?v=13");
 @import url("uploads.css?v=9");
 @import url("skills-menu.css?v=3");
@@ -28,6 +29,7 @@
 @import url("mobile/cards.css?v=1") (max-width: 860px);
 @import url("mobile/workspace.css?v=3") (max-width: 860px);
 @import url("mobile/workspace-previews.css?v=3") (max-width: 860px);
+@import url("mobile/workspace-desktop.css?v=1") (max-width: 860px);
 @import url("mobile/plugins.css?v=5") (max-width: 860px);
 @import url("mobile/uploads.css?v=5") (max-width: 860px);
 @import url("mobile/skills-menu.css?v=1") (max-width: 860px);
@@ -40,6 +42,7 @@
 @import url("desktop/cards.css?v=1") (min-width: 861px);
 @import url("desktop/workspace.css?v=3") (min-width: 861px);
 @import url("desktop/workspace-previews.css?v=3") (min-width: 861px);
+@import url("desktop/workspace-desktop.css?v=1") (min-width: 861px);
 @import url("desktop/plugins.css?v=5") (min-width: 861px);
 @import url("desktop/uploads.css?v=4") (min-width: 861px);
 @import url("desktop/skills-menu.css?v=1") (min-width: 861px);

@@ -1,0 +1,2 @@
+/* Workspace Desktop — wide screens (>= 861px): floating, draggable, resizable windows. */
+.wd-window { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22); }
