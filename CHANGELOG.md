@@ -5,12 +5,13 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#99`). Dates in 
 
 ## [Unreleased] — 2026-12-23
 
-### Changed (EnterPlanMode Icon — PR #99)
-- **EnterPlanMode tool icon redesigned:** the tool had no semantic mapping and
-  rendered with the generic wrench. It now uses the researched **ClipboardList**
-  icon (clipboard + list rows, Lucide-style, uniform 14 px like every other tool
-  icon) with tense-aware verbs — `Entering plan mode…` / `Entered plan mode` /
-  `Plan mode`. Covered by tool-icons contract test.
+### Changed (Plan-Mode Tool Icons — PR #99)
+- **Plan-mode tool icons redesigned:** `EnterPlanMode` and `ExitPlanMode` had no
+  semantic mapping and rendered with the generic wrench. Both now use the
+  researched **ClipboardList** icon (clipboard + list rows, Lucide-style, uniform
+  14 px like every other tool icon) with tense-aware verbs — `Entering plan
+  mode…` / `Entered plan mode` and `Exiting plan mode…` / `Exited plan mode`
+  (fail: `Plan mode`). Covered by tool-icons contract test.
 
 ## [Unreleased] — 2026-12-23
 

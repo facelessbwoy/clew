@@ -27,4 +27,6 @@ test('tool call icons are inline and uniform', () => {
   const toolCard = read('js/components/tool-card.js');
   assert.ok(toolCard.includes('EnterPlanMode: { icon: ICONS.clipboardList'),
     'EnterPlanMode must map to the ClipboardList icon (was the generic wrench)');
+  assert.ok(toolCard.includes('ExitPlanMode: { icon: ICONS.clipboardList'),
+    'ExitPlanMode must share the ClipboardList icon (plan-mode family)');
 });
