@@ -1,0 +1,30 @@
+/* Workspace Desktop — phones (<= 860px): windows become full-size cards above the taskbar. */
+.wd-windows {
+  inset: 8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px));
+}
+.wd-window {
+  left: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0;
+  border-radius: 14px;
+}
+.wd-bar { height: 46px; padding-left: 4px; }
+.wd-bar .wd-back { display: grid !important; width: 46px; }
+.wd-bar .wd-close { width: 46px; }
+.wd-bar .wd-win-icon, .wd-bar .wd-min, .wd-bar .wd-max, .wd-edge { display: none; }
+.wd-start {
+  left: max(16px, env(safe-area-inset-left, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  width: auto;
+  transform: none;
+}
+.wd-tb-search { width: 40px; padding: 0; margin: 0; justify-content: center; }
+.wd-tb-search-t { display: none; }
+.wd-clock-date { display: none; }
+@media (max-width: 480px) {
+  .wd-clock { display: none; }
+}
