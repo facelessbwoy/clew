@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#77**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#78**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -102,6 +102,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#75** | _this PR_ | **Bugfix:** #74 buddy pull left 8 dangling `buddy.*` call sites in `composer.js` — `buddy.update()` threw in the render loop, killing send + sidebar. Removed all refs (command swallow kept, rainbow tease dropped); new `buddy-ui.test.js` static guard; tests **59/59** + Codex 5/5 + E2E green. |
 | **#76** | _this PR_ | **Message info popover:** inline `in→out tok · $cost` meter replaced with an ⓘ circle-i button; click → "Message info" card (Model / Input / Output / Total); dismiss via re-click / outside / Escape; footer actions grouped left; tests **60/60** + Codex 5/5 + E2E green. |
 | **#77** | _this PR_ | **Info card polish:** compact sizing (188px min, tighter padding/fonts, radius-sm, max-content) + auto-flip below the footer when the above-anchored card would clip the viewport top; tests **60/60** + Codex 5/5 + E2E green. |
+| **#78** | _this PR_ | **System-prompt identity:** all `You are Skye…` lines → `You are Skye, the AI assistant from the Cactus AI team.` (3 prefixes in system.ts + simple path + DEFAULT_AGENT_PROMPT + generalPurpose/explore subagents) — Anthropic-SDK and CLI self-description removed; sweep CLEAN, build ✓, Codex 5/5, server restarted on fresh bundle. |
 
 ---
 

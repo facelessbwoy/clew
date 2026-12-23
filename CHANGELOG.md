@@ -1,7 +1,17 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#77`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#78`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Changed (System-Prompt Identity — No Anthropic SDK / No CLI — PR #78)
+- **All `You are Skye…` identity lines rewritten** to a single clean identity — `You are Skye, the AI assistant from the Cactus AI team.` — eliminating the phrases that made the model self-describe as Anthropic's:
+  - `constants/system.ts` — all three prefixes (`DEFAULT`, `AGENT_SDK_CLAUDE_CODE_PRESET`, `AGENT_SDK`): removed `Cactus's official CLI for Skye`, `running within the Claude Agent SDK`, `built on Anthropic's Claude Agent SDK`
+  - `constants/prompts.ts` — `CLAUDE_CODE_SIMPLE` path literal (mirrors DEFAULT) + `DEFAULT_AGENT_PROMPT` subagent line (`official CLI` removed)
+  - `tools/AgentTool/built-in/generalPurposeAgent.ts` + `exploreAgent.ts` — subagent prefixes (`official CLI` removed)
+- **Left alone:** coordinator's orchestration line (no CLI/Anthropic wording), guide/remote agents' factual doc references (external product names per standing rule), `prompts.ts` body (zero `Anthropic` hits).
+- **Verification:** final sweep `official CLI|built on Anthropic|running within the Claude Agent SDK` over prompt sources = **CLEAN**; `node build.mjs` ✓ (2 baseline warnings); Codex **5/5**; rebuilt `dist/main.js` = 4× new identity, **0** CLI offenders; server restarted on the fresh bundle (pid 12309).
 
 ## [Unreleased] — 2026-12-20
 
