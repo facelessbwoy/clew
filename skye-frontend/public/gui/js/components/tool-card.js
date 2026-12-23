@@ -126,36 +126,6 @@ function renderTodoCard(block, updateIndex) {
   status.textContent = block.status === 'err' ? 'err' : block.status === 'ok' ? '✓' : '…';
   head.append(icon, verb, status);
   card.append(head);
-
-  // Always-visible record: the task list with circular checkboxes
-  let todos = block.input && typeof block.input === 'object' ? block.input.todos : null;
-  if (!Array.isArray(todos) && block.inputRaw) {
-    try {
-      const parsed = JSON.parse(block.inputRaw);
-      if (parsed && Array.isArray(parsed.todos)) todos = parsed.todos;
-    } catch {
-      // partial JSON while streaming
-    }
-  }
-  const list = document.createElement('ul');
-  list.className = 'todo-list';
-  for (const t of Array.isArray(todos) ? todos : []) {
-    if (!t || typeof t !== 'object') continue;
-    const li = document.createElement('li');
-    const st = ['completed', 'in_progress', 'pending'].includes(t.status) ? t.status : 'pending';
-    li.className = `todo-item ${st}`;
-    const box = document.createElement('span');
-    box.className = 'todo-box';
-    if (st === 'completed') {
-      box.innerHTML = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.2l2 2 4-4.4" /></svg>';
-    }
-    const text = document.createElement('span');
-    text.className = 'todo-text';
-    text.textContent = String(t.content || '');
-    li.append(box, text);
-    list.append(li);
-  }
-  card.append(list);
   return card;
 }
 

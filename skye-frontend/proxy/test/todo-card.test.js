@@ -28,6 +28,7 @@ test('TodoWrite has its own plan card', () => {
   assert.ok(!fn.includes('addEventListener'), 'message card must not be clickable');
   assert.ok(!fn.includes('tool-chev'), 'message card must not show a chevron');
   assert.ok(!fn.includes('isOpen'), 'list must not be gated on open state');
+  assert.ok(!fn.includes('todo-list'), 'message card must not render the task list');
   assert.ok(tool.includes('export function findLastTodoBlock'), 'plan helper missing');
 
   const css = read('styles/cards.css');
@@ -38,7 +39,8 @@ test('TodoWrite has its own plan card', () => {
 
   // composer plan strip: activeForm + spinner, expands to the task list
   const composer = read('js/components/composer.js');
-  for (const needle of ['plan-strip', 'plan-strip-form', 'plan-spin', 'renderPlanStrip', 'activeForm']) {
+  for (const needle of ['plan-strip', 'plan-strip-form', 'plan-spin', 'renderPlanStrip', 'activeForm',
+                        'composer-stack', 'has-plan']) {
     assert.ok(composer.includes(needle), `composer missing ${needle}`);
   }
   const main = read('js/main.js');
@@ -46,4 +48,5 @@ test('TodoWrite has its own plan card', () => {
   const controls = read('styles/controls.css');
   assert.ok(controls.includes('.plan-strip') && controls.includes('.plan-strip.open .plan-strip-body'),
     'plan strip styles missing');
+  assert.ok(controls.includes('.composer-stack.has-plan .plan-strip'), 'strip must attach to composer card');
 });

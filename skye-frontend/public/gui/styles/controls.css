@@ -1150,14 +1150,30 @@
   background: var(--send-hover);
 }
 
-/* Manus-style plan strip above the composer: activeForm + spinner, click to expand */
+/* Manus-style plan strip: attached header row inside the composer card */
 .plan-strip {
   display: none;
-  margin: 0 0 8px;
 }
 
 .plan-strip.active {
   display: block;
+}
+
+.composer-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.composer-stack.has-plan .plan-strip {
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-bottom: none;
+  border-radius: var(--radius-composer) var(--radius-composer) 0 0;
+}
+
+.composer-stack.has-plan .composer-box {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .plan-strip-head {
@@ -1166,13 +1182,11 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 10px 14px;
-  border: 1.5px solid var(--rule);
-  border-radius: 14px;
-  background: var(--surface-elevated);
+  padding: 11px 14px;
+  border: none;
+  background: transparent;
   color: var(--fg);
   font-size: 13px;
-  box-shadow: var(--shadow-card);
   cursor: pointer;
   text-align: left;
 }
@@ -1207,21 +1221,12 @@
 
 .plan-strip-body {
   display: none;
-}
-
-.plan-strip.open .plan-strip-head {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--rule);
 }
 
 .plan-strip.open .plan-strip-body {
   display: block;
-  padding: 8px 14px 10px;
-  border: 1.5px solid var(--rule);
-  border-top: none;
-  border-bottom-left-radius: 14px;
-  border-bottom-right-radius: 14px;
-  background: var(--surface-elevated);
 }
 
 .plan-strip .todo-list {
