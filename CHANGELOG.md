@@ -1,7 +1,17 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#98`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#99`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Changed (Plan-Mode Tool Icons — PR #99)
+- **Plan-mode tool icons redesigned:** `EnterPlanMode` and `ExitPlanMode` had no
+  semantic mapping and rendered with the generic wrench. Both now use the
+  researched **ClipboardList** icon (clipboard + list rows, Lucide-style, uniform
+  14 px like every other tool icon) with tense-aware verbs — `Entering plan
+  mode…` / `Entered plan mode` and `Exiting plan mode…` / `Exited plan mode`
+  (fail: `Plan mode`). Covered by tool-icons contract test.
 
 ## [Unreleased] — 2026-12-23
 

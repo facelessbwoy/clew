@@ -22,6 +22,8 @@ const TOOL_MAP = {
   Glob: { icon: ICONS.search, active: 'Finding…', done: 'Found', fail: 'Find' },
   WebFetch: { icon: ICONS.globe, active: 'Fetching…', done: 'Fetched', fail: 'Fetch' },
   WebSearch: { icon: ICONS.globe, active: 'Searching web…', done: 'Searched the web', fail: 'Web search' },
+  EnterPlanMode: { icon: ICONS.clipboardList, active: 'Entering plan mode…', done: 'Entered plan mode', fail: 'Plan mode' },
+  ExitPlanMode: { icon: ICONS.clipboardList, active: 'Exiting plan mode…', done: 'Exited plan mode', fail: 'Plan mode' },
 };
 
 function countLines(text) {
