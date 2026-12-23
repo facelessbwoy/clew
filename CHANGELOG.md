@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#91`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#92`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Changed (WebSearch Tool Card — PR #92)
+- **Wording:** verb is now **"Searched the web"** (single card `getToolVerb` + grouped summary "Searched the web 3 times") — was "Searched web".
+- **RESULT section shows links only:** `buildSearchResults` renders the extracted favicon + title + URL rows and nothing else — the query caption ("Results for …") and the prose/payload (snippets, markdown body = the tool response the **model** sees) no longer render. Zero links → `(no links found)`.
+- **Verification:** `gui-markdown.test.js` asserts no caption/prose/response text in the built card, `getToolVerb('WebSearch','ok') === 'Searched the web'`, and a file-level sweep that the old wording is gone from both components → GUI **66/66**, Codex 5/5, E2E.
 
 ## [Unreleased] — 2026-12-23
 
