@@ -223,6 +223,13 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
     }
     pop.addEventListener('click', (e) => e.stopPropagation());
     ft.append(pop);
+    // keep the card on-screen: footers near the top (first message) would push
+    // an above-anchored card over the header / off-screen -> flip it below
+    const box = pop.getBoundingClientRect();
+    if (box.top < 8) {
+      pop.style.bottom = 'auto';
+      pop.style.top = 'calc(100% + 6px)';
+    }
   }
 
   root.addEventListener('keydown', (e) => {
