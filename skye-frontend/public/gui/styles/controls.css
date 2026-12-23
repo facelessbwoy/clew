@@ -1218,6 +1218,10 @@
   font-weight: 500;
 }
 
+.plan-strip-form.is-done {
+  color: var(--ok);
+}
+
 .plan-spin {
   display: inline-block;
   width: 14px;

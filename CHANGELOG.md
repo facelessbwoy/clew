@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#84`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#85`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Changed (Strip Icon Circles + "Task complete" — PR #85)
+- **`ICONS.planList` checkboxes are now circles** (`circle r=2.7`, same footprint as the rects) — 3 lines + 3 circular checkboxes right, matching the plan card's circular-checkbox language.
+- **Strip done-state wording:** `Plan complete` → **`Task complete`**, rendered in **green (`--ok`)** via a new `.plan-strip-form.is-done` class (set only in the all-completed branch; cleared on any other state).
+- **Verification:** esbuild ✓, GUI **62/62** (asserts: circles not rects, `Task complete` present + old wording gone, `is-done` wiring + green style), Codex **5/5**, E2E, live-served files confirmed (`controls.css?v=19`).
 
 ## [Unreleased] — 2026-12-23
 

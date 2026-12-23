@@ -391,12 +391,14 @@ export function mountComposer(root, {
       planStrip.classList.remove('active');
       stack.classList.remove('has-plan');
       planForm.textContent = '';
+      planForm.classList.remove('is-done');
       planSpin.hidden = true;
       planBody.innerHTML = '';
       return;
     }
     planStrip.classList.add('active');
     stack.classList.add('has-plan');
+    planForm.classList.remove('is-done');
     const active = todos.find((t) => t && t.status === 'in_progress');
     const pending = todos.find((t) => t && t.status === 'pending');
     const allDone = todos.every((t) => t && t.status === 'completed');
@@ -407,7 +409,8 @@ export function mountComposer(root, {
       planForm.textContent = String(pending.activeForm || pending.content || '');
       planSpin.hidden = true;
     } else if (allDone) {
-      planForm.textContent = 'Plan complete';
+      planForm.textContent = 'Task complete';
+      planForm.classList.add('is-done');
       planSpin.hidden = true;
     }
     planBody.innerHTML = '';
