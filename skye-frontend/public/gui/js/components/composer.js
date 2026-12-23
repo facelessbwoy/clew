@@ -345,9 +345,7 @@ export function mountComposer(root, {
 
   box.append(skillsMenu.menuEl, chipRowWrap, uploads.errorEl, input, textLimitBar.el, bar, pop, uploads.fileInputEl, uploads.cameraInputEl);
 
-  inner.append(queueStrip, box);
-
-  // Manus-style plan strip above the composer: spinner + current activeForm,
+  // Manus-style plan strip attached to the composer: spinner + current activeForm,
   // click expands the full task list (content fields, checkbox states)
   const planStrip = document.createElement('div');
   planStrip.className = 'plan-strip';
@@ -369,6 +367,10 @@ export function mountComposer(root, {
   });
   planStrip.append(planHead, planBody);
 
+  // One unified card: plan row stacks flush on top of the input box (shared edges)
+  const stack = document.createElement('div');
+  stack.className = 'composer-stack';
+
   const renderPlanStrip = (planBlock) => {
     let todos = null;
     if (planBlock) {
@@ -384,12 +386,14 @@ export function mountComposer(root, {
     }
     if (!todos || !todos.length) {
       planStrip.classList.remove('active');
+      stack.classList.remove('has-plan');
       planForm.textContent = '';
       planSpin.hidden = true;
       planBody.innerHTML = '';
       return;
     }
     planStrip.classList.add('active');
+    stack.classList.add('has-plan');
     const active = todos.find((t) => t && t.status === 'in_progress');
     const pending = todos.find((t) => t && t.status === 'pending');
     const allDone = todos.every((t) => t && t.status === 'completed');
@@ -425,8 +429,10 @@ export function mountComposer(root, {
     planBody.append(list);
   };
 
+  stack.append(planStrip, box);
+  inner.append(queueStrip, stack);
   root.innerHTML = '';
-  root.append(planStrip, inner);
+  root.append(inner);
 
   let isBusy = false;
   let isLive = false;

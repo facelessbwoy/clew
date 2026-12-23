@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#82`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#83`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Changed (Strip Blends Into Composer, Message Card Loses List — PR #83)
+- **Attached strip (Manus-style):** plan strip moved INSIDE the composer card — new `.composer-stack` wraps `planStrip + composer-box` flush (zero gap): strip gets the box's `--rule-strong` border with **bottom edge shared** and top radii only; the box's top corners square off while active (`has-plan` class) so both read as **one unified card** with a divider row, exactly like the reference. No more floating pill with a gap.
+- **Message TodoWrite card = header only:** the task list is no longer rendered in transcripts (the strip owns tracking) — just the static icon + verb + status row.
+- **Verification:** esbuild ✓, GUI **62/62** (new asserts: no `todo-list` in the message card, `composer-stack`/`has-plan` wiring, attached-strip CSS), Codex **5/5**, E2E, live-served files confirmed (`controls.css?v=17`).
 
 ## [Unreleased] — 2026-12-20
 
