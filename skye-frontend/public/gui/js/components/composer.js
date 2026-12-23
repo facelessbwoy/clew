@@ -37,6 +37,7 @@ export function mountComposer(root, {
   onEditQueued,
   onInterruptAndSend,
   onChangePermissionMode,
+  onSessionPrefs,
   onOpenPlugins,
   onOpenAttachment,
 }) {
@@ -180,12 +181,13 @@ export function mountComposer(root, {
   const modelPill = document.createElement('button');
   modelPill.type = 'button';
   modelPill.className = 'composer-model-pill';
-  modelPill.title = 'Switch orchestrator mode (Auto mode / Manual)';
+  modelPill.title = 'Switch model, effort and mode';
   modelPill.setAttribute('aria-haspopup', 'menu');
   modelPill.setAttribute('aria-expanded', 'false');
   const modeDot = document.createElement('span');
   modeDot.className = 'composer-mode-dot';
   const modelLbl = document.createElement('span');
+  modelLbl.className = 'composer-pill-text';
   modelLbl.textContent = 'Manual';
   const modelChev = document.createElement('span');
   modelChev.innerHTML = ICONS.chevDown;
@@ -198,34 +200,87 @@ export function mountComposer(root, {
   modePop.hidden = true;
 
   let currentPermMode = 'default';
+  let popView = 'main';
+  let sess = { model: '', provider: 'anthropic', reasoningEffort: 'high' };
+  let providersCache = null;
+  const modelsCache = {};
 
-  const renderModeMenu = () => {
-    modePop.innerHTML = '';
+  const EFFORT_LABELS = { high: 'High', low: 'Low', none: 'Off' };
+
+  const provIconFor = (provId) => (provId === 'nim' ? ICONS.provChip : ICONS.provSpark);
+
+  const shortModel = (id) => {
+    const str = String(id || '');
+    const i = str.lastIndexOf('/');
+    return i >= 0 ? str.slice(i + 1) : str;
+  };
+
+  const currentModelLabel = () => {
+    if (sess.model && sess.model !== 'default') return shortModel(sess.model);
+    const prov = (providersCache || []).find((p) => p.id === sess.provider);
+    if (prov && prov.defaultModel) return shortModel(prov.defaultModel);
+    return 'Default';
+  };
+
+  const loadProviders = () => {
+    if (providersCache) return;
+    fetch('/api/providers')
+      .then((r) => r.json())
+      .then((j) => {
+        providersCache = Array.isArray(j.providers) ? j.providers : [];
+        if (!modePop.hidden && popView === 'main') renderCard();
+      })
+      .catch(() => {
+        providersCache = [];
+      });
+  };
+
+  const loadModels = (provId) => {
+    if (modelsCache[provId]) return;
+    modelsCache[provId] = { loading: true, ok: false, error: '', models: [] };
+    fetch(`/api/models/${provId}`)
+      .then((r) => r.json())
+      .then((j) => {
+        modelsCache[provId] = {
+          loading: false,
+          ok: Boolean(j.ok),
+          error: j.error || '',
+          models: Array.isArray(j.models) ? j.models : [],
+        };
+        if (!modePop.hidden && popView === 'models') renderCard();
+      })
+      .catch(() => {
+        modelsCache[provId] = { loading: false, ok: false, error: 'Model service unreachable', models: [] };
+        if (!modePop.hidden && popView === 'models') renderCard();
+      });
+  };
+
+  const applySessionPrefs = (patch) => {
+    if (onSessionPrefs) onSessionPrefs(patch, { reconnect: true });
+  };
+
+  const renderModeSection = (sec) => {
+    const lbl = document.createElement('div');
+    lbl.className = 'composer-card-label';
+    lbl.textContent = 'Mode';
+    sec.append(lbl);
     for (const opt of ORCHESTRATOR_MODES) {
-      const active = opt.value === 'auto'
-        ? currentPermMode === 'auto'
-        : currentPermMode !== 'auto';
+      const active = opt.value === 'auto' ? currentPermMode === 'auto' : currentPermMode !== 'auto';
       const itemBtn = document.createElement('button');
       itemBtn.type = 'button';
       itemBtn.className = `composer-mode-item${active ? ' active' : ''}`;
       itemBtn.setAttribute('role', 'menuitemradio');
       itemBtn.setAttribute('aria-checked', String(active));
-
-      const meta = document.createElement('span');
-      meta.className = 'composer-mode-meta';
+      const ic = document.createElement('span');
+      ic.className = 'composer-mode-ic';
+      ic.innerHTML = opt.value === 'auto' ? ICONS.modeAuto : ICONS.modeManual;
       const title = document.createElement('span');
       title.className = 'composer-mode-title';
-      title.textContent = opt.label;
-      const desc = document.createElement('span');
-      desc.className = 'composer-mode-desc';
-      desc.textContent = opt.desc;
-      meta.append(title, desc);
-
+      title.textContent = opt.value === 'auto' ? 'Auto' : 'Manual';
       const check = document.createElement('span');
       check.className = 'composer-mode-check';
       check.textContent = active ? '✓' : '';
-
-      itemBtn.append(meta, check);
+      itemBtn.append(ic, title, check);
       itemBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         modePop.hidden = true;
@@ -234,15 +289,173 @@ export function mountComposer(root, {
         syncModePill();
         if (onChangePermissionMode) onChangePermissionMode(opt.value);
       });
-      modePop.append(itemBtn);
+      sec.append(itemBtn);
     }
+  };
+
+  const renderMainCard = () => {
+    modePop.innerHTML = '';
+
+    const modelSec = document.createElement('div');
+    modelSec.className = 'composer-card-sec';
+    const modelLbl = document.createElement('div');
+    modelLbl.className = 'composer-card-label';
+    modelLbl.textContent = 'Model';
+    const modelRow = document.createElement('button');
+    modelRow.type = 'button';
+    modelRow.className = 'composer-card-pick';
+    const rowIc = document.createElement('span');
+    rowIc.className = 'composer-card-ic';
+    rowIc.innerHTML = provIconFor(sess.provider);
+    const modelVal = document.createElement('span');
+    modelVal.className = 'composer-card-value';
+    modelVal.textContent = currentModelLabel();
+    const rowChev = document.createElement('span');
+    rowChev.className = 'composer-card-chev';
+    rowChev.innerHTML = ICONS.chevRight;
+    modelRow.append(rowIc, modelVal, rowChev);
+    modelRow.addEventListener('click', (e) => {
+      e.stopPropagation();
+      popView = 'models';
+      loadProviders();
+      loadModels('nim');
+      loadModels('anthropic');
+      renderCard();
+    });
+    modelSec.append(modelLbl, modelRow);
+    modePop.append(modelSec);
+
+    // Reasoning effort — only for providers that actually support it (live metadata)
+    const prov = (providersCache || []).find((p) => p.id === sess.provider);
+    const efforts = prov && Array.isArray(prov.reasoningEfforts) && prov.reasoningEfforts.length
+      ? prov.reasoningEfforts
+      : ['high', 'low', 'none'];
+    if (efforts) {
+      const effSec = document.createElement('div');
+      effSec.className = 'composer-card-sec';
+      const effLbl = document.createElement('div');
+      effLbl.className = 'composer-card-label';
+      effLbl.textContent = 'Effort';
+      const segs = document.createElement('div');
+      segs.className = 'composer-segments';
+      for (const val of efforts) {
+        const seg = document.createElement('button');
+        seg.type = 'button';
+        seg.className = `composer-seg${sess.reasoningEffort === val ? ' active' : ''}`;
+        seg.textContent = EFFORT_LABELS[val] || String(val).charAt(0).toUpperCase() + String(val).slice(1);
+        seg.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (sess.reasoningEffort === val) return;
+          sess.reasoningEffort = val;
+          renderCard();
+          applySessionPrefs({ reasoningEffort: val });
+        });
+        segs.append(seg);
+      }
+      effSec.append(effLbl, segs);
+      modePop.append(effSec);
+    }
+
+    const modeSec = document.createElement('div');
+    modeSec.className = 'composer-card-sec';
+    renderModeSection(modeSec);
+    modePop.append(modeSec);
+  };
+
+  const renderModelsCard = () => {
+    modePop.innerHTML = '';
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'composer-models-back';
+    const backChev = document.createElement('span');
+    backChev.className = 'composer-card-chev';
+    backChev.textContent = '‹';
+    const backTxt = document.createElement('span');
+    backTxt.textContent = 'Models';
+    back.append(backChev, backTxt);
+    back.addEventListener('click', (e) => {
+      e.stopPropagation();
+      popView = 'main';
+      renderCard();
+    });
+    modePop.append(back);
+
+    const groups = [
+      { id: 'nim', fallbackLabel: 'NVIDIA NIM' },
+      { id: 'anthropic', fallbackLabel: 'Anthropic' },
+    ];
+    for (const g of groups) {
+      const prov = (providersCache || []).find((p) => p.id === g.id);
+      const head = document.createElement('div');
+      head.className = 'composer-models-group';
+      head.textContent = (prov && prov.label) || g.fallbackLabel;
+      modePop.append(head);
+
+      const st = modelsCache[g.id];
+      if (!st || st.loading) {
+        const note = document.createElement('div');
+        note.className = 'composer-models-note';
+        note.textContent = 'Loading models…';
+        modePop.append(note);
+        continue;
+      }
+      if (!st.ok) {
+        const note = document.createElement('div');
+        note.className = 'composer-models-note is-err';
+        note.textContent = st.error || 'Could not load models';
+        modePop.append(note);
+        continue;
+      }
+      if (!st.models.length) {
+        const note = document.createElement('div');
+        note.className = 'composer-models-note';
+        note.textContent = 'No models returned';
+        modePop.append(note);
+        continue;
+      }
+      const defaultModel = prov && prov.defaultModel ? prov.defaultModel : '';
+      for (const m of st.models) {
+        const active = sess.provider === g.id && (sess.model || defaultModel) === m.id;
+        const itemBtn = document.createElement('button');
+        itemBtn.type = 'button';
+        itemBtn.className = `composer-mode-item${active ? ' active' : ''}`;
+        itemBtn.setAttribute('role', 'menuitemradio');
+        itemBtn.setAttribute('aria-checked', String(active));
+        const ic = document.createElement('span');
+        ic.className = 'composer-mode-ic';
+        ic.innerHTML = provIconFor(g.id);
+        const title = document.createElement('span');
+        title.className = 'composer-mode-title';
+        title.textContent = m.name || m.id;
+        const check = document.createElement('span');
+        check.className = 'composer-mode-check';
+        check.textContent = active ? '✓' : '';
+        itemBtn.append(ic, title, check);
+        itemBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          modePop.hidden = true;
+          modelPill.setAttribute('aria-expanded', 'false');
+          if (sess.provider === g.id && sess.model === m.id) return;
+          sess.provider = g.id;
+          sess.model = m.id;
+          applySessionPrefs({ provider: g.id, model: m.id });
+        });
+        modePop.append(itemBtn);
+      }
+    }
+  };
+
+  const renderCard = () => {
+    if (popView === 'models') renderModelsCard();
+    else renderMainCard();
   };
 
   const syncModePill = () => {
     const isAuto = currentPermMode === 'auto';
     modelPill.classList.toggle('is-auto', isAuto);
-    modelLbl.textContent = permissionModePillLabel(currentPermMode);
-    renderModeMenu();
+    modeDot.innerHTML = isAuto ? ICONS.modeAuto : ICONS.modeManual;
+    modelLbl.textContent = currentModelLabel();
+    if (!modePop.hidden) renderCard();
   };
 
   modelPill.addEventListener('click', (e) => {
@@ -252,7 +465,11 @@ export function mountComposer(root, {
     plusBtn.setAttribute('aria-expanded', 'false');
     modePop.hidden = !open;
     modelPill.setAttribute('aria-expanded', String(open));
-    if (open) renderModeMenu();
+    if (open) {
+      popView = 'main';
+      loadProviders();
+      renderCard();
+    }
   });
 
   modeWrap.append(modelPill, modePop);
@@ -583,9 +800,19 @@ export function mountComposer(root, {
       renderPlanStrip(planBlock || null);
       isBusy = Boolean(state.busy);
       isLive = state.connection === 'live';
+      const nextSess = {
+        model: (state.session && state.session.model) || '',
+        provider: (state.session && state.session.provider) || 'anthropic',
+        reasoningEffort: (state.session && state.session.reasoningEffort) || 'high',
+      };
+      const sessChanged = nextSess.model !== sess.model || nextSess.provider !== sess.provider
+        || nextSess.reasoningEffort !== sess.reasoningEffort;
+      sess = nextSess;
       const nextMode = state.session?.permissionMode || 'default';
       if (nextMode !== currentPermMode) {
         currentPermMode = nextMode;
+        syncModePill();
+      } else if (sessChanged) {
         syncModePill();
       }
       syncSendVisual();

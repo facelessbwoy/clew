@@ -15,6 +15,7 @@ const { createPluginsApi } = require('./plugins-api');
 const { createUploadService } = require('./server-modules/uploads');
 const { createSkillsService } = require('./server-modules/skills');
 const { createBuddyService } = require('./server-modules/buddy/routes');
+const { createModelsService } = require('./server-modules/models');
 
 const PORT = Number(process.env.PORT || 3000);
 const ACCESS_PASSWORD = String(process.env.CLEW_ACCESS_PASSWORD || '').trim();
@@ -1229,6 +1230,8 @@ const pluginsApi = createPluginsApi({
 });
 
 const uploadsService = createUploadService({ sendJson });
+const modelsService = createModelsService();
+
 const skillsService = createSkillsService({
   workspaceRoot: WORKSPACE_ROOT,
   resolveConfigDir: () => ensureIsolatedClaudeConfig(null),
@@ -1505,6 +1508,11 @@ const server = http.createServer(async (req, res) => {
         'Cache-Control': 'no-store',
       });
       return res.end('Authentication required');
+    }
+
+    if (pathname.startsWith('/api/models')) {
+      const handled = await modelsService.handleRequest(req, res, pathname);
+      if (handled) return;
     }
 
     if (pathname === '/api/providers' && req.method === 'GET') {
