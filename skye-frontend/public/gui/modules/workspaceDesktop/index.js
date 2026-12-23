@@ -8,7 +8,7 @@
  *
  * Adding an app = one folder under apps/ exporting a mount(body, ctx) function + one registerApp line below.
  */
-import { getTouchedFiles } from '../workspaceManager/helpers/touchedFiles.js';
+import { getTouchedFiles } from './services/touchedFiles.js';
 import { mountBrowserApp } from './apps/browser/index.js';
 import { mountFilesApp } from './apps/files/index.js';
 import { createBus } from './core/bus.js';

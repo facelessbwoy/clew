@@ -2,7 +2,7 @@
  * Clean info & download card for binary office documents (.docx, .xlsx, .pptx, .epub,
  * .odt, .ods, .odp) and archives (.zip) stored untouched on disk for @filepath CLI access.
  */
-import { formatBytes, getFileExt } from './fileIcons.js';
+import { formatBytes, getFileExt } from '../../../services/fileIcons.js';
 
 export function createDocumentCard({ name, size = 0, downloadSrc = '', kind = 'document' }) {
   const wrap = document.createElement('div');

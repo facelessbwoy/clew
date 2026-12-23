@@ -2,7 +2,7 @@
  * Multi-file pill tab strip rendered directly below the Workspace Manager toolbar.
  * Shows each open file with its extension badge, filename, dirty indicator, and `×` close button.
  */
-import { getFileBadge } from './helpers/fileIcons.js';
+import { getFileBadge } from '../../services/fileIcons.js';
 
 export function createFileTabs({ onSelectTab, onCloseTab }) {
   const bar = document.createElement('div');

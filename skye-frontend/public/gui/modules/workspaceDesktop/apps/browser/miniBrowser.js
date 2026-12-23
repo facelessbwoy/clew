@@ -1,9 +1,9 @@
 /**
- * In-app Workspace Mini Browser (`modules/workspaceManager/helpers/miniBrowser/`).
+ * In-app Mini Browser (`modules/workspaceDesktop/apps/browser/`).
  * Chrome-style multi-tab navigation bar + rounded-square `[N]` tab counter + Tab Grid Overview.
  * Each tab keeps its own history, URL, title, and live engine mount (ready for Scramjet).
  */
-import { getPreviewFileUrl, getPreviewPortUrl } from '../api.js';
+import { getPreviewFileUrl, getPreviewPortUrl } from '../../services/api.js';
 import { createAddressBar } from './addressBar.js';
 import { createEngine } from './engines/index.js';
 import { createTabOverview } from './tabOverview.js';
@@ -44,7 +44,7 @@ export function resolvePreviewTarget(rawInput) {
   return { raw: cleanRel, title, url: getPreviewFileUrl(cleanRel), kind: 'file' };
 }
 
-export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFiles, onStatus } = {}) {
+export function mountMiniBrowser({ onNewFile, onToggleTree, getHtmlFiles, onStatus, onTitle } = {}) {
   const root = document.createElement('div');
   root.className = 'mb-root';
 
@@ -97,6 +97,7 @@ export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFile
   const renderActiveTab = () => {
     const active = tabManager.getActive();
     if (!active) return;
+    if (typeof onTitle === 'function') onTitle(active.url ? (active.title || active.raw || 'Browser') : 'New tab');
     if (!active.url) {
       addressBar.setDisplay('', 'idle');
       viewport.showEmpty({ ports: addressBar.getPorts(), htmlFiles: getHtmlFiles ? getHtmlFiles() : [] });
@@ -260,10 +261,6 @@ export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFile
         if (tab.url) tab.engine.navigate(tab.url);
       }
       renderActiveTab();
-    },
-    onClose: () => {
-      tabOverview.setOpen(false);
-      if (onClose) onClose();
     },
   });
 

@@ -6,7 +6,7 @@
  * - Raster & SVG image display with click-to-toggle zoom fit
  * - JSON syntax highlighting, Markdown outputs, LaTeX/plain text, collapse toggle
  */
-import { highlightCode } from '../../../js/components/syntax.js';
+import { highlightCode } from '../../../../../js/components/syntax.js';
 import { renderNotebookMarkdown } from './notebookMarkdown.js';
 
 const SAFE_IMG_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];

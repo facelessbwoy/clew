@@ -177,6 +177,8 @@ body.wd-dragging-tile { user-select: none; -webkit-user-select: none; cursor: gr
   height: 100%;
 }
 .wd-app-browser .mb-root { flex: 1; }
+/* Controls that only exist on phones (second toolbar row is hidden there). */
+.mb-narrow-only, .mb-menu-narrow { display: none; }
 
 /* ---------- Start menu ---------- */
 .wd-start {

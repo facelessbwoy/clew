@@ -1,19 +1,20 @@
 /**
  * Browser app (`modules/workspaceDesktop/apps/browser/`).
  * Hosts the existing Mini Browser (tabs, history, address bar, engine picker) as its own window.
- * Engines (sandboxed iframe, Scramjet) live in workspaceManager/helpers/miniBrowser/engines/.
+ * Engines (sandboxed iframe, Scramjet) live in ./engines/.
  *
  * Params: { file } open a workspace file, { target } open a URL / localhost:PORT / path.
  */
-import { mountMiniBrowser } from '../../../workspaceManager/helpers/miniBrowser/index.js';
+import { mountMiniBrowser } from './miniBrowser.js';
 
 export function mountBrowserApp(body, ctx) {
   const mb = mountMiniBrowser({
     onNewFile: () => ctx.open('files', { action: 'new' }),
     onToggleTree: () => ctx.open('files', { browseAll: true }),
-    onClose: () => ctx.close(),
     getHtmlFiles: () => ctx.services.getHtmlFiles(),
     onStatus: (msg, isErr) => ctx.services.notify(msg, isErr),
+    // The window title follows the active tab, like a real browser.
+    onTitle: (title) => ctx.setTitle(title),
   });
   body.append(mb.el);
 

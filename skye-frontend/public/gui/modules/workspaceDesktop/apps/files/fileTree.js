@@ -2,8 +2,8 @@
  * Expandable workspace file tree + search results list + row `···` menu.
  * Highlights files created or edited by Skye Agent during the current chat.
  */
-import { ICONS } from '../../js/components/icons.js';
-import { formatBytes, getFileBadge } from './helpers/fileIcons.js';
+import { ICONS } from '../../../../js/components/icons.js';
+import { formatBytes, getFileBadge } from '../../services/fileIcons.js';
 
 export function createFileTree({ onOpenFile, onToggleDir, onCopyPath, onDownload, onDelete }) {
   const root = document.createElement('aside');

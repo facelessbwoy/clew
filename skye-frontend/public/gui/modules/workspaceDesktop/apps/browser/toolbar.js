@@ -1,9 +1,9 @@
 /**
- * Chrome-style Mini Browser navigation bar:
- * - Mobile (<=860px): Row 1 = [ address pill ] [+ [N] ···] (full readable URL bar!),
- *                     Row 2 = [< > ↻]  ...  [📱 ☰ ▭]
- * - Desktop (>=861px): Single horizontal row via `display: contents` + CSS order:
- *                     [< > ↻] [ address pill ] [+ [N] 📱 ☰ ··· ▭]
+ * Chrome-style Mini Browser navigation bar. It lives inside a desktop window that already has
+ * its own title bar and close button, so there is no close control here.
+ * - Desktop (>=861px): one row, [< > ↻] [ address pill ] [+ [N] 📱 ☰ ···]
+ * - Phone (<=860px):  one row, [<] [ address pill ] [+ [N] ···]. Forward, reload, mobile frame
+ *   and Open Files move into the ··· menu (items marked .mb-menu-narrow).
  * The rounded-square `[N]` button mirrors Chrome's tab counter (Screenshot_20261217-012141).
  */
 import { ICONS } from '../../../../js/components/icons.js';
@@ -16,7 +16,6 @@ const MB_ICONS = {
   phone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg>',
   list: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
   more: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
-  splitClose: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>',
 };
 
 export function createMiniBrowserToolbar({
@@ -33,7 +32,6 @@ export function createMiniBrowserToolbar({
   onCopyUrl,
   onRefreshPorts,
   onSelectEngine,
-  onClose,
 }) {
   const bar = document.createElement('div');
   bar.className = 'mb-toolbar';
@@ -56,6 +54,8 @@ export function createMiniBrowserToolbar({
   const tabPill = document.createElement('div');
   tabPill.className = 'mb-pill mb-tab-pill';
   const newTabBtn = makeBtn(ICONS.plus, 'New tab', onNewTab);
+  // Phone only: back lives next to the address bar since the second row is hidden there.
+  const narrowBackBtn = makeBtn(MB_ICONS.back, 'Back', onBack, 'mb-narrow-only');
 
   // Chrome-style rounded-square tab counter button ([1], [2], ... [11])
   const tabsBtn = document.createElement('button');
@@ -83,6 +83,8 @@ export function createMiniBrowserToolbar({
 
   let currentEngineId = 'iframe';
   let hasActiveUrl = false;
+  let canForwardNow = false;
+  let deviceIsMobile = false;
 
   const closeMore = () => { moreMenu.hidden = true; };
   if (typeof document !== 'undefined') {
@@ -91,10 +93,10 @@ export function createMiniBrowserToolbar({
     });
   }
 
-  const addMenuItem = (label, fn, { disabled = false, active = false } = {}) => {
+  const addMenuItem = (label, fn, { disabled = false, active = false, narrow = false } = {}) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `mb-pop-item${active ? ' active' : ''}`;
+    b.className = `mb-pop-item${active ? ' active' : ''}${narrow ? ' mb-menu-narrow' : ''}`;
     b.disabled = disabled;
     b.textContent = label;
     b.addEventListener('click', (e) => {
@@ -107,6 +109,10 @@ export function createMiniBrowserToolbar({
 
   function renderMoreMenu(engineId) {
     moreMenu.innerHTML = '';
+    addMenuItem('Forward', onForward, { narrow: true, disabled: !canForwardNow });
+    addMenuItem('Reload', onReload, { narrow: true, disabled: !hasActiveUrl });
+    addMenuItem(`${deviceIsMobile ? '● ' : ''}Mobile frame`, onToggleDevice, { narrow: true });
+    addMenuItem('Open Files', onToggleTree, { narrow: true });
     addMenuItem('New file in workspace', onNewFile);
     addMenuItem('Open in new tab', onOpenExternal, { disabled: !hasActiveUrl });
     addMenuItem('Copy preview URL', onCopyUrl, { disabled: !hasActiveUrl });
@@ -131,7 +137,7 @@ export function createMiniBrowserToolbar({
 
   moreWrap.append(moreBtn, moreMenu);
   tabPill.append(newTabBtn, tabsBtn, moreWrap);
-  rowPrimary.append(addressBar.el, tabPill);
+  rowPrimary.append(narrowBackBtn, addressBar.el, tabPill);
 
   // Row 2 (nav & layout controls): [<  >  ↻]  ...  [📱  ☰  ▭]
   const rowSecondary = document.createElement('div');
@@ -147,21 +153,22 @@ export function createMiniBrowserToolbar({
   const utilPill = document.createElement('div');
   utilPill.className = 'mb-pill mb-util-pill';
   const deviceBtn = makeBtn(MB_ICONS.phone, 'Toggle mobile frame', onToggleDevice);
-  const treeBtn = makeBtn(MB_ICONS.list, 'Toggle file tree', onToggleTree);
-  const closeBtn = makeBtn(MB_ICONS.splitClose, 'Close browser preview', onClose);
-  utilPill.append(deviceBtn, treeBtn, closeBtn);
+  const filesBtn = makeBtn(MB_ICONS.list, 'Open Files', onToggleTree);
+  utilPill.append(deviceBtn, filesBtn);
 
   rowSecondary.append(navPill, utilPill);
   bar.append(rowSecondary, rowPrimary);
 
   return {
     el: bar,
-    update({ canBack, canForward, deviceMode, treeOpen, engineId, hasUrl, tabCount = 1, tabsOpen = false }) {
+    update({ canBack, canForward, deviceMode, engineId, hasUrl, tabCount = 1, tabsOpen = false }) {
       backBtn.disabled = !canBack;
+      narrowBackBtn.disabled = !canBack;
+      canForwardNow = Boolean(canForward);
+      deviceIsMobile = deviceMode === 'mobile';
       fwdBtn.disabled = !canForward;
       reloadBtn.disabled = !hasUrl;
       deviceBtn.classList.toggle('active', deviceMode === 'mobile');
-      treeBtn.classList.toggle('active', Boolean(treeOpen));
       tabsBtn.classList.toggle('active', Boolean(tabsOpen));
       tabCountBox.textContent = tabCount > 99 ? '99+' : String(Math.max(1, tabCount));
       tabsBtn.setAttribute('aria-label', `${tabCount} open tab${tabCount === 1 ? '' : 's'} — manage tabs`);

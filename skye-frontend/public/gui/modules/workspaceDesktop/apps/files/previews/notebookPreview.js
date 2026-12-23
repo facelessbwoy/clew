@@ -7,8 +7,8 @@
  * - Code cells with In [N]: / Out[N]: gutters, syntax highlighting, execution duration, copy button
  * - Rich outputs via notebookOutput.js (ANSI colors, Shadow DOM pandas tables, zoomable plots)
  */
-import { highlightCode } from '../../../js/components/syntax.js';
-import { formatBytes } from './fileIcons.js';
+import { highlightCode } from '../../../../../js/components/syntax.js';
+import { formatBytes } from '../../../services/fileIcons.js';
 import { renderNotebookMarkdown } from './notebookMarkdown.js';
 import { joinSource, renderNotebookOutput } from './notebookOutput.js';
 

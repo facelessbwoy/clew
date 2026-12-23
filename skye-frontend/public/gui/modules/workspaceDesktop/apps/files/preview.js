@@ -8,14 +8,14 @@
  * - HTML (.html/.htm): rendered inside sandboxed <iframe sandbox="">
  * - JSON (.json): pretty-printed with syntax highlighting
  */
-import { renderMarkdown } from '../../js/components/markdown.js';
-import { highlightCode } from '../../js/components/syntax.js';
-import { getDownloadUrl } from './helpers/api.js';
-import { createDocumentCard } from './helpers/documentCard.js';
-import { getFileExt, isDocumentOrArchiveFile, isImageFile, isNotebookFile, isPdfFile } from './helpers/fileIcons.js';
-import { createImagePreview } from './helpers/imagePreview.js';
-import { createNotebookPreview } from './helpers/notebookPreview.js';
-import { createPdfPreview } from './helpers/pdfPreview.js';
+import { renderMarkdown } from '../../../../js/components/markdown.js';
+import { highlightCode } from '../../../../js/components/syntax.js';
+import { getDownloadUrl } from '../../services/api.js';
+import { createDocumentCard } from './previews/documentCard.js';
+import { getFileExt, isDocumentOrArchiveFile, isImageFile, isNotebookFile, isPdfFile } from '../../services/fileIcons.js';
+import { createImagePreview } from './previews/imagePreview.js';
+import { createNotebookPreview } from './previews/notebookPreview.js';
+import { createPdfPreview } from './previews/pdfPreview.js';
 
 export function createPreview() {
   const wrap = document.createElement('div');

@@ -5,15 +5,15 @@
  * Mini Browser. HTML previews and "open browser" go through the desktop (`ctx.open('browser')`),
  * and saved HTML files notify open browsers over the bus (`file:saved`).
  */
-import { createEditor } from '../../../workspaceManager/editor.js';
-import { createFileTabs } from '../../../workspaceManager/fileTabs.js';
-import { createFileTree } from '../../../workspaceManager/fileTree.js';
-import { deleteFile, getDownloadUrl, listDir, readFileRaw, saveFile } from '../../../workspaceManager/helpers/api.js';
-import { getFileBadge, getFileExt, isDocumentOrArchiveFile, isImageFile, isNotebookFile, isPdfFile, isPreviewable } from '../../../workspaceManager/helpers/fileIcons.js';
-import { getTouchedFiles } from '../../../workspaceManager/helpers/touchedFiles.js';
-import { createUploadsFolder, isUploadVirtualPath } from '../../../workspaceManager/helpers/uploadsFolder.js';
-import { createPreview } from '../../../workspaceManager/preview.js';
-import { createToolbar } from '../../../workspaceManager/toolbar.js';
+import { createEditor } from './editor.js';
+import { createFileTabs } from './fileTabs.js';
+import { createFileTree } from './fileTree.js';
+import { deleteFile, getDownloadUrl, listDir, readFileRaw, saveFile } from '../../services/api.js';
+import { getFileBadge, getFileExt, isDocumentOrArchiveFile, isImageFile, isNotebookFile, isPdfFile, isPreviewable } from '../../services/fileIcons.js';
+import { getTouchedFiles } from '../../services/touchedFiles.js';
+import { createUploadsFolder, isUploadVirtualPath } from './uploadsFolder.js';
+import { createPreview } from './preview.js';
+import { createToolbar } from './toolbar.js';
 
 export function mountFilesApp(root, ctx) {
   const getState = () => ctx.services.getState();

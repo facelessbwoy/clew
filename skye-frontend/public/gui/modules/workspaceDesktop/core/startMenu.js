@@ -2,9 +2,9 @@
  * Start menu: pinned apps, files Skye touched in this chat, and search over
  * apps + workspace files (/api/workspace/list?q=) + "open this address in Browser".
  */
-import { listDir } from '../../workspaceManager/helpers/api.js';
-import { getFileBadge } from '../../workspaceManager/helpers/fileIcons.js';
-import { getTouchedFiles } from '../../workspaceManager/helpers/touchedFiles.js';
+import { listDir } from '../services/api.js';
+import { getFileBadge } from '../services/fileIcons.js';
+import { getTouchedFiles } from '../services/touchedFiles.js';
 import { ago, h } from './dom.js';
 import { WD_ICONS } from './icons.js';
 import { listApps } from './registry.js';
