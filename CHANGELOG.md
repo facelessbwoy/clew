@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#76`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#77`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Fixed (Message Info Card — Compact + On-Screen — PR #77)
+- **Smaller card:** padding `12/14`→`9/11`, min-width `232`→`188` + `max-width: calc(100vw - 40px)`, title `13→12px`, rows `12.5→12px` with `1.5px` row padding, tighter gaps, `radius-sm` — footprint roughly halved.
+- **Display fix:** on open, if the above-anchored card would clip the viewport top (`box.top < 8` — first message footers pushed it over the header), it **flips below** the footer (`top: calc(100% + 6px)`); `width: max-content` keeps it hugging the rows instead of stretching.
+- **Verification:** esbuild ✅ · GUI **60/60** · Codex **5/5** · E2E ✅ · live: flip logic + compact CSS both served.
 
 ## [Unreleased] — 2026-12-20
 
