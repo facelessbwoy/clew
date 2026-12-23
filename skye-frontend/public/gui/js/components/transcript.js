@@ -285,7 +285,16 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
       // so live token streaming never yanks the user back to the top.
       const agentScrolls = new Map();
       const thinkScrolls = new Map();
+      const toolScrolls = new Map();
       if (typeof inner.querySelectorAll === 'function') {
+        inner.querySelectorAll('.search-results[data-scroll-id]').forEach((el) => {
+          const id = el.getAttribute('data-scroll-id');
+          if (!id) return;
+          toolScrolls.set(id, {
+            scrollTop: el.scrollTop,
+            nearBottom: el.scrollHeight - el.scrollTop - el.clientHeight < 28,
+          });
+        });
         inner.querySelectorAll('.agent-body[data-agent-id]').forEach((el) => {
           const id = el.getAttribute('data-agent-id');
           if (!id) return;
@@ -553,7 +562,12 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
         inner.append(pending);
       }
 
-      if (typeof inner.querySelectorAll === 'function' && (agentScrolls.size > 0 || thinkScrolls.size > 0)) {
+      if (typeof inner.querySelectorAll === 'function' && (agentScrolls.size > 0 || thinkScrolls.size > 0 || toolScrolls.size > 0)) {
+        inner.querySelectorAll('.search-results[data-scroll-id]').forEach((el) => {
+          const saved = toolScrolls.get(el.getAttribute('data-scroll-id'));
+          if (!saved) return;
+          el.scrollTop = saved.nearBottom ? el.scrollHeight : saved.scrollTop;
+        });
         inner.querySelectorAll('.agent-body[data-agent-id]').forEach((el) => {
           const saved = agentScrolls.get(el.getAttribute('data-agent-id'));
           if (!saved) return;
