@@ -414,6 +414,27 @@ test('LaTeX math renders via vendored KaTeX; code and prices stay literal', asyn
 
     assert.match(renderMarkdown('$$\\definitelyNotTex$$'), /katex/,
       'invalid tex renders an error span, never throws');
+
+    // Structure must survive math segmentation (mobile screenshot bugs):
+    // a list item keeps its katex AND its text inside ONE <li>.
+    const li = renderMarkdown('- $\\Delta > 0$: two distinct real roots');
+    assert.match(li, /<li><span class="katex"[\s\S]*?two distinct real roots[\s\S]*?<\/li>/,
+      'math inside a list item must not break the <li> structure');
+
+    // A sentence with inline math stays ONE paragraph, flow intact.
+    const flow = renderMarkdown('The discriminant $\\Delta = b^2 - 4ac$ determines the nature:');
+    assert.equal((flow.match(/<p>/g) || []).length, 1,
+      'inline math must not split the sentence into separate paragraphs');
+    assert.match(flow, /<p>The discriminant <span class="katex"[\s\S]*determines the nature:/,
+      'text and math must flow inside the same paragraph');
+
+    // Backticked math (the `\u0000`→U+FFFD tofu bug) stays literal code —
+    // no placeholder characters of any kind may ever leak into output.
+    const backtick = renderMarkdown('For a quadratic equation `$0$` (where `$1$`):');
+    assert.match(backtick, /<code>\$0\$<\/code>/, 'backticked math stays code');
+    for (const bad of ['\u0000', '\uFFFD', '\uE000', '\uE001']) {
+      assert.ok(!backtick.includes(bad), `placeholder ${bad.charCodeAt(0).toString(16)} leaked`);
+    }
   } finally {
     if (prev === undefined) delete globalThis.katex;
     else globalThis.katex = prev;

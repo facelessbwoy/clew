@@ -61,27 +61,16 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 };
 
 // ── LaTeX math (vendored KaTeX — window.katex, loaded by index.html) ────────
-// The source is segmented first so fenced/inline code is never treated as
-// math, math segments render through KaTeX, and prose goes through
-// markdown-it exactly as before. Unclosed delimiters stay literal text.
+// Architecture (PR #101): fenced code becomes its own block segment; inside
+// prose, inline code and math are stashed as Private-Use-Area placeholders
+// (markdown-it's CommonMark pass rewrites NUL → U+FFFD, which destroyed the
+// old \u0000 slots and leaked tofu diamonds), then the WHOLE prose block is
+// rendered ONCE by markdown-it so lists/paragraphs keep their structure, and
+// the slots are substituted back inline. Unclosed delimiters stay literal.
 
 const MATH_RE = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$(?!\s)((?:[^$\n\\]|\\.)+?)(?<!\s)\$/g;
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})[^`\n]*\n[\s\S]*?\n {0,3}\1`*(?=\n|$)/gm;
-
-function splitMath(text) {
-  const out = [];
-  let pos = 0;
-  let m;
-  MATH_RE.lastIndex = 0;
-  while ((m = MATH_RE.exec(text)) !== null) {
-    if (m.index > pos) out.push({ tex: null, text: text.slice(pos, m.index) });
-    const tex = m[1] ?? m[2] ?? m[3] ?? m[4];
-    out.push({ tex: String(tex).trim(), display: Boolean(m[1] || m[2]) });
-    pos = m.index + m[0].length;
-  }
-  if (pos < text.length) out.push({ tex: null, text: text.slice(pos) });
-  return out;
-}
+const SLOT_RE = /\uE000(\d+)\uE001/g;
 
 function renderMath(tex, display) {
   try {
@@ -97,8 +86,9 @@ function renderMath(tex, display) {
 }
 
 function renderWithMath(raw) {
-  // 1. Fenced code blocks become their own segments (rendered by markdown-it
-  //    with the normal fence rules — math never scans inside them).
+  // 1. Fenced code blocks are block-level: render them as their own segments
+  //    (math never scans inside them) — structure-safe because a fence is a
+  //    block boundary in markdown-it too.
   const pieces = [];
   let pos = 0;
   let m;
@@ -112,19 +102,45 @@ function renderWithMath(raw) {
 
   return pieces.map((piece) => {
     if (piece.fence) return md.render(piece.src);
-    // 2. Stash inline code spans so `$…$` inside backticks stays literal.
-    const codes = [];
-    const stashed = piece.src.replace(/(`+)([\s\S]*?)\1/g, (all) => {
-      codes.push(all);
-      return `\u0000${codes.length - 1}\u0000`;
+
+    // Slots live per prose piece: {kind:'code'|'math', src|html}.
+    const slots = [];
+    const stash = (kind, payload) => {
+      slots.push(kind === 'code' ? { kind, src: payload } : { kind, html: payload });
+      return `\uE000${slots.length - 1}\uE001`;
+    };
+
+    // 2. Stash inline code spans — `$…$` inside backticks must stay code.
+    const work = piece.src.replace(/(`+)([\s\S]*?)\1/g, (all) => stash('code', all));
+
+    // 3. Replace math delimiters IN PLACE with math slots (code slots inside
+    //    a matched tex resolve to their literal content first so katex never
+    //    sees placeholder characters). The prose stays one contiguous string.
+    let slotted = '';
+    pos = 0;
+    MATH_RE.lastIndex = 0;
+    while ((m = MATH_RE.exec(work)) !== null) {
+      slotted += work.slice(pos, m.index);
+      const tex = String(m[1] ?? m[2] ?? m[3] ?? m[4]).replace(SLOT_RE, (_, i) => {
+        const slot = slots[Number(i)];
+        return slot && slot.kind === 'code' ? slot.src.replace(/^`+|`+$/g, '') : '';
+      });
+      slotted += stash('math', renderMath(tex, Boolean(m[1] || m[2])));
+      pos = m.index + m[0].length;
+    }
+    slotted += work.slice(pos);
+
+    // 4. Render the WHOLE block once — lists and paragraphs keep their
+    //    structure because markdown-it never sees the prose split up.
+    const html = md.render(slotted);
+
+    // 5. Substitute slots inline: code via renderInline (never a wrapping
+    //    <p>), math via its pre-rendered KaTeX html.
+    return html.replace(SLOT_RE, (_, i) => {
+      const slot = slots[Number(i)];
+      if (!slot) return '';
+      return slot.kind === 'math' ? slot.html : md.renderInline(slot.src);
     });
-    const restore = (html) => (codes.length
-      ? html.replace(/\u0000(\d+)\u0000/g, (_, i) => md.render(codes[Number(i)]))
-      : html);
-    // 3. Split prose on math delimiters; render each part appropriately.
-    return splitMath(stashed).map((seg) => (seg.tex !== null
-      ? renderMath(seg.tex, seg.display)
-      : restore(md.render(seg.text)))).join('');
   }).join('');
 }
 

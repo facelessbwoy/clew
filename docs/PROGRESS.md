@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#100**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#101**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -124,6 +124,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#98** | _this PR_ | **Reload transcript integrity:** restored chats re-seed the item-id counter (`seedItemIdCounter` — fresh `asst_1` used to collide with the restored one → mutations hit the FIRST card = work rendered before the file bubble, and every colliding card rendered its own spinner row = duplicated `Cooking…` rows per reload); record now carries `activeAssistantId` + `activeStreamBlocks` so replay resumes the SAME card; connect-meta clears a restored card when the turn is no longer live; restored queue ids seed the queue counter; tests **12/12** session-rejoin (10→12). |
 | **#99** | _this PR_ | **Plan-mode tool icons:** `EnterPlanMode` + `ExitPlanMode` had no `TOOL_MAP` entry (generic wrench) → both map to `ICONS.clipboardList` (researched ClipboardList, 14px uniform) + verbs `Entering plan mode…`/`Entered plan mode` and `Exiting plan mode…`/`Exited plan mode`; tool-icons contract test extended. |
 | **#100** | _this PR_ | **Full tool mappings + KaTeX LaTeX:** all 43 backend tool names in `TOOL_MAP` (29 added, 12 new 14px icons, verbs per tool) + `mcp__*` box fallback — no more generic wrench; vendored KaTeX 0.19.1 (`public/vendor/katex/`, woff2-only fonts, `styles/vendor-katex.css` via base.css single entry) with fence/inline-code-aware math segmentation in `renderMarkdown` (`$…$`, `$$…$$`, `\(\)`, `\[\]`, errors never throw, display scrolls on mobile); tests: gui-markdown +math suite, tool-icons map sweep → GUI suite green. |
+| **#101** | _this PR_ | **LaTeX correctness (mobile screenshot):** `◇0◇` tofu = inline-code stash used NUL slots → markdown-it CommonMark rewrites \u0000→U+FFFD (tofu on Android) → slots now PUA \uE000/\uE001 (pass through md verbatim) + `renderInline` for code substitution; prose now rendered markdown-it ONCE with math slotted in place → `<li>` keeps formula+text, sentences stay one paragraph; code slots inside tex resolve to literal content pre-KaTeX; gui-markdown +3 screenshot regressions → 82/82. |
 
 ---
 
