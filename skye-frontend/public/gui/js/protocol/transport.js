@@ -6,6 +6,9 @@
  */
 const KEEPALIVE_MS = 15000;
 const MAX_BACKOFF_MS = 15000;
+// Server heartbeats every 15s — if nothing arrives for this long the link is
+// dead (mobile network switch, captive portal) and we force a reconnect.
+const STALE_CONNECTION_MS = 45000;
 
 // Context resume: when the GUI reconnects inside an active chat (model /
 // effort change), pass the CLI session id so the backend restores history
@@ -16,9 +19,31 @@ export function setResumeIdGetter(fn) {
   resumeIdGetter = fn;
 }
 
-function buildWsUrl(prefs) {
+// Always-on rejoin info: which live CLI session this page belongs to and the
+// last event seq it processed, so a reload/reconnect attaches + replays.
+let rejoinInfoGetter = null;
+
+export function setRejoinInfoGetter(fn) {
+  rejoinInfoGetter = fn;
+}
+
+function buildWsUrl(prefs, { attach = true } = {}) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const params = new URLSearchParams();
+  if (attach && rejoinInfoGetter) {
+    let info = null;
+    try {
+      info = rejoinInfoGetter();
+    } catch {
+      info = null;
+    }
+    const sid = info && typeof info.sessionId === 'string' ? info.sessionId : '';
+    if (/^[a-zA-Z0-9_-]{1,64}$/.test(sid)) {
+      params.set('sessionId', sid);
+      const seq = info && Number.isFinite(Number(info.lastSeq)) ? Math.max(0, Math.floor(Number(info.lastSeq))) : 0;
+      params.set('lastSeq', String(seq));
+    }
+  }
   if (prefs.provider && prefs.provider !== 'anthropic') {
     params.set('provider', prefs.provider);
     if (prefs.reasoningEffort && prefs.reasoningEffort !== 'high') {
@@ -50,6 +75,9 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
   let reconnectAttempt = 0;
   let pendingQueue = [];
   let listenersBound = false;
+  let attachMode = true; // reattach-vs-fresh-spawn for the current connection
+  let lastSeq = null; // highest server seq seen (null until first meta/event)
+  let lastInboundAt = Date.now();
   const pendingControl = new Map(); // request_id -> { resolve, reject, timer }
 
   function rejectAllPendingControl(reason = 'Connection closed') {
@@ -73,13 +101,23 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
 
   function startKeepalive(socket) {
     if (keepaliveTimer) clearInterval(keepaliveTimer);
+    lastInboundAt = Date.now();
     keepaliveTimer = setInterval(() => {
-      if (ws === socket && socket.readyState === WebSocket.OPEN) {
+      if (ws !== socket || socket.readyState !== WebSocket.OPEN) return;
+      if (Date.now() - lastInboundAt > STALE_CONNECTION_MS) {
+        // Half-dead link (no server heartbeat): force close -> auto-reconnect
+        // reattaches to the live session without losing the turn.
         try {
-          socket.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+          socket.close();
         } catch {
           // onclose handles reconnect
         }
+        return;
+      }
+      try {
+        socket.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+      } catch {
+        // onclose handles reconnect
       }
     }, KEEPALIVE_MS);
   }
@@ -148,22 +186,32 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
   function openSocket() {
     closeSocketOnly();
     onStateChange('connecting');
-    const socket = new WebSocket(buildWsUrl(getPrefs()));
+    const socket = new WebSocket(buildWsUrl(getPrefs(), { attach: attachMode }));
     ws = socket;
 
     socket.onopen = () => {
       if (ws !== socket) return;
       reconnectAttempt = 0;
+      lastInboundAt = Date.now();
       onStateChange('live');
       startKeepalive(socket);
       flushQueue(socket);
     };
     socket.onmessage = (ev) => {
       if (ws !== socket) return;
+      lastInboundAt = Date.now();
       const raw = String(ev.data || '');
       let handledControl = false;
+      let outer = null;
       try {
-        const outer = JSON.parse(raw);
+        outer = JSON.parse(raw);
+        // Track the server-side event seq so a reconnect replays exactly the
+        // missed events (meta.lastSeq = attach point; envelope.seq = live).
+        if (outer && outer.type === 'meta' && typeof outer.lastSeq === 'number') {
+          lastSeq = outer.lastSeq;
+        } else if (outer && typeof outer.seq === 'number') {
+          lastSeq = outer.seq;
+        }
         if (outer && outer.type === 'oauth_complete') {
           if (typeof onOAuthComplete === 'function') onOAuthComplete(outer);
           return;
@@ -237,7 +285,8 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
     };
   }
 
-  function connect() {
+  function connect({ attach = true } = {}) {
+    attachMode = attach;
     bindWakeListeners();
     intentionalClose = false;
     reconnectAttempt = 0;
@@ -302,6 +351,12 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
     connect,
     disconnect,
     isOpen: () => Boolean(ws && ws.readyState === WebSocket.OPEN),
+    // Seq bookkeeping for rejoin: main.js reads this when persisting a chat
+    // record and resets it when switching to a different chat.
+    getLastSeq: () => (lastSeq === null ? 0 : lastSeq),
+    resetSeq: () => {
+      lastSeq = null;
+    },
     getMcpStatus: () => sendControlRequest({ subtype: 'mcp_status' }, 15000),
     mcpAuthenticate: (serverName) => sendControlRequest({ subtype: 'mcp_authenticate', serverName }, 45000),
     mcpSubmitOAuthCallback: (serverName, callbackUrl) => sendControlRequest({ subtype: 'mcp_oauth_callback_url', serverName, callbackUrl }, 45000),

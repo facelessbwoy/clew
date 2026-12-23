@@ -65,3 +65,84 @@ export function groupSessions(list, query = '') {
   }
   return Object.entries(groups).filter(([, items]) => items.length > 0);
 }
+
+// ---------------------------------------------------------------------------
+// Always-on rejoin persistence: which chat was open, the composer draft, and
+// the pending message queue — all survive page reloads and network drops.
+// ---------------------------------------------------------------------------
+
+const LAST_ACTIVE_KEY = 'claude-skye-frontend-last-active-v1';
+const DRAFT_KEY = 'claude-skye-frontend-draft-v1';
+const QUEUE_KEY = 'claude-skye-frontend-queue-v1';
+
+export function loadLastActiveChatId() {
+  try {
+    return String(localStorage.getItem(LAST_ACTIVE_KEY) || '');
+  } catch {
+    return '';
+  }
+}
+
+export function markLastActiveChat(id) {
+  try {
+    if (id) localStorage.setItem(LAST_ACTIVE_KEY, String(id));
+    else localStorage.removeItem(LAST_ACTIVE_KEY);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadDraft() {
+  try {
+    return String(localStorage.getItem(DRAFT_KEY) || '');
+  } catch {
+    return '';
+  }
+}
+
+export function saveDraft(text) {
+  try {
+    const value = String(text || '');
+    if (value) localStorage.setItem(DRAFT_KEY, value);
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+const QUEUE_FIELDS = ['id', 'value', 'attachments', 'skills', 'mode', 'priority', 'isMeta', 'origin', 'workload', 'createdAt'];
+
+export function loadQueuedMessages() {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((q) => q && (String(q.value || '').trim() || (Array.isArray(q.attachments) && q.attachments.length)))
+      .map((q) => {
+        const out = {};
+        for (const key of QUEUE_FIELDS) {
+          if (q[key] !== undefined) out[key] = q[key];
+        }
+        return out;
+      });
+  } catch {
+    return [];
+  }
+}
+
+export function saveQueuedMessages(list) {
+  try {
+    const items = Array.isArray(list) ? list : [];
+    if (items.length === 0) localStorage.removeItem(QUEUE_KEY);
+    else localStorage.setItem(QUEUE_KEY, JSON.stringify(items.map((q) => {
+      const out = {};
+      for (const key of QUEUE_FIELDS) {
+        if (q && q[key] !== undefined) out[key] = q[key];
+      }
+      return out;
+    })));
+  } catch {
+    // ignore storage quota errors
+  }
+}

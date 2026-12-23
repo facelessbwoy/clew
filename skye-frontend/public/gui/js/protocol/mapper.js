@@ -568,8 +568,21 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
     // Prefer elapsed time since the LLM began streaming/calling tools over CLI spawn overhead.
     const workedMs = wallMs || durationMs;
 
-    if (asstId) {
-      store.mutateItem(asstId, (it) => {
+    // A page that reattached mid-turn may have no activeAssistantId yet
+    // (fresh store) — attach the footer to the last footer-less assistant card.
+    let footerTargetId = asstId;
+    if (!footerTargetId) {
+      const items = s.items;
+      for (let i = items.length - 1; i >= 0; i -= 1) {
+        const it = items[i];
+        if (it && it.kind === 'assistant' && !it.footer) {
+          footerTargetId = it.id;
+          break;
+        }
+      }
+    }
+    if (footerTargetId) {
+      store.mutateItem(footerTargetId, (it) => {
         return {
           ...it,
           workedMs,
@@ -724,19 +737,38 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
       if (!msg || !msg.type) return;
       if (msg.type === 'pong' || msg.type === 'heartbeat') return;
       if (msg.type === 'meta') {
-        store.update((s) => ({
-          ...s,
-          connection: 'live',
-          session: {
-            ...s.session,
-            provider: msg.provider || s.session.provider,
-            reasoningEffort: msg.reasoningEffort || s.session.reasoningEffort,
-            permissionMode: resolveDisplayPermissionMode(msg.permissionMode, s.session.permissionMode),
-            model: msg.model || s.session.model,
-            cwd: msg.cwd || s.session.cwd,
-            hasApiKey: Boolean(msg.hasApiKey),
-          },
-        }));
+        // Always-on rejoin: meta tells us whether a turn is still running on
+        // the server so a reloaded page restores (or clears) the spinner.
+        const turnActive = Boolean(msg.turnActive);
+        store.update((s) => {
+          const next = {
+            ...s,
+            connection: 'live',
+            session: {
+              ...s.session,
+              sessionId: msg.sessionId || s.session.sessionId,
+              provider: msg.provider || s.session.provider,
+              reasoningEffort: msg.reasoningEffort || s.session.reasoningEffort,
+              permissionMode: resolveDisplayPermissionMode(msg.permissionMode, s.session.permissionMode),
+              model: msg.model || s.session.model,
+              cwd: msg.cwd || s.session.cwd,
+              hasApiKey: Boolean(msg.hasApiKey),
+            },
+          };
+          if (turnActive && !s.busy) {
+            next.busy = true;
+            next.thinkingVerb = s.thinkingVerb || pickSpinnerVerb();
+          } else if (!turnActive && s.busy) {
+            // Server has no turn in flight (it finished or died while we were
+            // away) — stop the spinner instead of spinning forever.
+            next.busy = false;
+            next.thinkingVerb = '';
+            next.activeAssistantId = null;
+            next.activeTurnStartedAt = 0;
+            next.activeStreamBlocks = {};
+          }
+          return next;
+        });
       } else if (msg.type === 'stdout' && msg.data) {
         const parsed = safeParseJson(msg.data);
         if (parsed) handleCliEvent(parsed);

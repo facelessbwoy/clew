@@ -27,6 +27,7 @@ function permissionModePillLabel(mode) {
 }
 
 export function mountComposer(root, {
+  onDraftChange,
   onSend,
   onQueue,
   onStop,
@@ -783,12 +784,14 @@ export function mountComposer(root, {
     if (!text && attachments.length === 0 && chosenSkills.length === 0) return;
     input.value = '';
     autoResize();
+    if (onDraftChange) onDraftChange('');
     onSend(text, attachments, chosenSkills);
   };
 
   input.addEventListener('input', () => {
     autoResize();
     skillsMenu.handleInput();
+    if (onDraftChange) onDraftChange(input.value);
   });
   input.addEventListener('paste', (e) => {
     const decision = shouldAutoConvertPaste(e.clipboardData, input.value, {
