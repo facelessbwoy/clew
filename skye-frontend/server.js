@@ -826,6 +826,27 @@ function sanitizeSessionId(raw) {
   return /^[a-zA-Z0-9_-]{1,64}$/.test(s) ? s : 'default';
 }
 
+// Best-effort transcript lookup for --resume (isolated config dir, operator
+// CLAUDE_CONFIG_DIR, or default ~/.claude). Missing file → no resume → the
+// spawn behaves exactly like a fresh session (graceful degradation).
+function sessionTranscriptExists(sessionId) {
+  const slug = String(WORKSPACE_ROOT || process.cwd()).replace(/[^a-zA-Z0-9]+/g, '-');
+  const file = `${sessionId}.jsonl`;
+  const candidates = [];
+  if (process.env.CLAUDE_CONFIG_DIR) {
+    candidates.push(path.join(process.env.CLAUDE_CONFIG_DIR, 'projects', slug, file));
+  }
+  candidates.push(path.join(os.tmpdir(), 'skye-web-config', 'projects', slug, file));
+  candidates.push(path.join(os.homedir(), '.claude', 'projects', slug, file));
+  return candidates.some((p) => {
+    try {
+      return fs.existsSync(p);
+    } catch {
+      return false;
+    }
+  });
+}
+
 function resolveCliModel(raw) {
   const key = String(raw || 'default').trim();
   if (Object.prototype.hasOwnProperty.call(MODEL_CLI_MAP, key)) {
@@ -2496,7 +2517,6 @@ function attachStdioSession(ws, url) {
     DIST_ENTRY,
     '-p',
     '--verbose',
-    '--no-session-persistence',
     '--input-format', 'stream-json',
     '--output-format', 'stream-json',
     '--include-partial-messages',
@@ -2504,6 +2524,13 @@ function attachStdioSession(ws, url) {
     '--permission-mode', cliPermMode,
   ];
   if (effectiveModel) args.push('--model', effectiveModel);
+  // WS sessions persist their transcript so a mid-chat model/effort change
+  // can --resume the same conversation under the new spawn settings.
+  const resumeRaw = String(url.searchParams.get('resume') || '').trim();
+  const resumeId = /^[a-zA-Z0-9_-]{1,64}$/.test(resumeRaw) ? resumeRaw : '';
+  if (resumeId && sessionTranscriptExists(resumeId)) {
+    args.push('--resume', resumeId);
+  }
 
   const env = buildCliEnv({
     useDefaultConfig,

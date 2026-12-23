@@ -13,7 +13,7 @@ import { mountSidebar } from './components/sidebar.js';
 import { mountTranscript } from './components/transcript.js';
 import { pickSpinnerVerb, SPINNER_FRAMES } from './components/spinner-verbs.js';
 import { createEventMapper } from './protocol/mapper.js';
-import { createStdioTransport } from './protocol/transport.js';
+import { createStdioTransport, setResumeIdGetter } from './protocol/transport.js';
 import { applyTheme, applyTypography, loadPrefs, savePrefs } from './state/prefs.js';
 import { deriveTitle, saveSessions, upsertSession } from './state/sessions.js';
 import { createInitialState, createStore } from './state/store.js';
@@ -43,6 +43,8 @@ const workspaceRoot = document.getElementById('gui-workspace-root');
 const pluginsRoot = document.getElementById('gui-plugins-root');
 
 const store = createStore(createInitialState(prefs));
+// Reconnects inside an active chat resume the same CLI session (context kept)
+setResumeIdGetter(() => store.getState().session.sessionId);
 
 function persistCurrentChat() {
   const s = store.getState();
@@ -282,11 +284,23 @@ function handlePrefsChange(patch, opts = {}) {
   // Connection-affecting changes reconnect the websocket transparently —
   // the settings sheet stays open, no page reload.
   if (opts.reconnect) {
-    persistCurrentChat();
     clearPendingInterrupt();
     messageQueue.clear();
-    store.resetConversation(prefs);
-    transport.connect();
+    if (opts.keepChat) {
+      // Model / effort change inside an active chat: keep the conversation,
+      // patch the live session (pill reflects immediately) and reconnect with
+      // resume so the backend restores history under the new settings.
+      const fields = {};
+      if ('model' in patch) fields.model = patch.model;
+      if ('provider' in patch) fields.provider = patch.provider;
+      if ('reasoningEffort' in patch) fields.reasoningEffort = patch.reasoningEffort;
+      store.update((s) => ({ ...s, session: { ...s.session, ...fields } }));
+      transport.connect();
+    } else {
+      persistCurrentChat();
+      store.resetConversation(prefs);
+      transport.connect();
+    }
   }
 }
 

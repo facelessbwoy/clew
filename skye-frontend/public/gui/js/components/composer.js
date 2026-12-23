@@ -260,7 +260,7 @@ export function mountComposer(root, {
   };
 
   const applySessionPrefs = (patch) => {
-    if (onSessionPrefs) onSessionPrefs(patch, { reconnect: true });
+    if (onSessionPrefs) onSessionPrefs(patch, { reconnect: true, keepChat: true });
   };
 
   const renderModeSection = (sec) => {
@@ -384,11 +384,16 @@ export function mountComposer(root, {
     });
     modePop.append(back);
 
+    // Header stays put; the model rows scroll beneath it (first ~5 visible)
+    const scroll = document.createElement('div');
+    scroll.className = 'composer-models-scroll';
+    modePop.append(scroll);
+
     if (!providersCache) {
       const note = document.createElement('div');
       note.className = 'composer-models-note';
       note.textContent = 'Loading providers…';
-      modePop.append(note);
+      scroll.append(note);
       return;
     }
     const allGroups = [
@@ -404,7 +409,7 @@ export function mountComposer(root, {
       const note = document.createElement('div');
       note.className = 'composer-models-note';
       note.textContent = 'No provider API key configured — add one in Settings.';
-      modePop.append(note);
+      scroll.append(note);
       return;
     }
     for (const g of groups) {
@@ -412,7 +417,7 @@ export function mountComposer(root, {
       const head = document.createElement('div');
       head.className = 'composer-models-group';
       head.textContent = (prov && prov.label) || g.fallbackLabel;
-      modePop.append(head);
+      scroll.append(head);
 
       try {
       const st = modelsCache[g.id];
@@ -420,21 +425,21 @@ export function mountComposer(root, {
         const note = document.createElement('div');
         note.className = 'composer-models-note';
         note.textContent = 'Loading models…';
-        modePop.append(note);
+        scroll.append(note);
         continue;
       }
       if (!st.ok) {
         const note = document.createElement('div');
         note.className = 'composer-models-note is-err';
         note.textContent = st.error || 'Could not load models';
-        modePop.append(note);
+        scroll.append(note);
         continue;
       }
       if (!st.models.length) {
         const note = document.createElement('div');
         note.className = 'composer-models-note';
         note.textContent = 'No models returned';
-        modePop.append(note);
+        scroll.append(note);
         continue;
       }
       const defaultModel = prov && prov.defaultModel ? prov.defaultModel : '';
@@ -464,13 +469,13 @@ export function mountComposer(root, {
           sess.model = m.id;
           applySessionPrefs({ provider: g.id, model: m.id });
         });
-        modePop.append(itemBtn);
+        scroll.append(itemBtn);
       }
       } catch (err) {
         const note = document.createElement('div');
         note.className = 'composer-models-note is-err';
         note.textContent = 'Could not load these models.';
-        modePop.append(note);
+        scroll.append(note);
       }
     }
   };

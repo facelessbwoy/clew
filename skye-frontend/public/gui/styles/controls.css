@@ -1446,3 +1446,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Models list: header stays visible; first ~5 rows then scroll */
+.composer-models-scroll {
+  max-height: calc(5 * 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.composer-models-scroll::-webkit-scrollbar {
+  display: none;
+}

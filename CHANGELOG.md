@@ -1,7 +1,15 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#88`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#89`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (Chat-Local Model/Effort Switching + Models List Polish — PR #89)
+- **Model/effort changes no longer create a new chat:** `handlePrefsChange` gained a `keepChat` branch (used by the composer card) that **skips** `persistCurrentChat`/`resetConversation`, patches the live session in the store (pill reflects the new model immediately) and reconnects the websocket. Settings-sheet changes keep the old reset behavior.
+- **Context preserved via `--resume`:** transport sends `resume=<sessionId>` on reconnect (`setResumeIdGetter` ← `state.session.sessionId`, set from the CLI init event); the WS spawn now **persists transcripts** (removed `--no-session-persistence` from the WS args only) and adds `--resume <id>` when the transcript file exists (`sessionTranscriptExists` checks isolated config dir / `CLAUDE_CONFIG_DIR` / `~/.claude`). Missing file → graceful fresh spawn. Backend `skye -p --resume <session-id>` restores history under the new `--model`/effort env — the selected model is used for the task, conversation intact.
+- **Models list:** `‹ Models` header sits outside the scroll region (**always visible** while the list scrolls); rows live in `.composer-models-scroll` capped at **first ~5 visible** (`max-height: calc(5 * 40px)`, hidden scrollbar), rest scrolls.
+- **Verification:** `model-picker.test.js` extended (keepChat branch, resume wiring transport+server, persist-only-WS flag count, scroll region) → GUI **65/65**, Codex 5/5, E2E; server restarted (`controls.css?v=22`, resume/keepChat needles served live).
 
 ## [Unreleased] — 2026-12-23
 
