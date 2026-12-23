@@ -19,7 +19,7 @@ import { deriveTitle, saveSessions, upsertSession } from './state/sessions.js';
 import { createInitialState, createStore } from './state/store.js';
 import { createMessageQueue } from './state/messageQueue.js';
 import { mountSettingsPanel } from './views/settings-panel.js';
-import { mountWorkspaceManager } from '../modules/workspaceManager/index.js';
+import { mountWorkspaceDesktop } from '../modules/workspaceDesktop/index.js';
 import { mountPluginsManager } from '../modules/pluginsManager/index.js';
 import { createNotifier } from '../modules/notifications/index.js';
 import { mountMemoryDialog } from '../modules/memory/index.js';
@@ -269,7 +269,7 @@ const pluginsManager = mountPluginsManager(pluginsRoot, {
   },
 });
 
-const workspaceManager = mountWorkspaceManager(workspaceRoot, {
+const workspaceManager = mountWorkspaceDesktop(workspaceRoot, {
   getState: () => store.getState(),
   onClose: () => workspaceManager.setOpen(false),
 });

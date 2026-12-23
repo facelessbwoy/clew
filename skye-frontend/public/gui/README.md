@@ -43,6 +43,10 @@ skye-frontend/public/gui/
 └── modules/
     ├── fileUploads/             # Strict validator, canvas image prep, resilient multipart/fetch
     │                            # API (buffer + retry + fallback), chips, camera/file/drop/paste
+    ├── workspaceDesktop/        # Windows 11 style desktop shell (drop-in for the old viewer overlay):
+    │   ├── index.js             #   mountWorkspaceDesktop(root, {getState,onClose}) → setOpen/refresh/openFile/openUpload/openBrowser
+    │   ├── core/                #   registry, windowManager (drag/resize/snap), desktopIcons, taskbar, startMenu, bus
+    │   └── apps/{files,browser}/#   one folder per app: mount(body, ctx) + one registerApp line in index.js
     ├── workspaceManager/        # File tree, pill tabs, editor, toolbar, preview router,
     │   └── helpers/             # uploadsFolder, imagePreview, pdfPreview (local pdfjs-dist),
     │                            # notebookPreview (.ipynb), documentCard, fileIcons, api,
