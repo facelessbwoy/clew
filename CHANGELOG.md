@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#89`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#90`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (Pill Reflects the Selected Model — PR #90)
+- **Root cause:** the model-pick handler sets `sess.provider`/`sess.model` **directly** before the store round-trip, so `update()`'s `sessChanged` diff saw no change and `syncModePill()` never ran — the card looked right (fresh render) while the pill kept the old name.
+- **Fix:** the pick handler now calls **`syncModePill()` explicitly** after applying the selection (same pattern the mode items already used), self-healing even when re-picking the current model. External session changes (init echo, settings) still flow through `update()`'s diff.
+- **Verification:** `model-picker.test.js` asserts the pick handler reaches `syncModePill()` → GUI **65/65**, Codex 5/5, E2E; live-served composer verified (pick→pill refresh present).
 
 ## [Unreleased] — 2026-12-23
 

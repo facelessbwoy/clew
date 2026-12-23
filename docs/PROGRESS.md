@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#89**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#90**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -114,6 +114,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#87** | _this PR_ | **In-chat model/effort card:** mode pill → Model row (nested live Models view, provider groups) + Reasoning effort segments (provider-driven) + Mode list; `modelList.js` helpers (Nvidia + Anthropic, no hardcoded ids) + `/api/models/*` routes; shared `handlePrefsChange` reconnect path; new `model-picker.test.js`; tests **65/65** + Codex 5/5 + E2E green; refined to reference (pill = mode icon + model, `Effort` always visible, short icon mode rows, compact card, provider icons). |
 | **#88** | _this PR_ | **Model-picker fixes:** `/api/models/nim` route alias (was404 → "unreachable"), always-JSON handler, keyConfigured filter (hide key-less providers), real NVIDIA/Anthropic brand icons, 7-char pill label; tests **65/65** + Codex 5/5 + E2E. |
 | **#89** | _this PR_ | **Chat-local model/effort switch:** `keepChat` prefs path (no new session, pill updates live) + `--resume <sessionId>` WS spawn (transcripts persist; best-effort file check) so context survives reconnect under new settings; Models header outside scroll + first-~5-rows scroll region (`controls.css?v=22`); tests **65/65** + Codex 5/5 + E2E. |
+| **#90** | _this PR_ | **Pill fix:** model-pick sets `sess` directly → `update()` diff missed it → pill stale; pick handler now calls `syncModePill()` explicitly (self-heal on re-pick); test asserts the call → tests **65/65** + Codex 5/5 + E2E. |
 
 ---
 
