@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#92**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#93**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -117,6 +117,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#90** | _this PR_ | **Pill fix:** model-pick sets `sess` directly → `update()` diff missed it → pill stale; pick handler now calls `syncModePill()` explicitly (self-heal on re-pick); test asserts the call → tests **65/65** + Codex 5/5 + E2E. |
 | **#91** | _this PR_ | **Strip list cap:** expanded `.plan-strip .todo-list` shows first ~3 tasks then scrolls (`controls.css?v=23`, hidden scrollbar); test asserts rule → tests **65/65** + Codex 5/5 + E2E. |
 | **#92** | _this PR_ | **WebSearch card:** verb → "Searched the web" (card + group summary); RESULT = extracted links only (caption + prose/payload dropped — that text is the model's context); tests **66/66** + Codex 5/5 + E2E. |
+| **#93** | _this PR_ | **WebSearch polish:** result sublabel = Result/Results by hit count; `.search-results` capped at first ~5 rows + in-section scroll (`cards.css?v=19`); tests **67/67** + Codex 5/5 + E2E. |
 
 ---
 

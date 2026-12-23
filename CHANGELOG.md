@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#92`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#93`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Changed (WebSearch Card Polish — PR #93)
+- **Section label follows the payload:** the result sublabel is now **"Results"** when the search returned multiple hits, **"Result"** for a single hit (was always "RESULT") — the card reads as live per-tool output.
+- **First 5 results then scroll:** `.search-results` capped at `max-height: calc(5 * 56px)` with in-section scrolling (hidden scrollbar, contained overscroll) — long result sets no longer flood the card.
+- **Verification:** `gui-markdown.test.js` — singular label assert on the 1-hit card + new test (7 hits → "Results", 7 rows, CSS cap regex, own DOM stub) → GUI **67/67**, Codex 5/5, E2E; live-served `cards.css?v=19`.
 
 ## [Unreleased] — 2026-12-23
 

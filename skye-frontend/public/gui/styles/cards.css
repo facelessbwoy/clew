@@ -1336,3 +1336,16 @@
     transform: rotate(360deg);
   }
 }
+
+/* WebSearch results: first ~5 rows visible, the rest scrolls inside the section */
+.search-results {
+  max-height: calc(5 * 56px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.search-results::-webkit-scrollbar {
+  display: none;
+}

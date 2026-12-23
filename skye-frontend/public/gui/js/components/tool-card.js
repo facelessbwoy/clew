@@ -7,7 +7,7 @@ import { ICONS } from './icons.js';
 import { computeDiffRows, renderDiffView } from './diff-view.js';
 import { renderAgentCard } from './agent-card.js';
 import { renderMarkdown } from './markdown.js';
-import { buildSearchResults } from './search-results.js';
+import { buildSearchResults, parseWebSearchResult } from './search-results.js';
 
 const TOOL_MAP = {
   Read: { icon: ICONS.file, active: 'Reading…', done: 'Read', fail: 'Read' },
@@ -320,6 +320,9 @@ export function renderToolCard(block, onToggle, opts = {}) {
         outPre.textContent = block.resultText || '(empty output)';
         body.append(outPre);
       } else if (block.name === 'WebSearch' && block.resultText) {
+        // Section label follows the payload: one hit -> Result, many -> Results
+        const { links } = parseWebSearchResult(block.resultText);
+        outLabel.textContent = links.length > 1 ? 'Results' : 'Result';
         // Search-engine style list with favicons — never raw JSON
         body.append(buildSearchResults(block.resultText));
       } else if (block.name === 'WebFetch' && block.resultText) {
