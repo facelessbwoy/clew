@@ -493,11 +493,59 @@
 .msg-notice.warn { color: var(--warn); background: var(--warn-bg); border-color: var(--warn); }
 
 .turn-footer {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding-top: 2px;
+}
+
+.turn-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.msg-info-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 40;
+  min-width: 232px;
+  padding: 12px 14px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+
+.msg-info-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+  margin-bottom: 8px;
+}
+
+.msg-info-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 3px 0;
+  font-size: 12.5px;
+}
+
+.msg-info-row .k {
+  color: var(--fg-muted);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.msg-info-row .v {
+  color: var(--fg);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .turn-meta {

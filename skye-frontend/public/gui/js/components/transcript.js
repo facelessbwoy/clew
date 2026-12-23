@@ -189,7 +189,54 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
   const expandedUserIds = new Set();
 
   // Delegate code block Copy buttons inside rendered markdown
+  function toggleInfoPop(ft, item, state) {
+    const open = ft.querySelector('.msg-info-pop');
+    if (open) {
+      open.remove();
+      return;
+    }
+    const pop = document.createElement('div');
+    pop.className = 'msg-info-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', 'Message info');
+    const title = document.createElement('div');
+    title.className = 'msg-info-title';
+    title.textContent = 'Message info';
+    pop.append(title);
+    const rows = [
+      ['Model', state.model || 'default'],
+      ['Input', `${(item.footer.inTok || 0).toLocaleString()} tokens`],
+      ['Output', `${(item.footer.outTok || 0).toLocaleString()} tokens`],
+    ];
+    if (item.footer.costUsd) rows.push(['Total', `$${item.footer.costUsd.toFixed(4)}`]);
+    for (const [k, v] of rows) {
+      const row = document.createElement('div');
+      row.className = 'msg-info-row';
+      const key = document.createElement('span');
+      key.className = 'k';
+      key.textContent = k;
+      const val = document.createElement('span');
+      val.className = 'v';
+      val.textContent = v;
+      row.append(key, val);
+      pop.append(row);
+    }
+    pop.addEventListener('click', (e) => e.stopPropagation());
+    ft.append(pop);
+  }
+
+  root.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const pop = root.querySelector('.msg-info-pop');
+    if (pop) pop.remove();
+  });
+
   root.addEventListener('click', (e) => {
+    const openPop = e.target.closest && e.target.closest('.msg-info-pop');
+    if (!openPop) {
+      const stale = root.querySelector('.msg-info-pop');
+      if (stale && !(e.target.closest && e.target.closest('.msg-act-btn'))) stale.remove();
+    }
     const btn = e.target.closest && e.target.closest('.md-copy-btn');
     if (!btn) return;
     const wrap = btn.closest('.md-code-wrap');
@@ -435,15 +482,28 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
 
             const meta = document.createElement('span');
             meta.className = `turn-meta${item.footer.isError ? ' error' : ''}`;
-            const parts = [];
-            if (item.footer.summary) parts.push(item.footer.summary);
-            if (item.footer.inTok || item.footer.outTok) {
-              parts.push(`${item.footer.inTok}→${item.footer.outTok} tok`);
-            }
-            if (item.footer.costUsd) parts.push(`$${item.footer.costUsd.toFixed(4)}`);
-            meta.textContent = parts.join(' · ');
+            meta.textContent = item.footer.summary || '';
 
-            ft.append(copyReply, meta);
+            const acts = document.createElement('span');
+            acts.className = 'turn-acts';
+            acts.append(copyReply);
+
+            const hasUsage = item.footer.inTok || item.footer.outTok || item.footer.costUsd;
+            if (hasUsage) {
+              const infoBtn = document.createElement('button');
+              infoBtn.type = 'button';
+              infoBtn.className = 'msg-act-btn';
+              infoBtn.title = 'Message info';
+              infoBtn.setAttribute('aria-label', 'Message info');
+              infoBtn.innerHTML = ICONS.info;
+              infoBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                toggleInfoPop(ft, item, state);
+              });
+              acts.append(infoBtn);
+            }
+
+            ft.append(acts, meta);
             wrap.append(ft);
           }
           inner.append(wrap);
