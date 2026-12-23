@@ -14,15 +14,17 @@ function sendJson(res, status, obj) {
 function createModelsService() {
   async function handleRequest(req, res, pathname) {
     if (!req || req.method !== 'GET') return false;
-    if (pathname === '/api/models/nvidia') {
-      sendJson(res, 200, await listNvidiaModels());
-      return true;
+    const isNvidia = pathname === '/api/models/nvidia' || pathname === '/api/models/nim';
+    const isAnthropic = pathname === '/api/models/anthropic';
+    if (!isNvidia && !isAnthropic) return false;
+    try {
+      const result = isNvidia ? await listNvidiaModels() : await listAnthropicModels();
+      sendJson(res, 200, result);
+    } catch (err) {
+      // Always answer JSON so the card renders a real message, never a dead response
+      sendJson(res, 200, { ok: false, error: 'Model service error', models: [] });
     }
-    if (pathname === '/api/models/anthropic') {
-      sendJson(res, 200, await listAnthropicModels());
-      return true;
-    }
-    return false;
+    return true;
   }
   return { handleRequest };
 }

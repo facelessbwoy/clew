@@ -1,7 +1,16 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#87`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#88`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (Model Picker — PR #88)
+- **"Model service unreachable" errors:** composer fetched `/api/models/nim` but the server only matched `/api/models/nvidia` → the request fell through and the card showed a dead-response error. Server now accepts both paths (`/api/models/nim` + `/api/models/nvidia`) and the handler **always answers JSON** (try/catch → `{ok:false,error:'Model service error'}`) so the card can never see an HTML/dead response; key lookups moved inside the helpers' try blocks.
+- **Key-less providers hidden:** Models submenu now filters groups by live `keyConfigured` from `/api/providers` — providers without an API key are not listed (note: "No provider API key configured — add one in Settings."); providers still loading show "Loading providers…". Per-group try/catch so one provider can't blank the list.
+- **Real provider icons:** NVIDIA eye + Anthropic official marks (simple-icons brand paths) replace the generic chip/spark glyphs in the model row and every Models-submenu row (`ICONS.brandNvidia` / `ICONS.brandAnthropic`).
+- **Pill fits:** auto-mode pill shows only the **first 7 characters of the model name + `...`** (`nemotr...`) — no longer stretches with long model ids.
+- **Verification:** `model-picker.test.js` extended (route alias, always-JSON, key filter, 7-char slice, brand icons) → GUI **65/65**, Codex 5/5, E2E; server restarted — `/api/models/nim`, `/api/models/nvidia`, `/api/models/anthropic` all return JSON.
 
 ## [Unreleased] — 2026-12-23
 

@@ -16,9 +16,9 @@ function getApiKey() {
 }
 
 async function listAnthropicModels(timeoutMs = 8000) {
-  const key = getApiKey();
-  if (!key) return { ok: false, error: 'ANTHROPIC_API_KEY not configured', models: [] };
   try {
+    const key = getApiKey();
+    if (!key) return { ok: false, error: 'ANTHROPIC_API_KEY not configured', models: [] };
     const res = await fetch(MODEL_LIST_URL, {
       headers: { 'x-api-key': key, 'anthropic-version': API_VERSION },
       signal: AbortSignal.timeout(timeoutMs),

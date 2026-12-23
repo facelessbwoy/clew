@@ -207,7 +207,11 @@ export function mountComposer(root, {
 
   const EFFORT_LABELS = { high: 'High', low: 'Low', none: 'Off' };
 
-  const provIconFor = (provId) => (provId === 'nim' ? ICONS.provChip : ICONS.provSpark);
+  const provIconFor = (provId) => {
+    if (provId === 'nim') return ICONS.brandNvidia;
+    if (provId === 'anthropic') return ICONS.brandAnthropic;
+    return ICONS.provSpark;
+  };
 
   const shortModel = (id) => {
     const str = String(id || '');
@@ -380,10 +384,29 @@ export function mountComposer(root, {
     });
     modePop.append(back);
 
-    const groups = [
+    if (!providersCache) {
+      const note = document.createElement('div');
+      note.className = 'composer-models-note';
+      note.textContent = 'Loading providers…';
+      modePop.append(note);
+      return;
+    }
+    const allGroups = [
       { id: 'nim', fallbackLabel: 'NVIDIA NIM' },
       { id: 'anthropic', fallbackLabel: 'Anthropic' },
     ];
+    // Only show providers whose API key is configured (live /api/providers metadata)
+    const groups = allGroups.filter((g) => {
+      const p = providersCache.find((x) => x.id === g.id);
+      return Boolean(p && p.keyConfigured);
+    });
+    if (!groups.length) {
+      const note = document.createElement('div');
+      note.className = 'composer-models-note';
+      note.textContent = 'No provider API key configured — add one in Settings.';
+      modePop.append(note);
+      return;
+    }
     for (const g of groups) {
       const prov = (providersCache || []).find((p) => p.id === g.id);
       const head = document.createElement('div');
@@ -391,6 +414,7 @@ export function mountComposer(root, {
       head.textContent = (prov && prov.label) || g.fallbackLabel;
       modePop.append(head);
 
+      try {
       const st = modelsCache[g.id];
       if (!st || st.loading) {
         const note = document.createElement('div');
@@ -442,6 +466,12 @@ export function mountComposer(root, {
         });
         modePop.append(itemBtn);
       }
+      } catch (err) {
+        const note = document.createElement('div');
+        note.className = 'composer-models-note is-err';
+        note.textContent = 'Could not load these models.';
+        modePop.append(note);
+      }
     }
   };
 
@@ -454,7 +484,8 @@ export function mountComposer(root, {
     const isAuto = currentPermMode === 'auto';
     modelPill.classList.toggle('is-auto', isAuto);
     modeDot.innerHTML = isAuto ? ICONS.modeAuto : ICONS.modeManual;
-    modelLbl.textContent = currentModelLabel();
+    const name = currentModelLabel();
+    modelLbl.textContent = name.length > 7 ? `${name.slice(0, 7)}...` : name;
     if (!modePop.hidden) renderCard();
   };
 

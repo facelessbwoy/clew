@@ -22,6 +22,8 @@ test('model list helpers are live-fetch with zero hardcoded model ids', () => {
 
   const svc = read('server-modules/models.js');
   assert.ok(svc.includes('/api/models/nvidia') && svc.includes('/api/models/anthropic'), 'model routes missing');
+  assert.ok(svc.includes("/api/models/nim"), 'provider-id route alias missing (composer calls /api/models/nim)');
+  assert.ok(svc.includes('Model service error'), 'handler must answer JSON on failure');
   assert.ok(svc.includes('createModelsService'), 'models service missing');
 
   const server = read('server.js');
@@ -34,9 +36,10 @@ test('composer pill expands into model / effort / mode card', () => {
   for (const needle of ['onSessionPrefs', 'renderMainCard', 'renderModelsCard', 'composer-card-pick',
                         "effLbl.textContent = 'Effort'", 'composer-segments', '/api/models/', '/api/providers',
                         "loadModels('nim')", "loadModels('anthropic')", 'composer-models-group',
-                        'ICONS.modeAuto', 'ICONS.modeManual', 'ICONS.provChip', 'ICONS.provSpark',
-                        'modelLbl.textContent = currentModelLabel()', "['high', 'low', 'none']",
-                        'composer-card-ic', 'composer-mode-ic', 'composer-pill-text']) {
+                        'ICONS.modeAuto', 'ICONS.modeManual', 'ICONS.brandNvidia', 'ICONS.brandAnthropic',
+                        'const name = currentModelLabel()', "['high', 'low', 'none']",
+                        'composer-card-ic', 'composer-mode-ic', 'composer-pill-text',
+                        'keyConfigured', 'slice(0, 7)', 'No provider API key configured']) {
     assert.ok(composer.includes(needle), `composer missing ${needle}`);
   }
   // model selection must switch provider too (routing correctness)

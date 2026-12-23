@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#87**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#88**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -112,6 +112,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#85** | _this PR_ | **Strip done-state:** planList icon checkboxes circular; `Plan complete` → green **`Task complete`** (`.is-done`); tests **62/62** + Codex 5/5 + E2E green. |
 | **#86** | _this PR_ | **Stop display:** interruption → centered `———— You stopped this response ————` divider (notice + footer paths; old mono box + `Interrupted` meta removed); new `stop-divider.test.js`; tests **63/63** + Codex 5/5 + E2E green. |
 | **#87** | _this PR_ | **In-chat model/effort card:** mode pill → Model row (nested live Models view, provider groups) + Reasoning effort segments (provider-driven) + Mode list; `modelList.js` helpers (Nvidia + Anthropic, no hardcoded ids) + `/api/models/*` routes; shared `handlePrefsChange` reconnect path; new `model-picker.test.js`; tests **65/65** + Codex 5/5 + E2E green; refined to reference (pill = mode icon + model, `Effort` always visible, short icon mode rows, compact card, provider icons). |
+| **#88** | _this PR_ | **Model-picker fixes:** `/api/models/nim` route alias (was404 → "unreachable"), always-JSON handler, keyConfigured filter (hide key-less providers), real NVIDIA/Anthropic brand icons, 7-char pill label; tests **65/65** + Codex 5/5 + E2E. |
 
 ---
 
