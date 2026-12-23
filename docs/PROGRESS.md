@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#98**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#99**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -122,6 +122,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#95** | _this PR_ | **Infinite-spinner fix (uploads + /skill):** mapper now answers EVERY non-`can_use_tool` `control_request` (elicitation/hook_callback/mcp_message/unknown → schema-valid defaults; backend `sendRequest()` has no timeout → dropped requests hung turns forever); upload enrichment never returns `null` for id-bearing lines (expired store + image-only → explanatory text instead of a silent drop); tests **69/69** + Codex 5/5 + E2E + live WS repro. |
 | **#97** | _this PR_ | **Always-on sessions (phases 1–3):** `server-modules/session/{manager,buffer}.js` — WS close detaches (never kills), 15-min idle GC, seq'd event ring buffer + `sessionId`/`lastSeq` replay handshake, `meta.turnActive`, `GET /api/sessions`, multi-tab fanout; GUI restores last chat + draft + queue on boot, reattaches with replay, 45 s stale-link force-reconnect, `cliSessionId`/`lastSeq` persisted atomically per chat; tests **79/79** (new `session-rejoin` incl. real-server integration + exact-page/overlay restore) + Codex 5/5 + E2E + live verify. |
 | **#98** | _this PR_ | **Reload transcript integrity:** restored chats re-seed the item-id counter (`seedItemIdCounter` — fresh `asst_1` used to collide with the restored one → mutations hit the FIRST card = work rendered before the file bubble, and every colliding card rendered its own spinner row = duplicated `Cooking…` rows per reload); record now carries `activeAssistantId` + `activeStreamBlocks` so replay resumes the SAME card; connect-meta clears a restored card when the turn is no longer live; restored queue ids seed the queue counter; tests **12/12** session-rejoin (10→12). |
+| **#99** | _this PR_ | **EnterPlanMode icon:** tool had no `TOOL_MAP` entry (generic wrench) → now `ICONS.clipboardList` (researched ClipboardList, 14px uniform) + verbs `Entering plan mode…`/`Entered plan mode`/`Plan mode`; tool-icons contract test extended. |
 
 ---
 

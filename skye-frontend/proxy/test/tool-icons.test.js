@@ -19,4 +19,12 @@ test('tool call icons are inline and uniform', () => {
   const search = icons.match(/search: `<svg[^>]*width="(\d+)"/);
   assert.ok(search, 'search icon missing');
   assert.equal(search[1], '14', 'search icon must be 14px like every other tool icon');
+
+  // EnterPlanMode uses the researched ClipboardList icon (uniform 14px tool size).
+  const clip = icons.match(/clipboardList: `<svg[^>]*width="(\d+)"/);
+  assert.ok(clip, 'clipboardList icon missing');
+  assert.equal(clip[1], '14', 'clipboardList must be 14px like every other tool icon');
+  const toolCard = read('js/components/tool-card.js');
+  assert.ok(toolCard.includes('EnterPlanMode: { icon: ICONS.clipboardList'),
+    'EnterPlanMode must map to the ClipboardList icon (was the generic wrench)');
 });
