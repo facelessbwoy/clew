@@ -50,6 +50,10 @@ test('composer pill expands into model / effort / mode card', () => {
   // model selection must switch provider too (routing correctness)
   assert.ok(composer.includes('applySessionPrefs({ provider: g.id, model: m.id })'),
     'model pick must set provider');
+  // pick sets sess directly → must refresh the pill itself (update()'s diff sees no change)
+  const pickIdx = composer.indexOf('applySessionPrefs({ provider: g.id, model: m.id })');
+  assert.ok(pickIdx >= 0 && composer.slice(pickIdx, pickIdx + 320).includes('syncModePill()'),
+    'model pick must call syncModePill (pill would keep the old name otherwise)');
 
   const main = read('public/gui/js/main.js');
   assert.ok(main.includes('function handlePrefsChange'), 'shared prefs handler missing');

@@ -464,10 +464,14 @@ export function mountComposer(root, {
           e.stopPropagation();
           modePop.hidden = true;
           modelPill.setAttribute('aria-expanded', 'false');
-          if (sess.provider === g.id && sess.model === m.id) return;
-          sess.provider = g.id;
-          sess.model = m.id;
-          applySessionPrefs({ provider: g.id, model: m.id });
+          if (sess.provider !== g.id || sess.model !== m.id) {
+            sess.provider = g.id;
+            sess.model = m.id;
+            applySessionPrefs({ provider: g.id, model: m.id });
+          }
+          // sess is set directly here, so update()'s change detection would see
+          // no diff — refresh the pill explicitly (same as the mode items do).
+          syncModePill();
         });
         scroll.append(itemBtn);
       }
