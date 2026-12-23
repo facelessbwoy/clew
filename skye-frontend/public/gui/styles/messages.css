@@ -230,6 +230,7 @@
 .think-icon {
   color: var(--fg-muted);
   display: inline-flex;
+  align-items: center;
 }
 
 /* Live Skye Agent spinner glyph + shimmering thinking verb */

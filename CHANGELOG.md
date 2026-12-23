@@ -1,7 +1,16 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#78`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#79`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Fixed (Tool-Call Icons Inline + Uniform — PR #79)
+- **One icon column:** `.tool-head` left inset `7px` matched to `.think-toggle` (`padding: 2px 4px 2px 0`) — bulb / terminal / file icons now share the same left edge inside a worked group instead of the tool row drifting right of the thought rows.
+- **Uniform sizes:** `ICONS.search` `17x17` -> `14x14` (Grep/Glob rows were visibly larger than every other tool icon); all TOOL_MAP icons now 14px.
+- **Vertical inline:** `.tool-icon` + `.think-icon` get `align-items: center` so glyphs center on the text line.
+- Mobile/desktop card overrides checked — no tool-head rules there (nothing re-breaks it at any width).
+- **Verification:** new `tool-icons.test.js` (left inset + centering + search=14), GUI **61/61**, Codex **5/5**, E2E, live `cards.css?v=16` + `messages.css?v=16` served.
 
 ## [Unreleased] — 2026-12-20
 
