@@ -32,8 +32,11 @@ test('model list helpers are live-fetch with zero hardcoded model ids', () => {
 test('composer pill expands into model / effort / mode card', () => {
   const composer = read('public/gui/js/components/composer.js');
   for (const needle of ['onSessionPrefs', 'renderMainCard', 'renderModelsCard', 'composer-card-pick',
-                        'Reasoning effort', 'composer-segments', '/api/models/', '/api/providers',
-                        "loadModels('nim')", "loadModels('anthropic')", 'composer-models-group']) {
+                        "effLbl.textContent = 'Effort'", 'composer-segments', '/api/models/', '/api/providers',
+                        "loadModels('nim')", "loadModels('anthropic')", 'composer-models-group',
+                        'ICONS.modeAuto', 'ICONS.modeManual', 'ICONS.provChip', 'ICONS.provSpark',
+                        'modelLbl.textContent = currentModelLabel()', "['high', 'low', 'none']",
+                        'composer-card-ic', 'composer-mode-ic', 'composer-pill-text']) {
     assert.ok(composer.includes(needle), `composer missing ${needle}`);
   }
   // model selection must switch provider too (routing correctness)

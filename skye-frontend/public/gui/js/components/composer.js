@@ -181,12 +181,13 @@ export function mountComposer(root, {
   const modelPill = document.createElement('button');
   modelPill.type = 'button';
   modelPill.className = 'composer-model-pill';
-  modelPill.title = 'Switch orchestrator mode (Auto mode / Manual)';
+  modelPill.title = 'Switch model, effort and mode';
   modelPill.setAttribute('aria-haspopup', 'menu');
   modelPill.setAttribute('aria-expanded', 'false');
   const modeDot = document.createElement('span');
   modeDot.className = 'composer-mode-dot';
   const modelLbl = document.createElement('span');
+  modelLbl.className = 'composer-pill-text';
   modelLbl.textContent = 'Manual';
   const modelChev = document.createElement('span');
   modelChev.innerHTML = ICONS.chevDown;
@@ -205,6 +206,8 @@ export function mountComposer(root, {
   const modelsCache = {};
 
   const EFFORT_LABELS = { high: 'High', low: 'Low', none: 'Off' };
+
+  const provIconFor = (provId) => (provId === 'nim' ? ICONS.provChip : ICONS.provSpark);
 
   const shortModel = (id) => {
     const str = String(id || '');
@@ -268,19 +271,16 @@ export function mountComposer(root, {
       itemBtn.className = `composer-mode-item${active ? ' active' : ''}`;
       itemBtn.setAttribute('role', 'menuitemradio');
       itemBtn.setAttribute('aria-checked', String(active));
-      const meta = document.createElement('span');
-      meta.className = 'composer-mode-meta';
+      const ic = document.createElement('span');
+      ic.className = 'composer-mode-ic';
+      ic.innerHTML = opt.value === 'auto' ? ICONS.modeAuto : ICONS.modeManual;
       const title = document.createElement('span');
       title.className = 'composer-mode-title';
-      title.textContent = opt.label;
-      const desc = document.createElement('span');
-      desc.className = 'composer-mode-desc';
-      desc.textContent = opt.desc;
-      meta.append(title, desc);
+      title.textContent = opt.value === 'auto' ? 'Auto' : 'Manual';
       const check = document.createElement('span');
       check.className = 'composer-mode-check';
       check.textContent = active ? '✓' : '';
-      itemBtn.append(meta, check);
+      itemBtn.append(ic, title, check);
       itemBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         modePop.hidden = true;
@@ -304,13 +304,16 @@ export function mountComposer(root, {
     const modelRow = document.createElement('button');
     modelRow.type = 'button';
     modelRow.className = 'composer-card-pick';
+    const rowIc = document.createElement('span');
+    rowIc.className = 'composer-card-ic';
+    rowIc.innerHTML = provIconFor(sess.provider);
     const modelVal = document.createElement('span');
     modelVal.className = 'composer-card-value';
     modelVal.textContent = currentModelLabel();
     const rowChev = document.createElement('span');
     rowChev.className = 'composer-card-chev';
     rowChev.innerHTML = ICONS.chevRight;
-    modelRow.append(modelVal, rowChev);
+    modelRow.append(rowIc, modelVal, rowChev);
     modelRow.addEventListener('click', (e) => {
       e.stopPropagation();
       popView = 'models';
@@ -324,15 +327,15 @@ export function mountComposer(root, {
 
     // Reasoning effort — only for providers that actually support it (live metadata)
     const prov = (providersCache || []).find((p) => p.id === sess.provider);
-    const efforts = prov && prov.supportsReasoningEffort && Array.isArray(prov.reasoningEfforts) && prov.reasoningEfforts.length
+    const efforts = prov && Array.isArray(prov.reasoningEfforts) && prov.reasoningEfforts.length
       ? prov.reasoningEfforts
-      : null;
+      : ['high', 'low', 'none'];
     if (efforts) {
       const effSec = document.createElement('div');
       effSec.className = 'composer-card-sec';
       const effLbl = document.createElement('div');
       effLbl.className = 'composer-card-label';
-      effLbl.textContent = 'Reasoning effort';
+      effLbl.textContent = 'Effort';
       const segs = document.createElement('div');
       segs.className = 'composer-segments';
       for (const val of efforts) {
@@ -418,13 +421,16 @@ export function mountComposer(root, {
         itemBtn.className = `composer-mode-item${active ? ' active' : ''}`;
         itemBtn.setAttribute('role', 'menuitemradio');
         itemBtn.setAttribute('aria-checked', String(active));
+        const ic = document.createElement('span');
+        ic.className = 'composer-mode-ic';
+        ic.innerHTML = provIconFor(g.id);
         const title = document.createElement('span');
         title.className = 'composer-mode-title';
         title.textContent = m.name || m.id;
         const check = document.createElement('span');
         check.className = 'composer-mode-check';
         check.textContent = active ? '✓' : '';
-        itemBtn.append(title, check);
+        itemBtn.append(ic, title, check);
         itemBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           modePop.hidden = true;
@@ -447,7 +453,8 @@ export function mountComposer(root, {
   const syncModePill = () => {
     const isAuto = currentPermMode === 'auto';
     modelPill.classList.toggle('is-auto', isAuto);
-    modelLbl.textContent = permissionModePillLabel(currentPermMode);
+    modeDot.innerHTML = isAuto ? ICONS.modeAuto : ICONS.modeManual;
+    modelLbl.textContent = currentModelLabel();
     if (!modePop.hidden) renderCard();
   };
 
@@ -805,8 +812,8 @@ export function mountComposer(root, {
       if (nextMode !== currentPermMode) {
         currentPermMode = nextMode;
         syncModePill();
-      } else if (sessChanged && !modePop.hidden) {
-        renderCard();
+      } else if (sessChanged) {
+        syncModePill();
       }
       syncSendVisual();
     },

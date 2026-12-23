@@ -111,7 +111,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#84** | _this PR_ | **Strip polish:** hover clipped to rounded top (overflow hidden + head radii) + `ICONS.planList` (3 lines, 3 checkboxes) left of the activeForm; tests **62/62** + Codex 5/5 + E2E green. |
 | **#85** | _this PR_ | **Strip done-state:** planList icon checkboxes circular; `Plan complete` → green **`Task complete`** (`.is-done`); tests **62/62** + Codex 5/5 + E2E green. |
 | **#86** | _this PR_ | **Stop display:** interruption → centered `———— You stopped this response ————` divider (notice + footer paths; old mono box + `Interrupted` meta removed); new `stop-divider.test.js`; tests **63/63** + Codex 5/5 + E2E green. |
-| **#87** | _this PR_ | **In-chat model/effort card:** mode pill → Model row (nested live Models view, provider groups) + Reasoning effort segments (provider-driven) + Mode list; `modelList.js` helpers (Nvidia + Anthropic, no hardcoded ids) + `/api/models/*` routes; shared `handlePrefsChange` reconnect path; new `model-picker.test.js`; tests **65/65** + Codex 5/5 + E2E green. |
+| **#87** | _this PR_ | **In-chat model/effort card:** mode pill → Model row (nested live Models view, provider groups) + Reasoning effort segments (provider-driven) + Mode list; `modelList.js` helpers (Nvidia + Anthropic, no hardcoded ids) + `/api/models/*` routes; shared `handlePrefsChange` reconnect path; new `model-picker.test.js`; tests **65/65** + Codex 5/5 + E2E green; refined to reference (pill = mode icon + model, `Effort` always visible, short icon mode rows, compact card, provider icons). |
 
 ---
 
