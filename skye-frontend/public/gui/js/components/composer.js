@@ -353,12 +353,15 @@ export function mountComposer(root, {
   planHead.type = 'button';
   planHead.className = 'plan-strip-head';
   planHead.setAttribute('aria-expanded', 'false');
+  const planIcon = document.createElement('span');
+  planIcon.className = 'plan-strip-icon';
+  planIcon.innerHTML = ICONS.planList;
   const planForm = document.createElement('span');
   planForm.className = 'plan-strip-form';
   const planSpin = document.createElement('span');
   planSpin.className = 'plan-spin';
   planSpin.hidden = true;
-  planHead.append(planForm, planSpin);
+  planHead.append(planIcon, planForm, planSpin);
   const planBody = document.createElement('div');
   planBody.className = 'plan-strip-body';
   planHead.addEventListener('click', () => {
