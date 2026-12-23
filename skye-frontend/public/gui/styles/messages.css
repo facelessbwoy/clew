@@ -580,3 +580,9 @@
   color: var(--fg-muted);
   white-space: nowrap;
 }
+
+/* LaTeX display math: long equations scroll instead of overflowing bubbles */
+.msg-text .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}

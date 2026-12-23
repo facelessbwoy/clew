@@ -24,7 +24,43 @@ const TOOL_MAP = {
   WebSearch: { icon: ICONS.globe, active: 'Searching web…', done: 'Searched the web', fail: 'Web search' },
   EnterPlanMode: { icon: ICONS.clipboardList, active: 'Entering plan mode…', done: 'Entered plan mode', fail: 'Plan mode' },
   ExitPlanMode: { icon: ICONS.clipboardList, active: 'Exiting plan mode…', done: 'Exited plan mode', fail: 'Plan mode' },
+  PowerShell: { icon: ICONS.terminal, active: 'Running…', done: 'Ran', fail: 'Run' },
+  REPL: { icon: ICONS.terminal, active: 'Running…', done: 'Ran', fail: 'Run' },
+  LSP: { icon: ICONS.code, active: 'Checking…', done: 'Checked', fail: 'LSP' },
+  Skill: { icon: ICONS.sparkles, active: 'Running skill…', done: 'Ran skill', fail: 'Skill' },
+  AskUserQuestion: { icon: ICONS.ask, active: 'Waiting for answer…', done: 'Question answered', fail: 'Question' },
+  TaskCreate: { icon: ICONS.plusSm, active: 'Creating task…', done: 'Task created', fail: 'Task' },
+  TaskGet: { icon: ICONS.info, active: 'Fetching task…', done: 'Task fetched', fail: 'Task' },
+  TaskList: { icon: ICONS.listPlain, active: 'Listing tasks…', done: 'Tasks listed', fail: 'Tasks' },
+  TaskOutput: { icon: ICONS.terminal, active: 'Reading output…', done: 'Output read', fail: 'Output' },
+  TaskStop: { icon: ICONS.stop, active: 'Stopping task…', done: 'Task stopped', fail: 'Task' },
+  TaskUpdate: { icon: ICONS.edit, active: 'Updating task…', done: 'Task updated', fail: 'Task' },
+  CronCreate: { icon: ICONS.clock, active: 'Creating schedule…', done: 'Schedule created', fail: 'Schedule' },
+  CronDelete: { icon: ICONS.clock, active: 'Deleting schedule…', done: 'Schedule deleted', fail: 'Schedule' },
+  CronList: { icon: ICONS.clock, active: 'Listing schedules…', done: 'Schedules listed', fail: 'Schedules' },
+  EnterWorktree: { icon: ICONS.gitBranch, active: 'Entering worktree…', done: 'Entered worktree', fail: 'Worktree' },
+  ExitWorktree: { icon: ICONS.gitBranch, active: 'Exiting worktree…', done: 'Exited worktree', fail: 'Worktree' },
+  TeamCreate: { icon: ICONS.users, active: 'Creating team…', done: 'Team created', fail: 'Team' },
+  TeamDelete: { icon: ICONS.users, active: 'Deleting team…', done: 'Team deleted', fail: 'Team' },
+  SendMessage: { icon: ICONS.send, active: 'Sending…', done: 'Sent', fail: 'Send' },
+  SendUserMessage: { icon: ICONS.send, active: 'Sending…', done: 'Sent', fail: 'Send' },
+  ToolSearch: { icon: ICONS.search, active: 'Searching tools…', done: 'Tools searched', fail: 'Tool search' },
+  ListMcpResourcesTool: { icon: ICONS.listPlain, active: 'Listing resources…', done: 'Resources listed', fail: 'Resources' },
+  Sleep: { icon: ICONS.moon, active: 'Sleeping…', done: 'Slept', fail: 'Sleep' },
+  Brief: { icon: ICONS.file, active: 'Briefing…', done: 'Briefed', fail: 'Brief' },
+  Config: { icon: ICONS.config, active: 'Configuring…', done: 'Configured', fail: 'Config' },
+  RemoteTrigger: { icon: ICONS.zap, active: 'Triggering…', done: 'Triggered', fail: 'Trigger' },
+  SandboxNetworkAccess: { icon: ICONS.globe, active: 'Checking network…', done: 'Network allowed', fail: 'Network' },
+  StructuredOutput: { icon: ICONS.code, active: 'Structuring…', done: 'Structured', fail: 'Output' },
+  classify_result: { icon: ICONS.info, active: 'Classifying…', done: 'Classified', fail: 'Classify' },
 };
+
+/** Semantic icon lookup: exact tool name, then any MCP tool, then generic. */
+function toolMapping(name) {
+  if (TOOL_MAP[name]) return TOOL_MAP[name];
+  if (typeof name === 'string' && name.startsWith('mcp__')) return { icon: ICONS.box };
+  return { icon: ICONS.wrench };
+}
 
 function countLines(text) {
   const s = String(text ?? '').replace(/\r\n/g, '\n');
@@ -152,7 +188,7 @@ export function renderToolCard(block, onToggle, opts = {}) {
   if (block.name === 'TodoWrite') {
     return renderTodoCard(block, opts.updateIndex || 0);
   }
-  const mapping = TOOL_MAP[block.name] || { icon: ICONS.wrench };
+  const mapping = toolMapping(block.name);
   const classes = ['tool-card'];
   if (block.open) classes.push('open');
   if (block.status === 'err') classes.push('error');
