@@ -107,6 +107,10 @@ function persistCurrentChat() {
     // stored items match the server event stream (atomic single write).
     cliSessionId: s.session.sessionId || '',
     lastSeq: transport.getLastSeq(),
+    // Live-turn state rides along so a reload resumes the SAME assistant
+    // card instead of spawning a duplicate (spinner rows / split cards).
+    activeAssistantId: s.activeAssistantId || null,
+    activeStreamBlocks: s.activeStreamBlocks || {},
   };
   const nextList = upsertSession(s.sessions, record);
   saveSessions(nextList);
