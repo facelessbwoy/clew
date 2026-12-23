@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#83**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#84**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -108,6 +108,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#81** | _this PR_ | **Plan card polish:** collapsible head (button + rotating chevron + onToggle, list gated on open) + pending checkboxes dotted yellow (`--warn`); tests **62/62** + Codex 5/5 + E2E green. |
 | **#82** | _this PR_ | **Plan strip:** message TodoWrite card static (no chevron/click); Manus-style strip above composer (activeForm + spinner, auto-advances via `findLastTodoBlock`/planRef gate) that expands to the task list (content + checkboxes) on click; tests **62/62** + Codex 5/5 + E2E green. |
 | **#83** | _this PR_ | **Strip attached + message card slimmed:** `.composer-stack` merges plan strip with input box (shared border/radii, divider row, Manus-style); transcript TodoWrite card header-only (no list); tests **62/62** + Codex 5/5 + E2E green. |
+| **#84** | _this PR_ | **Strip polish:** hover clipped to rounded top (overflow hidden + head radii) + `ICONS.planList` (3 lines, 3 checkboxes) left of the activeForm; tests **62/62** + Codex 5/5 + E2E green. |
 
 ---
 

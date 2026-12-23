@@ -18,6 +18,7 @@ test('TodoWrite has its own plan card', () => {
 
   const icons = read('js/components/icons.js');
   assert.ok(icons.includes('checklistRtl'), 'checklist_rtl icon missing');
+  assert.ok(icons.includes('planList'), 'plan list icon (3 lines + 3 checkboxes) missing');
 
   // update-vs-create ordinal wired from both render sites
   assert.ok(read('js/components/transcript.js').includes('updateIndex'), 'transcript missing updateIndex');
@@ -40,7 +41,7 @@ test('TodoWrite has its own plan card', () => {
   // composer plan strip: activeForm + spinner, expands to the task list
   const composer = read('js/components/composer.js');
   for (const needle of ['plan-strip', 'plan-strip-form', 'plan-spin', 'renderPlanStrip', 'activeForm',
-                        'composer-stack', 'has-plan']) {
+                        'composer-stack', 'has-plan', 'plan-strip-icon', 'ICONS.planList']) {
     assert.ok(composer.includes(needle), `composer missing ${needle}`);
   }
   const main = read('js/main.js');
@@ -49,4 +50,6 @@ test('TodoWrite has its own plan card', () => {
   assert.ok(controls.includes('.plan-strip') && controls.includes('.plan-strip.open .plan-strip-body'),
     'plan strip styles missing');
   assert.ok(controls.includes('.composer-stack.has-plan .plan-strip'), 'strip must attach to composer card');
+  assert.ok(controls.includes('overflow: hidden'), 'strip must clip hover fill to rounded corners');
+  assert.ok(controls.includes('.composer-stack.has-plan .plan-strip-head'), 'head must inherit rounded top corners');
 });

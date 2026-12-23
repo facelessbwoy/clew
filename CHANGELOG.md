@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#83`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#84`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (Strip Hover Shape + Plan List Icon — PR #84)
+- **Hover follows the strip's rounded top:** attached strip gets `overflow: hidden` and the head inherits `--radius-composer` top corners — the hover fill is clipped to the strip shape instead of painting a square rectangle over the rounded corners.
+- **New `ICONS.planList`** on the strip head, left of the activeForm: **3 horizontal lines with 3 checkbox squares on the right of each line** (14px stroke style, matching the library).
+- **Verification:** esbuild ✓, GUI **62/62** (asserts: `planList` icon, `plan-strip-icon` + `ICONS.planList` in composer, overflow-clip + head-radius CSS), Codex **5/5**, E2E, live-served files confirmed (`controls.css?v=18`).
 
 ## [Unreleased] — 2026-12-20
 

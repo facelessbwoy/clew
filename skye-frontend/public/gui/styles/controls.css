@@ -1169,6 +1169,20 @@
   border: 1px solid var(--rule-strong);
   border-bottom: none;
   border-radius: var(--radius-composer) var(--radius-composer) 0 0;
+  /* clip the head hover fill to the strip's rounded top corners */
+  overflow: hidden;
+}
+
+.composer-stack.has-plan .plan-strip-head {
+  border-top-left-radius: var(--radius-composer);
+  border-top-right-radius: var(--radius-composer);
+}
+
+.plan-strip-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--fg-muted);
 }
 
 .composer-stack.has-plan .composer-box {
