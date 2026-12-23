@@ -1,10 +1,10 @@
 /**
  * WebSearch tool-result presenter: parses skye-backend's formatted output
  *   "Web search results for query: \"...\"\n\nLinks: [{title,url},…]\n\nREMINDER: …"
- * and renders it like a search-engine results page — favicon + title + URL —
- * with any accompanying prose rendered as markdown. No raw JSON on screen.
+ * and renders ONLY the extracted links — favicon + title + URL. The rest of
+ * the tool response (snippets, prose, REMINDER) is the model's context, not
+ * UI content, and never renders here. No raw JSON on screen.
  */
-import { renderMarkdown } from './markdown.js';
 
 // Extract every `Links: [...]` JSON array with bracket matching (titles/URLs
 // may legitimately contain ']' inside strings, so a naive regex is unsafe).
@@ -195,36 +195,21 @@ function buildResultRow(link) {
 
 /**
  * Build a DocumentFragment for a raw WebSearch result string:
- * optional query caption, search-engine style link list, prose as markdown.
+ * the extracted link list only — no query caption, no prose/payload.
  */
 export function buildSearchResults(rawText) {
-  const { query, links, prose } = parseWebSearchResult(rawText);
+  const { links } = parseWebSearchResult(rawText);
   const frag = document.createDocumentFragment();
 
   if (links.length > 0) {
     const list = document.createElement('div');
     list.className = 'search-results';
-    if (query) {
-      const cap = document.createElement('div');
-      cap.className = 'search-results-caption';
-      cap.textContent = `Results for “${query}”`;
-      list.append(cap);
-    }
     for (const link of links) list.append(buildResultRow(link));
     frag.append(list);
-  }
-
-  if (prose) {
-    const mdDiv = document.createElement('div');
-    mdDiv.className = 'search-results-prose';
-    mdDiv.innerHTML = renderMarkdown(prose);
-    frag.append(mdDiv);
-  }
-
-  if (!links.length && !prose) {
+  } else {
     const empty = document.createElement('div');
     empty.className = 'search-results-prose';
-    empty.textContent = '(no output)';
+    empty.textContent = '(no links found)';
     frag.append(empty);
   }
 

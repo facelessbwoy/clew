@@ -5,6 +5,8 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
 
 test('renderMarkdown (vendored markdown-it) renders full CommonMark + chat breaks', async () => {
   const { renderMarkdown } = await import('../../public/gui/js/components/markdown.js');
@@ -140,6 +142,12 @@ test('renderToolCard: WebSearch/WebFetch show labeled inputs and rich results (n
     assert.equal(all.filter((e) => e.className === 'search-result-row').length, 1);
     assert.ok(!all.some((e) => e.className === 'tool-pre' && String(e.textContent).includes('Links:')), 'no raw Links JSON');
     assert.ok(!all.some((e) => e.className === 'tool-pre' && String(e.textContent).includes('{')), 'no raw input JSON');
+    // RESULT shows links only — the rest of the tool response is the model's context
+    assert.ok(!all.some((e) => e.className === 'search-results-caption'), 'query caption must not render');
+    assert.ok(!all.some((e) => e.className === 'search-results-prose'), 'prose/payload must not render');
+    assert.ok(!all.some((e) => String(e.textContent).includes('Not announced yet')), 'tool response text must not render');
+    const { getToolVerb } = await import('../../public/gui/js/components/tool-card.js');
+    assert.equal(getToolVerb('WebSearch', 'ok'), 'Searched the web');
 
     // WebFetch: "Url:"/"Prompt:" rows + markdown-rendered result (headings, tables)
     const wfCard = renderToolCard({
@@ -210,4 +218,14 @@ test('parseWebSearchResult normalizes malformed extracted markdown in prose', as
   assert.ok(r.prose.includes('December 2, 2026'), 'table text kept as plain pipes');
   assert.ok(r.prose.includes('[{"type": "function"}]'), 'escapes readable');
   assert.ok(r.prose.includes('done' + NL + 'next'), 'escaped newline became a real line break');
+});
+
+test('WebSearch wording is "Searched the web" everywhere', () => {
+  const read = (p) => fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'gui', 'js', 'components', p), 'utf8');
+  const card = read('tool-card.js');
+  assert.ok(card.includes("done: 'Searched the web'"), 'tool-card verb missing');
+  assert.ok(!card.includes("done: 'Searched web'"), 'old verb must be gone');
+  const transcript = read('transcript.js');
+  assert.ok(transcript.includes("done: 'Searched the web'"), 'group summary verb missing');
+  assert.ok(!transcript.includes("done: 'Searched web'"), 'old group verb must be gone');
 });

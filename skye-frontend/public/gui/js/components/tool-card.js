@@ -21,7 +21,7 @@ const TOOL_MAP = {
   Grep: { icon: ICONS.search, active: 'Searching…', done: 'Searched', fail: 'Search' },
   Glob: { icon: ICONS.search, active: 'Finding…', done: 'Found', fail: 'Find' },
   WebFetch: { icon: ICONS.globe, active: 'Fetching…', done: 'Fetched', fail: 'Fetch' },
-  WebSearch: { icon: ICONS.globe, active: 'Searching web…', done: 'Searched web', fail: 'Web search' },
+  WebSearch: { icon: ICONS.globe, active: 'Searching web…', done: 'Searched the web', fail: 'Web search' },
 };
 
 function countLines(text) {

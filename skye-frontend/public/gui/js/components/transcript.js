@@ -40,7 +40,7 @@ const TOOL_COUNTS = {
   Grep: { done: 'Searched', active: 'Searching', sg: 'pattern', pl: 'patterns' },
   Glob: { done: 'Found', active: 'Finding', sg: 'path', pl: 'paths' },
   WebFetch: { done: 'Fetched', active: 'Fetching', sg: 'page', pl: 'pages' },
-  WebSearch: { done: 'Searched web', active: 'Searching web', sg: 'time', pl: 'times' },
+  WebSearch: { done: 'Searched the web', active: 'Searching web', sg: 'time', pl: 'times' },
 };
 
 function fmtSecs(ms) {
