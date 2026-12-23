@@ -16,6 +16,21 @@ import { renderToolCard } from './tool-card.js';
 import { renderMessageAttachments } from '../../modules/fileUploads/messageDisplay.js';
 import { renderMessageSkills } from '../../modules/skillsMenu/chipView.js';
 
+/** Centered "———— You stopped this response ————" divider. */
+function makeStopDivider(text) {
+  const el = document.createElement('div');
+  el.className = 'stop-divider';
+  const left = document.createElement('span');
+  left.className = 'stop-line';
+  const label = document.createElement('span');
+  label.className = 'stop-text';
+  label.textContent = text;
+  const right = document.createElement('span');
+  right.className = 'stop-line';
+  el.append(left, label, right);
+  return el;
+}
+
 const TOOL_COUNTS = {
   Read: { done: 'Read', active: 'Reading', sg: 'file', pl: 'files' },
   Write: { done: 'Wrote', active: 'Writing', sg: 'file', pl: 'files' },
@@ -367,10 +382,14 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
           wrap.append(acts);
           inner.append(wrap);
         } else if (item.kind === 'notice') {
-          const el = document.createElement('div');
-          el.className = `msg-notice${item.level === 'error' ? ' error' : item.level === 'warn' ? ' warn' : ''}`;
-          el.textContent = item.text;
-          inner.append(el);
+          if (item.stop) {
+            inner.append(makeStopDivider(item.text));
+          } else {
+            const el = document.createElement('div');
+            el.className = `msg-notice${item.level === 'error' ? ' error' : item.level === 'warn' ? ' warn' : ''}`;
+            el.textContent = item.text;
+            inner.append(el);
+          }
         } else if (item.kind === 'permission') {
           if (!item.resolution) {
             if (item.toolName === 'AskUserQuestion' && Array.isArray(item.input?.questions)) {
@@ -519,6 +538,9 @@ export function mountTranscript(root, { onStarter, onEditPrompt, onToggleWorked,
 
             ft.append(acts, meta);
             wrap.append(ft);
+            if (item.footer.interrupted) {
+              wrap.append(makeStopDivider('You stopped this response'));
+            }
           }
           inner.append(wrap);
         }

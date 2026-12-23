@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#85**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#86**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -110,6 +110,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#83** | _this PR_ | **Strip attached + message card slimmed:** `.composer-stack` merges plan strip with input box (shared border/radii, divider row, Manus-style); transcript TodoWrite card header-only (no list); tests **62/62** + Codex 5/5 + E2E green. |
 | **#84** | _this PR_ | **Strip polish:** hover clipped to rounded top (overflow hidden + head radii) + `ICONS.planList` (3 lines, 3 checkboxes) left of the activeForm; tests **62/62** + Codex 5/5 + E2E green. |
 | **#85** | _this PR_ | **Strip done-state:** planList icon checkboxes circular; `Plan complete` → green **`Task complete`** (`.is-done`); tests **62/62** + Codex 5/5 + E2E green. |
+| **#86** | _this PR_ | **Stop display:** interruption → centered `———— You stopped this response ————` divider (notice + footer paths; old mono box + `Interrupted` meta removed); new `stop-divider.test.js`; tests **63/63** + Codex 5/5 + E2E green. |
 
 ---
 

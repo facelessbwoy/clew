@@ -1,7 +1,15 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#85`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#86`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Changed (Interruption Renders as a Centered Stop Divider — PR #86)
+- **New `.stop-divider`:** `———— You stopped this response ————` — flex row, hairline `--rule` lines on both sides, muted 12.5px label centered. Replaces the poor mono "Interrupted" box.
+- **Both interruption paths covered:** standalone stop notice (mapper now pushes `{ text: 'You stopped this response', stop: true }`; transcript branches to the divider) **and** assistant-message footer (when `footer.interrupted`, the divider renders after the turn footer; the old right-aligned `Interrupted` meta is gone — summary set to `''`).
+- Generic `.msg-notice` error/warn boxes untouched.
+- **Verification:** esbuild ✓, GUI **63/63** (new `stop-divider.test.js`: flagged notice, both branches, divider CSS, old wording gone, generic notice retained), Codex **5/5**, E2E, live-served files confirmed (`messages.css?v=17`).
 
 ## [Unreleased] — 2026-12-23
 
