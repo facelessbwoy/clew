@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#94**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#95**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -119,6 +119,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#92** | _this PR_ | **WebSearch card:** verb → "Searched the web" (card + group summary); RESULT = extracted links only (caption + prose/payload dropped — that text is the model's context); tests **66/66** + Codex 5/5 + E2E. |
 | **#93** | _this PR_ | **WebSearch polish:** result sublabel = Result/Results by hit count; `.search-results` capped at first ~5 rows + in-section scroll (`cards.css?v=19`); tests **67/67** + Codex 5/5 + E2E. |
 | **#94** | _this PR_ | **Scroll-yank fix:** streaming re-render wiped card scroll positions (only agent/think were saved) — `.search-results` tagged `data-scroll-id` + transcript `toolScrolls` snapshot/restore; tests **67/67** + Codex 5/5 + E2E. |
+| **#95** | _this PR_ | **Infinite-spinner fix (uploads + /skill):** mapper now answers EVERY non-`can_use_tool` `control_request` (elicitation/hook_callback/mcp_message/unknown → schema-valid defaults; backend `sendRequest()` has no timeout → dropped requests hung turns forever); upload enrichment never returns `null` for id-bearing lines (expired store + image-only → explanatory text instead of a silent drop); tests **69/69** + Codex 5/5 + E2E + live WS repro. |
 
 ---
 

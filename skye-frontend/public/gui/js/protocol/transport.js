@@ -319,6 +319,16 @@ export function createStdioTransport({ getPrefs, onMessage, onStateChange, onOAu
       }
       return sendJson(payload, { queueIfClosed: true });
     },
+    sendControlResponse(requestId, response) {
+      return sendJson({
+        type: 'control_response',
+        response: {
+          subtype: 'success',
+          request_id: requestId,
+          response,
+        },
+      });
+    },
     sendPermissionResponse(requestId, result) {
       const payload = typeof result === 'boolean'
         ? (result ? { behavior: 'allow', updatedInput: {} } : { behavior: 'deny', message: 'Denied by user in GUI.' })

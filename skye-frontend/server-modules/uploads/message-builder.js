@@ -83,7 +83,17 @@ function buildUserMessageLine(rawLine, { store, providerId = 'anthropic' } = {})
   const combinedText = [refBlock, origText].filter((s) => Boolean(s && s.trim())).join('\n\n');
 
   if (blocks.length === 0) {
-    if (!combinedText) return null;
+    if (!combinedText) {
+      // Every attachment id missed the store (expired/evicted) and the message
+      // had no text. Returning null silently drops the line — the turn never
+      // starts and the GUI spinner runs forever. Tell the model instead.
+      msg.message = {
+        ...(msg.message || {}),
+        role: 'user',
+        content: 'The attached file could not be loaded — it may have expired. Tell the user to re-upload it.',
+      };
+      return JSON.stringify(msg);
+    }
     msg.message = { ...(msg.message || {}), role: 'user', content: combinedText };
   } else {
     if (combinedText) blocks.push({ type: 'text', text: combinedText });

@@ -1,7 +1,14 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#94`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#95`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (Infinite Spinner on File Uploads & /skill Messages — PR #95)
+- **Dropped control requests (skills / hooks / MCP):** the GUI answered only `can_use_tool` — `elicitation`, `hook_callback`, `mcp_message`, and any future `control_request` subtype were silently ignored while skye-backend's `sendRequest()` waits with **no timeout**, so the turn never completed and the spinner ran forever (skill commands ship hooks; MCP plugins elicit). The mapper now replies to every non-permission request immediately with a schema-valid safe default (`elicitation → {action:'cancel'}`, `hook_callback → {}`, `mcp_message → {mcp_response:null}`, unknown → `{}`) via a new `onControlResponse` → `transport.sendControlResponse` path; `can_use_tool` keeps its auto-approve/permission-card flow untouched.
+- **Silently dropped attachment lines:** `buildUserMessageLine` returned `null` when an image-only message's attachment ids all missed the upload store (expired/evicted) — the WS handler then executed `if (!enrichedLine) return;` and the line never reached the CLI, so no events ever arrived. The builder now substitutes an explanatory line ("attached file could not be loaded… re-upload") so the turn always runs.
+- **Verification:** new `gui-markdown` tests (all 4 non-permission subtypes answered with exact payloads + can_use_tool flow intact + builder never-null fallback + image inline happy path) → GUI **69/69**, Codex 5/5, E2E; live WS repro: expired-id image-only, real inline image, and `/skill` messages all reach the CLI and finish with a `result` event.
 
 ## [Unreleased] — 2026-12-23
 

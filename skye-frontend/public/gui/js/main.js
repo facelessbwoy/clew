@@ -166,6 +166,9 @@ const mapper = createEventMapper(store, {
   onPermissionRequest: (info) => {
     notifier.fire('permission', info);
   },
+  onControlResponse: (requestId, response) => {
+    transport.sendControlResponse(requestId, response);
+  },
   onTurnComplete: (info) => {
     interruptInFlight = false;
     persistCurrentChat();
