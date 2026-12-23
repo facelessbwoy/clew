@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#90**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#91**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -115,6 +115,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#88** | _this PR_ | **Model-picker fixes:** `/api/models/nim` route alias (was404 → "unreachable"), always-JSON handler, keyConfigured filter (hide key-less providers), real NVIDIA/Anthropic brand icons, 7-char pill label; tests **65/65** + Codex 5/5 + E2E. |
 | **#89** | _this PR_ | **Chat-local model/effort switch:** `keepChat` prefs path (no new session, pill updates live) + `--resume <sessionId>` WS spawn (transcripts persist; best-effort file check) so context survives reconnect under new settings; Models header outside scroll + first-~5-rows scroll region (`controls.css?v=22`); tests **65/65** + Codex 5/5 + E2E. |
 | **#90** | _this PR_ | **Pill fix:** model-pick sets `sess` directly → `update()` diff missed it → pill stale; pick handler now calls `syncModePill()` explicitly (self-heal on re-pick); test asserts the call → tests **65/65** + Codex 5/5 + E2E. |
+| **#91** | _this PR_ | **Strip list cap:** expanded `.plan-strip .todo-list` shows first ~3 tasks then scrolls (`controls.css?v=23`, hidden scrollbar); test asserts rule → tests **65/65** + Codex 5/5 + E2E. |
 
 ---
 

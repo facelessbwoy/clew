@@ -1459,3 +1459,16 @@
 .composer-models-scroll::-webkit-scrollbar {
   display: none;
 }
+
+/* Strip task list: first ~3 tasks visible, the rest scrolls (big lists stay tidy) */
+.plan-strip .todo-list {
+  max-height: calc(3 * 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.plan-strip .todo-list::-webkit-scrollbar {
+  display: none;
+}

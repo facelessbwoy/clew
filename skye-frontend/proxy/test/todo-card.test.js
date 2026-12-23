@@ -58,4 +58,6 @@ test('TodoWrite has its own plan card', () => {
   assert.ok(controls.includes('overflow: hidden'), 'strip must clip hover fill to rounded corners');
   assert.ok(controls.includes('.composer-stack.has-plan .plan-strip-head'), 'head must inherit rounded top corners');
   assert.ok(controls.includes('.plan-strip-form.is-done'), 'green Task complete style missing');
+  assert.ok(/\.plan-strip \.todo-list \{[^}]*max-height: calc\(3 \* 48px\)[^}]*overflow-y: auto/s.test(controls),
+    'strip task list must cap at ~3 visible tasks and scroll for the rest');
 });
