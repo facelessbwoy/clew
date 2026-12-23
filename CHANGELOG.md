@@ -1,7 +1,16 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#81`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#82`). Dates in UTC.
+
+## [Unreleased] — 2026-12-20
+
+### Changed (Plan Tracking Moves to a Composer Strip — PR #82)
+- **Message TodoWrite card is now a static record:** header never clickable, **chevron removed**, task list always visible (no open state). Tracking no longer depends on scrolling back through messages.
+- **New Manus-style plan strip above the composer** (`.plan-strip`, `controls.css?v=16`): rounded bordered bar showing the **current phase's `activeForm`** with a **spinning ring on the right**; it auto-advances when the LLM updates the todo list (driven by `findLastTodoBlock(state.items)` passed as `planRef` into `composer.update`, with its own change gate in `main.js` so todo updates re-render the strip even when nothing else changed).
+  - in_progress → its activeForm + spinner; first pending → its activeForm (no spinner); all completed → "Plan complete"; no plan → strip hidden
+- **Click the strip → expands in place on the composer:** full task list with **content fields** (not activeForm) + circular checkboxes — green check (completed), spinning ring (in_progress), **dotted yellow** (pending). Click again to fold.
+- **Verification:** esbuild ✓ (tool-card/composer/main), GUI **62/62** (`todo-card.test.js`: static-card asserts — no addEventListener/chevron/isOpen — plus strip wiring, helper export, strip CSS), Codex **5/5**, E2E, live-served files confirmed.
 
 ## [Unreleased] — 2026-12-20
 

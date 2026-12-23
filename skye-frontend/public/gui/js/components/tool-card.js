@@ -107,20 +107,14 @@ const TODO_VERBS = {
   update: { running: 'Updating plan', done: 'Updated plan', fail: "Couldn't update plan" },
 };
 
-function renderTodoCard(block, updateIndex, onToggle) {
+function renderTodoCard(block, updateIndex) {
   const v = updateIndex > 0 ? TODO_VERBS.update : TODO_VERBS.create;
-  const isOpen = Boolean(block.open);
   const card = document.createElement('div');
-  const classes = ['tool-card', 'todo-card'];
-  if (isOpen) classes.push('open');
-  if (block.status === 'err') classes.push('error');
-  card.className = classes.join(' ');
+  card.className = `tool-card todo-card${block.status === 'err' ? ' error' : ''}`;
 
-  // Collapsible header: icon + tense-aware verb + status + chevron
-  const head = document.createElement('button');
-  head.type = 'button';
+  // Static header (never clickable, no chevron): icon + tense-aware verb + status
+  const head = document.createElement('div');
   head.className = 'tool-head todo-head';
-  head.setAttribute('aria-expanded', String(isOpen));
   const icon = document.createElement('span');
   icon.className = 'tool-icon';
   icon.innerHTML = ICONS.checklistRtl;
@@ -130,45 +124,53 @@ function renderTodoCard(block, updateIndex, onToggle) {
   const status = document.createElement('span');
   status.className = `tool-status ${block.status === 'err' ? 'err' : block.status === 'ok' ? 'ok' : 'running'}`;
   status.textContent = block.status === 'err' ? 'err' : block.status === 'ok' ? '✓' : '…';
-  const chev = document.createElement('span');
-  chev.className = 'tool-chev';
-  chev.innerHTML = ICONS.chevRight;
-  head.append(icon, verb, status, chev);
-  head.addEventListener('click', () => onToggle(block.id));
+  head.append(icon, verb, status);
   card.append(head);
 
-  // Body (shown while open): the LLM's task list with circular checkboxes
-  if (isOpen) {
-    let todos = block.input && typeof block.input === 'object' ? block.input.todos : null;
-    if (!Array.isArray(todos) && block.inputRaw) {
-      try {
-        const parsed = JSON.parse(block.inputRaw);
-        if (parsed && Array.isArray(parsed.todos)) todos = parsed.todos;
-      } catch {
-        // partial JSON while streaming — render what we can (empty list)
-      }
+  // Always-visible record: the task list with circular checkboxes
+  let todos = block.input && typeof block.input === 'object' ? block.input.todos : null;
+  if (!Array.isArray(todos) && block.inputRaw) {
+    try {
+      const parsed = JSON.parse(block.inputRaw);
+      if (parsed && Array.isArray(parsed.todos)) todos = parsed.todos;
+    } catch {
+      // partial JSON while streaming
     }
-    const list = document.createElement('ul');
-    list.className = 'todo-list';
-    for (const t of Array.isArray(todos) ? todos : []) {
-      if (!t || typeof t !== 'object') continue;
-      const li = document.createElement('li');
-      const st = ['completed', 'in_progress', 'pending'].includes(t.status) ? t.status : 'pending';
-      li.className = `todo-item ${st}`;
-      const box = document.createElement('span');
-      box.className = 'todo-box';
-      if (st === 'completed') {
-        box.innerHTML = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.2l2 2 4-4.4" /></svg>';
-      }
-      const text = document.createElement('span');
-      text.className = 'todo-text';
-      text.textContent = String(t.content || '');
-      li.append(box, text);
-      list.append(li);
-    }
-    card.append(list);
   }
+  const list = document.createElement('ul');
+  list.className = 'todo-list';
+  for (const t of Array.isArray(todos) ? todos : []) {
+    if (!t || typeof t !== 'object') continue;
+    const li = document.createElement('li');
+    const st = ['completed', 'in_progress', 'pending'].includes(t.status) ? t.status : 'pending';
+    li.className = `todo-item ${st}`;
+    const box = document.createElement('span');
+    box.className = 'todo-box';
+    if (st === 'completed') {
+      box.innerHTML = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.2l2 2 4-4.4" /></svg>';
+    }
+    const text = document.createElement('span');
+    text.className = 'todo-text';
+    text.textContent = String(t.content || '');
+    li.append(box, text);
+    list.append(li);
+  }
+  card.append(list);
   return card;
+}
+
+/** Last TodoWrite block across the timeline (drives the composer plan strip). */
+export function findLastTodoBlock(items) {
+  if (!Array.isArray(items)) return null;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const blocks = items[i] && items[i].blocks;
+    if (!Array.isArray(blocks)) continue;
+    for (let j = blocks.length - 1; j >= 0; j--) {
+      const b = blocks[j];
+      if (b && b.name === 'TodoWrite' && ((b.input && Array.isArray(b.input.todos)) || b.inputRaw)) return b;
+    }
+  }
+  return null;
 }
 
 export function renderToolCard(block, onToggle, opts = {}) {
@@ -176,7 +178,7 @@ export function renderToolCard(block, onToggle, opts = {}) {
     return renderAgentCard(block, onToggle, opts.onToggleSubBlock);
   }
   if (block.name === 'TodoWrite') {
-    return renderTodoCard(block, opts.updateIndex || 0, onToggle);
+    return renderTodoCard(block, opts.updateIndex || 0);
   }
   const mapping = TOOL_MAP[block.name] || { icon: ICONS.wrench };
   const classes = ['tool-card'];

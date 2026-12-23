@@ -5,6 +5,7 @@
  */
 import { formatAgentDuration } from './components/agent-card.js';
 import { mountComposer } from './components/composer.js';
+import { findLastTodoBlock } from './components/tool-card.js';
 import { mountHeader } from './components/header.js';
 import { mountInspector } from './components/inspector.js';
 import { promptRename } from './components/rename-modal.js';
@@ -626,7 +627,8 @@ function flushRenderNow(state = store.getState()) {
     // Folder button visibility flips when crossing empty <-> active chat
     || (state.items.length === 0) !== (lastRenderedRef.itemsLen === 0)
   );
-  const composerChanged = chromeChanged || state.buddy !== lastRenderedRef.buddyRef;
+  const planRef = findLastTodoBlock(state.items);
+  const composerChanged = chromeChanged || state.buddy !== lastRenderedRef.buddyRef || planRef !== lastRenderedRef.planRef;
   const sidebarChanged = (
     chromeChanged
     || state.sidebarOpen !== lastRenderedRef.sidebarOpen
@@ -636,7 +638,7 @@ function flushRenderNow(state = store.getState()) {
   );
 
   if (chromeChanged) header.update(state);
-  if (composerChanged) composer.update(state);
+  if (composerChanged) composer.update(state, planRef);
   if (sidebarChanged) sidebar.update(state);
   transcript.update(state);
   if (chromeChanged || state.items.length !== lastRenderedRef.itemsLen) {
@@ -656,6 +658,7 @@ function flushRenderNow(state = store.getState()) {
     searchQuery: state.searchQuery,
     sessionsRef: state.sessions,
     buddyRef: state.buddy,
+    planRef,
   };
 }
 
