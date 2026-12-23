@@ -20,10 +20,12 @@ import {
   loadDraft,
   loadLastActiveChatId,
   loadQueuedMessages,
+  loadViewState,
   markLastActiveChat,
   saveDraft,
   saveQueuedMessages,
   saveSessions,
+  saveViewState,
   upsertSession,
 } from './state/sessions.js';
 import { createInitialState, createStore } from './state/store.js';
@@ -62,6 +64,31 @@ setRejoinInfoGetter(() => ({
   sessionId: store.getState().session.sessionId,
   lastSeq: Math.max(rejoinBaseline, transport.getLastSeq()),
 }));
+// Exact-page state: which overlay (settings/plugins/workspace/inspector) and
+// sidebar were open, so a reload lands on the same page — not a random chat.
+let uiViewState = loadViewState();
+
+function persistViewState(patch) {
+  uiViewState = { ...uiViewState, ...patch };
+  saveViewState(uiViewState);
+}
+
+function isViewOpen(name) {
+  if (name === 'settings') return !settingsRoot.hidden;
+  if (name === 'plugins') return pluginsManager.isOpen();
+  if (name === 'workspace') return !workspaceRoot.hidden;
+  if (name === 'inspector') return !inspectorRoot.hidden;
+  return false;
+}
+
+// Ground truth when a close happened inside a module we did not intercept.
+function readCurrentView() {
+  if (!settingsRoot.hidden) return 'settings';
+  if (pluginsManager.isOpen()) return 'plugins';
+  if (!workspaceRoot.hidden) return 'workspace';
+  if (!inspectorRoot.hidden) return 'inspector';
+  return '';
+}
 
 function persistCurrentChat() {
   const s = store.getState();
@@ -246,7 +273,13 @@ store.subscribe((state) => {
   persistCurrentChat();
 });
 if (typeof window !== 'undefined') {
-  const flush = () => persistCurrentChat();
+  const flush = () => {
+    persistCurrentChat();
+    // Exact-page state: DOM/store is ground truth (covers closes that went
+    // through module-internal paths our setOpen wrappers never saw).
+    const view = isViewOpen(uiViewState.view) ? uiViewState.view : readCurrentView();
+    persistViewState({ view, sidebarOpen: store.getState().sidebarOpen });
+  };
   window.addEventListener('beforeunload', flush);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flush();
@@ -258,6 +291,7 @@ function setSidebarOpen(open) {
   shell.classList.toggle('sidebar-open', open);
   sidebarEl.setAttribute('aria-hidden', String(!open));
   scrim.hidden = !open;
+  persistViewState({ sidebarOpen: open });
 }
 
 scrim.addEventListener('click', () => setSidebarOpen(false));
@@ -366,6 +400,22 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
 
 const memoryRoot = document.getElementById('gui-memory-root');
 const memoryDialog = mountMemoryDialog(memoryRoot);
+
+// Track overlay opens/closes so reload restores the exact view. All main.js
+// call sites go through these wrapped setOpen refs; module-internal closes are
+// reconciled from the DOM at unload time (see flush above).
+function trackOverlay(name, mgr) {
+  const rawSetOpen = mgr.setOpen;
+  mgr.setOpen = (open) => {
+    rawSetOpen.call(mgr, open);
+    if (open) persistViewState({ view: name });
+    else if (uiViewState.view === name) persistViewState({ view: '' });
+  };
+}
+trackOverlay('settings', settingsPanel);
+trackOverlay('plugins', pluginsManager);
+trackOverlay('workspace', workspaceManager);
+trackOverlay('inspector', inspector);
 
 function startNewChat() {
   persistCurrentChat();
@@ -782,6 +832,13 @@ if (lastActiveId) {
   }
 }
 markLastActiveChat(store.getState().activeChatId);
+
+// Restore the exact overlay + sidebar that was open before the reload.
+if (uiViewState.sidebarOpen) setSidebarOpen(true);
+if (uiViewState.view === 'settings') settingsPanel.setOpen(true);
+else if (uiViewState.view === 'plugins') pluginsManager.setOpen(true);
+else if (uiViewState.view === 'workspace') workspaceManager.setOpen(true);
+else if (uiViewState.view === 'inspector') inspector.setOpen(true);
 
 // Restore whatever the user was composing or had queued before the reload.
 for (const queued of loadQueuedMessages()) messageQueue.enqueue(queued);

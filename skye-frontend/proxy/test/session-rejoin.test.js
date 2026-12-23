@@ -11,6 +11,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -213,7 +214,61 @@ test('mapper meta: restores busy spinner when a turn is live, clears it when not
 });
 
 // ---------------------------------------------------------------------------
-// 4. Integration: real server + real CLI process
+// 4. Exact-page restore (view state)
+// ---------------------------------------------------------------------------
+
+test('view state helpers: save/load round-trip for exact-page restore', async () => {
+  const sessions = await import('../../public/gui/js/state/sessions.js');
+  const backing = new Map();
+  const prev = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (backing.has(k) ? backing.get(k) : null),
+    setItem: (k, v) => backing.set(k, String(v)),
+    removeItem: (k) => backing.delete(k),
+  };
+  try {
+    assert.deepEqual(sessions.loadViewState(), { view: '', sidebarOpen: false });
+    sessions.saveViewState({ view: 'settings', sidebarOpen: true });
+    assert.deepEqual(sessions.loadViewState(), { view: 'settings', sidebarOpen: true });
+    sessions.saveViewState({ view: 'plugins', sidebarOpen: false });
+    assert.deepEqual(sessions.loadViewState(), { view: 'plugins', sidebarOpen: false });
+    // Empty state removes the key entirely.
+    sessions.saveViewState({ view: '', sidebarOpen: false });
+    assert.deepEqual(sessions.loadViewState(), { view: '', sidebarOpen: false });
+    assert.equal(backing.size, 0, 'empty view state must not linger in storage');
+    // Corrupt storage degrades to defaults.
+    backing.set('claude-skye-frontend-view-v1', '{not json');
+    assert.deepEqual(sessions.loadViewState(), { view: '', sidebarOpen: false });
+  } finally {
+    if (prev === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prev;
+  }
+});
+
+test('boot restores the EXACT chat and overlay (main.js source contract)', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'gui', 'js', 'main.js'), 'utf8');
+  const sessionsSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'gui', 'js', 'state', 'sessions.js'), 'utf8');
+
+  // Exact chat via the last-active marker — never "some recent session".
+  assert.ok(mainSrc.includes('const lastActiveId = loadLastActiveChatId();'),
+    'boot must resolve the chat by its exact last-active id');
+  assert.ok(mainSrc.includes('restored = store.getState().sessions.find((c) => c.id === lastActiveId)'),
+    'chat restore must match by id, not recency');
+
+  // Overlay + sidebar restore.
+  assert.ok(mainSrc.includes("if (uiViewState.view === 'settings') settingsPanel.setOpen(true);"),
+    'settings sheet must reopen on reload when it was open');
+  assert.ok(mainSrc.includes("trackOverlay('settings', settingsPanel);"),
+    'overlay opens must be tracked');
+  assert.ok(mainSrc.includes('persistViewState({ sidebarOpen: open });'),
+    'sidebar state must be persisted eagerly');
+  assert.ok(mainSrc.includes('const view = isViewOpen(uiViewState.view) ? uiViewState.view : readCurrentView();'),
+    'unload flush must reconcile view state from the DOM');
+  assert.ok(sessionsSrc.includes("'claude-skye-frontend-view-v1'"), 'view storage key missing');
+});
+
+// ---------------------------------------------------------------------------
+// 5. Integration: real server + real CLI process
 // ---------------------------------------------------------------------------
 
 function getJson(port, pathname) {

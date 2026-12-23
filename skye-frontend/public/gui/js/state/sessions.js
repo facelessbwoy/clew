@@ -131,6 +131,34 @@ export function loadQueuedMessages() {
   }
 }
 
+const VIEW_KEY = 'claude-skye-frontend-view-v1';
+
+/** Which overlay view + sidebar state was open (exact-page restore). */
+export function loadViewState() {
+  try {
+    const raw = localStorage.getItem(VIEW_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== 'object') return { view: '', sidebarOpen: false };
+    return {
+      view: typeof parsed.view === 'string' ? parsed.view : '',
+      sidebarOpen: Boolean(parsed.sidebarOpen),
+    };
+  } catch {
+    return { view: '', sidebarOpen: false };
+  }
+}
+
+export function saveViewState(state) {
+  try {
+    const view = state && typeof state.view === 'string' ? state.view : '';
+    const sidebarOpen = Boolean(state && state.sidebarOpen);
+    if (!view && !sidebarOpen) localStorage.removeItem(VIEW_KEY);
+    else localStorage.setItem(VIEW_KEY, JSON.stringify({ view, sidebarOpen }));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export function saveQueuedMessages(list) {
   try {
     const items = Array.isArray(list) ? list : [];
