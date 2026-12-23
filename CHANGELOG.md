@@ -1,11 +1,11 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#96`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#97`). Dates in UTC.
 
 ## [Unreleased] — 2026-12-23
 
-### Added (Always-On Agent Sessions — Reload & Disconnect Proof — PR #96)
+### Added (Always-On Agent Sessions — Reload & Disconnect Proof — PR #97)
 - **Phases 1–3 of the always-on plan.** The CLI process is now owned by a server-side **Session Manager** (`server-modules/session/`), not by the WebSocket: closing a tab, reloading the page, or losing internet only *detaches* the socket — the agent keeps working. Detached sessions with no turn in flight are reaped after a 15-minute idle TTL; explicit ends remain proc exit, supersede (same CLI session id respawned via `--resume` after a model/effort change), and shutdown.
 - **Event replay:** every stdout/stderr envelope carries a monotonic `seq` and lands in a per-session ring buffer (5k events / 8 MB). Reconnecting with `?sessionId=…&lastSeq=…` gets `meta {sessionId, turnActive, lastSeq}` followed by exactly the missed events, then the live stream. `GET /api/sessions` exposes live sessions (pid, sockets, turn state). Multi-tab: all attached sockets fan out from one process; `eof` from a single socket no longer ends the shared stdin; OAuth completion notifies whatever sockets are attached now.
 - **GUI rehydrate:** chat records now persist `cliSessionId` + `lastSeq` atomically with items (throttled ~1 s during a turn, flushed on `beforeunload`/tab-hide), and boot restores the last active chat, composer draft, and message queue from localStorage. Transport auto-reattaches (fresh spawn still forced for settings reconnects via `connect({attach:false})`), detects half-dead links (no server heartbeat for 45 s → force reconnect), and the mapper restores or clears the spinner from `meta.turnActive`. Header dot shows **Reconnecting…** mid-chat; switching chats reattaches to (or `--resume`s) that chat's CLI session.
