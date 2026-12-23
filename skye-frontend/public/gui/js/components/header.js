@@ -116,7 +116,11 @@ export function mountHeader(root, { onToggleSidebar, onOpenInspector, onOpenSett
 
       const cls = state.busy ? 'busy' : state.connection === 'live' ? 'live' : 'dead';
       dot.className = `hdr-dot ${cls}`;
-      dot.title = state.busy ? 'Working…' : state.connection;
+      dot.title = state.busy
+        ? 'Working…'
+        : state.connection === 'connecting' && state.items && state.items.length > 0
+          ? 'Reconnecting…'
+          : state.connection;
 
       titleText.textContent = state.activeTitle || 'New chat';
       const shortModel = String(state.session.model || 'default').split('/').pop();

@@ -16,6 +16,7 @@ const { createUploadService } = require('./server-modules/uploads');
 const { createSkillsService } = require('./server-modules/skills');
 const { createBuddyService } = require('./server-modules/buddy/routes');
 const { createModelsService } = require('./server-modules/models');
+const { createSessionManager } = require('./server-modules/session/manager');
 
 const PORT = Number(process.env.PORT || 3000);
 const ACCESS_PASSWORD = String(process.env.CLEW_ACCESS_PASSWORD || '').trim();
@@ -1176,6 +1177,10 @@ async function runRealClaudeTurn({ prompt, mode, model, sessionId }, onCancel) {
 
 const activeLiveProcs = new Set();
 const MAX_LIVE_PROCS = 4;
+// Always-on stdio sessions: the CLI process + event stream live here,
+// independent of any single WebSocket (reload/disconnect never kills them).
+const sessionManager = createSessionManager();
+sessionManager.startSweep();
 
 function ensureIsolatedClaudeConfig(apiKeyOverride) {
   if (process.env.CLAUDE_WEB_USE_DEFAULT_CONFIG === '1' || process.env.CLAUDE_CONFIG_DIR) {
@@ -1446,11 +1451,18 @@ const server = http.createServer(async (req, res) => {
       }
       // Single-use: consume immediately before async token exchange
       activeOAuthStates.delete(state);
-      const { proc: targetProc, ws: targetWs, serverName } = entry;
+      const { proc: targetProc, session: targetSession, serverName } = entry;
+      // Session-scoped notify: the socket that started the OAuth flow may have
+      // detached (reload / network drop) — deliver to whatever is attached now.
+      const notifyBrowser = (env) => {
+        for (const sock of (targetSession && targetSession.sockets) || []) {
+          wsSendJson(sock, env);
+        }
+      };
       const displaySrv = serverName.includes(':') ? serverName.split(':').slice(2).join(':') || serverName : serverName;
       if (oauthErr) {
         const msg = oauthErrDesc ? `${oauthErr}: ${oauthErrDesc}` : oauthErr;
-        wsSendJson(targetWs, { type: 'oauth_complete', serverName, ok: false, error: msg });
+        notifyBrowser({ type: 'oauth_complete', serverName, ok: false, error: msg });
         return sendHtml(400, { ok: false, title: 'Sign-in canceled', message: msg });
       }
       if (!code) {
@@ -1481,7 +1493,7 @@ const server = http.createServer(async (req, res) => {
         } catch (recErr) {
           reconnectError = recErr && recErr.message ? recErr.message : 'Reconnect failed';
         }
-        wsSendJson(targetWs, {
+        notifyBrowser({
           type: 'oauth_complete',
           serverName,
           ok: true,
@@ -1505,7 +1517,7 @@ const server = http.createServer(async (req, res) => {
         });
       } catch (err) {
         const msg = err && err.message ? err.message : 'Token exchange failed';
-        wsSendJson(targetWs, { type: 'oauth_complete', serverName, ok: false, error: msg });
+        notifyBrowser({ type: 'oauth_complete', serverName, ok: false, error: msg });
         return sendHtml(500, {
           ok: false,
           title: 'Sign-in failed',
@@ -1547,6 +1559,10 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/skills') {
       if (skillsService.handleRequest(req, res, pathname)) return;
+    }
+
+    if (pathname === '/api/sessions' && req.method === 'GET') {
+      return sendJson(res, 200, { ok: true, sessions: sessionManager.list() });
     }
 
     if (pathname.startsWith('/api/uploads')) {
@@ -2479,7 +2495,7 @@ function attachPtySession(ws, url) {
   ws.on('error', cleanup);
 }
 
-function attachStdioSession(ws, url) {
+function parseStdioParams(url) {
   const rawMode = url.searchParams.get('permissionMode') || 'default';
   const allowedModes = new Set(['dontAsk', 'acceptEdits', 'plan', 'bypassPermissions', 'default', 'auto']);
   const permMode = allowedModes.has(rawMode) ? rawMode : 'default';
@@ -2494,6 +2510,59 @@ function attachStdioSession(ws, url) {
     ? proxyProv.normalizeEffort(rawEffort)
     : 'high';
   const useDefaultConfig = url.searchParams.get('useDefaultConfig') === '1';
+  const effectiveModel = model || (proxyProv && !baseUrl ? proxyProv.defaultModel : null);
+  const resumeRaw = String(url.searchParams.get('resume') || '').trim();
+  const resumeId = /^[a-zA-Z0-9_-]{1,64}$/.test(resumeRaw) ? resumeRaw : '';
+  const sessionRaw = String(url.searchParams.get('sessionId') || '').trim();
+  const sessionId = /^[a-zA-Z0-9_-]{1,64}$/.test(sessionRaw) ? sessionRaw : '';
+  const lastSeqRaw = Number(url.searchParams.get('lastSeq'));
+  const lastSeq = Number.isFinite(lastSeqRaw) && lastSeqRaw >= 0 ? Math.floor(lastSeqRaw) : null;
+  return {
+    permMode,
+    cliPermMode,
+    baseUrl,
+    proxyProv,
+    providerId,
+    reasoningEffort,
+    useDefaultConfig,
+    effectiveModel,
+    resumeId,
+    sessionId,
+    lastSeq,
+  };
+}
+
+function buildStdioMeta(params, session) {
+  return {
+    type: 'meta',
+    mode: 'stdio',
+    pid: session.proc.pid,
+    provider: params.providerId,
+    reasoningEffort: params.reasoningEffort,
+    permissionMode: params.permMode,
+    model: params.effectiveModel || 'default',
+    cwd: WORKSPACE_ROOT,
+    hasApiKey: params.proxyProv ? Boolean(params.proxyProv.getApiKey()) : hasApiCredentials(),
+    hasBaseUrl: Boolean(params.baseUrl || params.proxyProv || process.env.ANTHROPIC_BASE_URL),
+    entry: 'skye-backend/dist/main.js',
+    // Always-on session info: a reconnecting client uses these to restore
+    // turn state and to replay exactly the events it missed.
+    sessionId: session.id || params.sessionId || '',
+    turnActive: session.turnActive,
+    lastSeq: session.seq,
+  };
+}
+
+function attachStdioSession(ws, url) {
+  const params = parseStdioParams(url);
+
+  // Reattach to a live session instead of spawning: page reloads and network
+  // drops must never kill or duplicate a running agent.
+  const existing = params.sessionId ? sessionManager.get(params.sessionId) : null;
+  if (existing && existing.proc && existing.proc.exitCode === null) {
+    bindStdioSocket(ws, existing, params, { attach: true });
+    return;
+  }
 
   if (!fs.existsSync(DIST_ENTRY)) {
     wsSendJson(ws, {
@@ -2512,32 +2581,33 @@ function attachStdioSession(ws, url) {
     return;
   }
 
-  const effectiveModel = model || (proxyProv && !baseUrl ? proxyProv.defaultModel : null);
   const args = [
     DIST_ENTRY,
     '-p',
     '--verbose',
-    '--input-format', 'stream-json',
-    '--output-format', 'stream-json',
+    '--input-format',
+    'stream-json',
+    '--output-format',
+    'stream-json',
     '--include-partial-messages',
-    '--permission-prompt-tool', 'stdio',
-    '--permission-mode', cliPermMode,
+    '--permission-prompt-tool',
+    'stdio',
+    '--permission-mode',
+    params.cliPermMode,
   ];
-  if (effectiveModel) args.push('--model', effectiveModel);
+  if (params.effectiveModel) args.push('--model', params.effectiveModel);
   // WS sessions persist their transcript so a mid-chat model/effort change
   // can --resume the same conversation under the new spawn settings.
-  const resumeRaw = String(url.searchParams.get('resume') || '').trim();
-  const resumeId = /^[a-zA-Z0-9_-]{1,64}$/.test(resumeRaw) ? resumeRaw : '';
-  if (resumeId && sessionTranscriptExists(resumeId)) {
-    args.push('--resume', resumeId);
+  if (params.resumeId && sessionTranscriptExists(params.resumeId)) {
+    args.push('--resume', params.resumeId);
   }
 
   const env = buildCliEnv({
-    useDefaultConfig,
-    baseUrl,
-    customModel: effectiveModel,
-    providerId,
-    reasoningEffort,
+    useDefaultConfig: params.useDefaultConfig,
+    baseUrl: params.baseUrl,
+    customModel: params.effectiveModel,
+    providerId: params.providerId,
+    reasoningEffort: params.reasoningEffort,
   });
   env.NO_COLOR = '1';
 
@@ -2552,27 +2622,165 @@ function attachStdioSession(ws, url) {
   });
   activeLiveProcs.add(proc);
 
-  let closed = false;
-  let bytesIn = 0;
-  let bytesOut = 0;
-  let stdoutLineBuf = '';
-  const pendingAuthNames = new Map(); // reqId -> serverName for mcp_authenticate
-
-  console.log(`[ws/stdio] open pid=${proc.pid} provider=${providerId} effort=${reasoningEffort} mode=${permMode} model=${effectiveModel || 'default'} customBase=${Boolean(baseUrl)} active=${activeLiveProcs.size}`);
-
-  wsSendJson(ws, {
-    type: 'meta',
-    mode: 'stdio',
-    pid: proc.pid,
-    provider: providerId,
-    reasoningEffort,
-    permissionMode: permMode,
-    model: effectiveModel || 'default',
-    cwd: WORKSPACE_ROOT,
-    hasApiKey: proxyProv ? Boolean(proxyProv.getApiKey()) : hasApiCredentials(),
-    hasBaseUrl: Boolean(baseUrl || proxyProv || process.env.ANTHROPIC_BASE_URL),
-    entry: 'skye-backend/dist/main.js',
+  const session = sessionManager.create({
+    proc,
+    requestedId: params.sessionId || params.resumeId,
+    meta: {
+      provider: params.providerId,
+      model: params.effectiveModel || 'default',
+      permissionMode: params.permMode,
+      reasoningEffort: params.reasoningEffort,
+    },
   });
+  if (!session) {
+    try {
+      if (proc.exitCode === null) proc.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+    activeLiveProcs.delete(proc);
+    wsSendJson(ws, { type: 'error', message: 'Too many Skye sessions.' });
+    ws.close(1013, 'too many sessions');
+    return;
+  }
+
+  console.log(`[ws/stdio] open pid=${proc.pid} provider=${params.providerId} effort=${params.reasoningEffort} mode=${params.permMode} model=${params.effectiveModel || 'default'} customBase=${Boolean(params.baseUrl)} active=${activeLiveProcs.size}`);
+
+  wireStdioProc(session);
+  bindStdioSocket(ws, session, params, { attach: false });
+}
+
+/**
+ * Session-scoped process wiring: stdout/stderr are parsed for session state
+ * (init -> CLI session id, result -> turn end) and fanned out to EVERY
+ * attached socket with a monotonic seq. The process outlives its sockets.
+ */
+function wireStdioProc(session) {
+  const proc = session.proc;
+
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', (chunk) => {
+    session.bytesOut += Buffer.byteLength(chunk, 'utf8');
+    session.lineBuf += chunk;
+    const lines = session.lineBuf.split('\n');
+    session.lineBuf = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let outLine = line;
+      let msg = null;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        msg = null;
+      }
+      if (msg && msg.type === 'control_response') {
+        const resp = msg.response || null;
+        if (resp && resp.request_id) {
+          const srvReq = pendingServerOAuthReqs.get(resp.request_id);
+          if (srvReq) {
+            clearTimeout(srvReq.timer);
+            pendingServerOAuthReqs.delete(resp.request_id);
+            if (resp.subtype === 'error') {
+              srvReq.reject(new Error(resp.error || 'OAuth request failed'));
+            } else {
+              srvReq.resolve(resp.response || {});
+            }
+            continue; // swallow server-internal response
+          }
+          if (resp.subtype === 'success' && resp.response && resp.response.oauthState) {
+            const srvName = session.pendingAuthNames.get(resp.request_id) || '';
+            session.pendingAuthNames.delete(resp.request_id);
+            if (srvName && resp.response.redirectMode === 'automatic') {
+              pruneExpiredOAuthStates();
+              activeOAuthStates.set(String(resp.response.oauthState), {
+                proc,
+                session,
+                serverName: srvName,
+                createdAt: Date.now(),
+              });
+            }
+            // Never send raw server-tracked oauthState to browser
+            delete resp.response.oauthState;
+            outLine = JSON.stringify(msg);
+          } else if (session.pendingAuthNames.has(resp.request_id)) {
+            session.pendingAuthNames.delete(resp.request_id);
+          }
+        }
+      } else if (msg && msg.type === 'system' && msg.subtype === 'init') {
+        sessionManager.registerCliId(session, msg.session_id);
+      } else if (msg && msg.type === 'result') {
+        // Turn finished — a detached session becomes eligible for idle GC.
+        sessionManager.setTurnActive(session, false);
+      }
+      sessionManager.broadcast(session, { type: 'stdout', data: outLine });
+    }
+  });
+
+  proc.stderr.setEncoding('utf8');
+  proc.stderr.on('data', (chunk) => {
+    session.bytesOut += Buffer.byteLength(chunk, 'utf8');
+    const text = chunk.toString('utf8');
+    if (text.trim()) {
+      sessionManager.broadcast(session, { type: 'stderr', data: text });
+    }
+  });
+
+  proc.on('error', (err) => {
+    sessionManager.broadcast(session, { type: 'error', message: `stdio spawn error: ${err.message}` });
+    sessionManager.end(session, null);
+    try {
+      if (proc.exitCode === null) proc.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+    activeLiveProcs.delete(proc);
+  });
+
+  proc.on('close', (code, signal) => {
+    console.log(`[ws/stdio] close pid=${proc.pid} code=${code ?? 'null'} signal=${signal ?? 'null'} bytesIn=${session.bytesIn} bytesOut=${session.bytesOut}`);
+    if (session.lineBuf.trim()) {
+      sessionManager.broadcast(session, { type: 'stdout', data: session.lineBuf.trim() });
+    }
+    for (const [st, entry] of activeOAuthStates.entries()) {
+      if (entry && entry.proc === proc) activeOAuthStates.delete(st);
+    }
+    for (const [id, entry] of pendingServerOAuthReqs.entries()) {
+      if (entry && entry.proc === proc) {
+        clearTimeout(entry.timer);
+        pendingServerOAuthReqs.delete(id);
+        entry.reject(new Error('Skye session closed'));
+      }
+    }
+    activeLiveProcs.delete(proc);
+    sessionManager.end(session, {
+      type: 'exit',
+      code: code ?? null,
+      signal: signal ?? null,
+      bytesIn: session.bytesIn,
+      bytesOut: session.bytesOut,
+    });
+  });
+}
+
+/**
+ * Bind one WebSocket to a session: send meta (sessionId/turnActive/lastSeq),
+ * replay anything the client missed, then live-stream. Closing this socket
+ * only DETACHES — the session keeps running (always-on).
+ */
+function bindStdioSocket(ws, session, params, { attach }) {
+  if (ws._socket && typeof ws._socket.setNoDelay === 'function') {
+    try { ws._socket.setNoDelay(true); } catch {}
+  }
+
+  wsSendJson(ws, buildStdioMeta(params, session));
+
+  if (attach && params.lastSeq !== null) {
+    for (const env of session.buffer.since(params.lastSeq)) {
+      wsSendJson(ws, env);
+    }
+  }
+
+  sessionManager.attach(session, ws);
 
   const pingTimer = setInterval(() => {
     if (ws.readyState === ws.OPEN) {
@@ -2586,166 +2794,73 @@ function attachStdioSession(ws, url) {
     }
   }, 15000);
 
-  const cleanup = () => {
-    if (closed) return;
-    closed = true;
+  ws.on('message', (data) => handleStdioSocketMessage(session, params, ws, data));
+  const onDetach = () => {
     clearInterval(pingTimer);
-    activeLiveProcs.delete(proc);
-    for (const [st, entry] of activeOAuthStates.entries()) {
-      if (entry && entry.proc === proc) activeOAuthStates.delete(st);
-    }
-    for (const [id, entry] of pendingServerOAuthReqs.entries()) {
-      if (entry && entry.proc === proc) {
-        clearTimeout(entry.timer);
-        pendingServerOAuthReqs.delete(id);
-        entry.reject(new Error('Skye session closed'));
-      }
-    }
-    pendingAuthNames.clear();
-    try {
-      proc.stdin.end();
-    } catch {
-      // ignore
-    }
-    try {
-      if (proc.exitCode === null) proc.kill('SIGTERM');
-    } catch {
-      // ignore
-    }
+    sessionManager.detach(session, ws);
   };
+  ws.on('close', onDetach);
+  ws.on('error', onDetach);
+}
 
-  proc.stdout.setEncoding('utf8');
-  proc.stdout.on('data', (chunk) => {
-    bytesOut += Buffer.byteLength(chunk, 'utf8');
-    stdoutLineBuf += chunk;
-    const lines = stdoutLineBuf.split('\n');
-    stdoutLineBuf = lines.pop() || '';
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      let outLine = line;
-      if (line.includes('"control_response"')) {
-        try {
-          const parsed = JSON.parse(line);
-          const resp = parsed && parsed.type === 'control_response' ? parsed.response : null;
-          if (resp && resp.request_id) {
-            const srvReq = pendingServerOAuthReqs.get(resp.request_id);
-            if (srvReq) {
-              clearTimeout(srvReq.timer);
-              pendingServerOAuthReqs.delete(resp.request_id);
-              if (resp.subtype === 'error') {
-                srvReq.reject(new Error(resp.error || 'OAuth request failed'));
-              } else {
-                srvReq.resolve(resp.response || {});
-              }
-              continue; // swallow server-internal response
-            }
-            if (resp.subtype === 'success' && resp.response && resp.response.oauthState) {
-              const srvName = pendingAuthNames.get(resp.request_id) || '';
-              pendingAuthNames.delete(resp.request_id);
-              if (srvName && resp.response.redirectMode === 'automatic') {
-                pruneExpiredOAuthStates();
-                activeOAuthStates.set(String(resp.response.oauthState), {
-                  proc,
-                  ws,
-                  serverName: srvName,
-                  createdAt: Date.now(),
-                });
-              }
-              // Never send raw server-tracked oauthState to browser
-              delete resp.response.oauthState;
-              outLine = JSON.stringify(parsed);
-            } else if (pendingAuthNames.has(resp.request_id)) {
-              pendingAuthNames.delete(resp.request_id);
-            }
-          }
-        } catch {}
-      }
-      wsSendJson(ws, { type: 'stdout', data: outLine });
-    }
-  });
-
-  proc.stderr.setEncoding('utf8');
-  proc.stderr.on('data', (chunk) => {
-    bytesOut += Buffer.byteLength(chunk, 'utf8');
-    wsSendJson(ws, { type: 'stderr', data: chunk });
-  });
-
-  proc.on('error', (err) => {
-    wsSendJson(ws, { type: 'error', message: `stdio spawn error: ${err.message}` });
-    cleanup();
+function handleStdioSocketMessage(session, params, ws, data) {
+  if (session.removed || !session.proc || session.proc.stdin.destroyed) return;
+  const proc = session.proc;
+  const text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data);
+  let msg = null;
+  if (text.startsWith('{')) {
     try {
-      ws.close(1011, 'spawn error');
+      msg = JSON.parse(text);
     } catch {
-      // ignore
+      msg = null;
     }
-  });
-
-  proc.on('close', (code, signal) => {
-    console.log(`[ws/stdio] close pid=${proc.pid} code=${code ?? 'null'} signal=${signal ?? 'null'} bytesIn=${bytesIn} bytesOut=${bytesOut}`);
-    if (stdoutLineBuf.trim()) {
-      wsSendJson(ws, { type: 'stdout', data: stdoutLineBuf.trim() });
-    }
-    wsSendJson(ws, { type: 'exit', code: code ?? null, signal: signal ?? null, bytesIn, bytesOut });
-    cleanup();
-    try {
-      ws.close(1000, 'process exited');
-    } catch {
-      // ignore
-    }
-  });
-
-  ws.on('message', (data) => {
-    if (closed || proc.stdin.destroyed) return;
-    const text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data);
-    let msg = null;
-    if (text.startsWith('{')) {
-      try {
-        msg = JSON.parse(text);
-      } catch {
-        msg = null;
-      }
-    }
-    if (msg && msg.type === 'ping') {
-      wsSendJson(ws, { type: 'pong', ts: Date.now() });
-      return;
-    }
-    if (msg && msg.type === 'eof') {
-      proc.stdin.end();
-      return;
-    }
-    if (msg && msg.type === 'signal' && msg.signal === 'SIGINT') {
-      // Never send OS SIGINT to stream-json skye-backend: print.ts's sigintHandler calls
-      // gracefulShutdown(0) and exits the session. Translate legacy SIGINT signals into
-      // skye-backend's native control_request interrupt so the turn aborts cleanly and the
-      // session stays alive for continuation.
-      const interruptReq = `${JSON.stringify({
-        type: 'control_request',
-        request_id: `sigint-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        request: { subtype: 'interrupt' },
-      })}\n`;
-      bytesIn += Buffer.byteLength(interruptReq, 'utf8');
-      proc.stdin.write(interruptReq);
-      return;
-    }
-    if (
-      msg && msg.type === 'control_request'
-      && msg.request_id && msg.request
-      && msg.request.subtype === 'mcp_authenticate'
-      && msg.request.serverName
-    ) {
-      pendingAuthNames.set(String(msg.request_id), String(msg.request.serverName));
-    }
-    const rawLine = msg && msg.type === 'stdin' ? String(msg.data ?? '') : text;
-    if (!rawLine) return;
-    const enrichedLine = uploadsService.buildUserMessageLine(rawLine, { providerId });
-    if (!enrichedLine) return;
-    const outLine = enrichedLine.endsWith('\n') ? enrichedLine : enrichedLine + '\n';
-    bytesIn += Buffer.byteLength(outLine, 'utf8');
-    proc.stdin.write(outLine);
-  });
-
-  ws.on('close', cleanup);
-  ws.on('error', cleanup);
+  }
+  if (msg && msg.type === 'ping') {
+    wsSendJson(ws, { type: 'pong', ts: Date.now() });
+    return;
+  }
+  if (msg && msg.type === 'eof') {
+    // One socket going away must never end the shared session stdin —
+    // always-on sessions ignore eof (no GUI client sends it).
+    return;
+  }
+  if (msg && msg.type === 'signal' && msg.signal === 'SIGINT') {
+    // Never send OS SIGINT to stream-json skye-backend: print.ts's sigintHandler calls
+    // gracefulShutdown(0) and exits the session. Translate legacy SIGINT signals into
+    // skye-backend's native control_request interrupt so the turn aborts cleanly and the
+    // session stays alive for continuation.
+    const interruptReq = `${JSON.stringify({
+      type: 'control_request',
+      request_id: `sigint-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      request: { subtype: 'interrupt' },
+    })}\n`;
+    session.bytesIn += Buffer.byteLength(interruptReq, 'utf8');
+    proc.stdin.write(interruptReq);
+    sessionManager.noteActivity(session);
+    return;
+  }
+  if (
+    msg && msg.type === 'control_request'
+    && msg.request_id && msg.request
+    && msg.request.subtype === 'mcp_authenticate'
+    && msg.request.serverName
+  ) {
+    session.pendingAuthNames.set(String(msg.request_id), String(msg.request.serverName));
+  }
+  const rawLine = msg && msg.type === 'stdin' ? String(msg.data ?? '') : text;
+  if (!rawLine) return;
+  const enrichedLine = uploadsService.buildUserMessageLine(rawLine, { providerId: params.providerId });
+  if (!enrichedLine) return;
+  const outLine = enrichedLine.endsWith('\n') ? enrichedLine : enrichedLine + '\n';
+  session.bytesIn += Buffer.byteLength(outLine, 'utf8');
+  proc.stdin.write(outLine);
+  if (msg && msg.type === 'user') {
+    // A user prompt starts a turn: keeps the session out of idle GC until the
+    // CLI emits its result line.
+    sessionManager.setTurnActive(session, true);
+  } else {
+    sessionManager.noteActivity(session);
+  }
 }
 
 server.on('upgrade', (req, socket, head) => {

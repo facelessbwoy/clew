@@ -125,6 +125,9 @@ export function createStore(initialState) {
         next.activeTitle = nextRecord.title || 'New chat';
         next.items = Array.isArray(nextRecord.items) ? nextRecord.items : [];
         next.usage = nextRecord.usage || next.usage;
+        // CLI session id travels with the chat record so switching back or
+        // reloading reattaches / --resumes the same backend conversation.
+        next.session.sessionId = nextRecord.cliSessionId || '';
       }
       state = next;
       notify();

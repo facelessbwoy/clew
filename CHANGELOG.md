@@ -1,7 +1,16 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#95`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#97`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Added (Always-On Agent Sessions — Reload & Disconnect Proof — PR #97)
+- **Phases 1–3 of the always-on plan.** The CLI process is now owned by a server-side **Session Manager** (`server-modules/session/`), not by the WebSocket: closing a tab, reloading the page, or losing internet only *detaches* the socket — the agent keeps working. Detached sessions with no turn in flight are reaped after a 15-minute idle TTL; explicit ends remain proc exit, supersede (same CLI session id respawned via `--resume` after a model/effort change), and shutdown.
+- **Event replay:** every stdout/stderr envelope carries a monotonic `seq` and lands in a per-session ring buffer (5k events / 8 MB). Reconnecting with `?sessionId=…&lastSeq=…` gets `meta {sessionId, turnActive, lastSeq}` followed by exactly the missed events, then the live stream. `GET /api/sessions` exposes live sessions (pid, sockets, turn state). Multi-tab: all attached sockets fan out from one process; `eof` from a single socket no longer ends the shared stdin; OAuth completion notifies whatever sockets are attached now.
+- **GUI rehydrate:** chat records now persist `cliSessionId` + `lastSeq` atomically with items (throttled ~1 s during a turn, flushed on `beforeunload`/tab-hide), and boot restores the last active chat, composer draft, and message queue from localStorage. Transport auto-reattaches (fresh spawn still forced for settings reconnects via `connect({attach:false})`), detects half-dead links (no server heartbeat for 45 s → force reconnect), and the mapper restores or clears the spinner from `meta.turnActive`. Header dot shows **Reconnecting…** mid-chat; switching chats reattaches to (or `--resume`s) that chat's CLI session.
+- **Exact-page restore:** reload now returns to the *same page*, not a random recent chat — the open chat is resolved by its exact last-active id (never recency), and the open overlay (**settings / plugins / workspace desktop / inspector**) plus sidebar state persist in localStorage (`view` key), reconciled from the DOM on unload so module-internal closes are never stale. `main.js?v=60`.
+- **Verification:** new `session-rejoin.test.js` (buffer ring, manager detach/supersede/idle-GC with fake clock, mapper meta turn-state, view-state round-trip + exact-page source contract, and a full integration: real server + real CLI → detach → session survives → reattach with stale seq → replay includes the missed result → second turn on the **same pid**) → GUI suite **79/79**, Codex 5/5, E2E; live port-3000 repro `LIVE VERIFY PASS`.
 
 ## [Unreleased] — 2026-12-23
 
