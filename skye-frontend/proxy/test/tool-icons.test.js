@@ -29,4 +29,27 @@ test('tool call icons are inline and uniform', () => {
     'EnterPlanMode must map to the ClipboardList icon (was the generic wrench)');
   assert.ok(toolCard.includes('ExitPlanMode: { icon: ICONS.clipboardList'),
     'ExitPlanMode must share the ClipboardList icon (plan-mode family)');
+
+  // Every backend tool name must be mapped — no generic-wrench surprises.
+  const mapBlock = toolCard.match(/const TOOL_MAP = \{([\s\S]*?)\n\};/);
+  assert.ok(mapBlock, 'TOOL_MAP missing');
+  const keys = [...mapBlock[1].matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]);
+  const REQUIRED = ['Read', 'Write', 'Edit', 'MultiEdit', 'Agent', 'Task', 'NotebookEdit',
+    'Bash', 'Grep', 'Glob', 'WebFetch', 'WebSearch', 'EnterPlanMode', 'ExitPlanMode',
+    'PowerShell', 'REPL', 'LSP', 'Skill', 'AskUserQuestion', 'TaskCreate', 'TaskGet',
+    'TaskList', 'TaskOutput', 'TaskStop', 'TaskUpdate', 'CronCreate', 'CronDelete',
+    'CronList', 'EnterWorktree', 'ExitWorktree', 'TeamCreate', 'TeamDelete',
+    'SendMessage', 'SendUserMessage', 'ToolSearch', 'ListMcpResourcesTool', 'Sleep',
+    'Brief', 'Config', 'RemoteTrigger', 'SandboxNetworkAccess', 'StructuredOutput',
+    'classify_result'];
+  for (const k of REQUIRED) assert.ok(keys.includes(k), `TOOL_MAP missing ${k}`);
+  // Each entry is a full semantic record: icon + running/done/fail verbs.
+  for (const em of mapBlock[1].matchAll(/^\s{2}(\w+): \{ ([^}]+) \},?$/gm)) {
+    const [, name, body] = em;
+    for (const f of ['icon: ICONS.', "active: '", "done: '", "fail: '"]) {
+      assert.ok(body.includes(f), `${name} entry missing ${f}`);
+    }
+  }
+  assert.ok(toolCard.includes("startsWith('mcp__')"),
+    'MCP tools (mcp__*) need the box-icon fallback');
 });

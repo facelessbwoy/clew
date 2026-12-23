@@ -1,7 +1,28 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#99`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#100`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Added (Full Tool Icon Mappings + KaTeX LaTeX — PR #100)
+- **Every backend tool now has a semantic icon** — 29 new `TOOL_MAP` entries
+  (PowerShell/REPL, LSP, Skill, AskUserQuestion, the 6 background-task tools,
+  Cron ×3, worktrees ×2, teams ×2, messaging ×2, ToolSearch, MCP resources,
+  Sleep, Brief, Config, RemoteTrigger, SandboxNetworkAccess, StructuredOutput,
+  classify_result) with tense-aware verbs, backed by 12 new uniform 14 px
+  icons (code, sparkles, ask, list, plus, clock, git-branch, users, send,
+  config, zap, box). MCP tools (`mcp__*`) fall back to the box icon instead
+  of the generic wrench. tool-icons test now sweeps the whole map (required
+  names + icon/verbs completeness + MCP fallback).
+- **LaTeX rendering via vendored KaTeX 0.19.1** (no CDN): `katex.min.js` +
+  20 woff2 fonts under `public/vendor/katex/` (568 KB), CSS vendored into
+  `styles/vendor-katex.css` with font urls rewritten and loaded through the
+  single base.css entry (`?v=2`). `renderMarkdown` segments code (fences +
+  inline spans) away from math first, then renders `$…$`, `$$…$$`, `\(…\)`,
+  `\[…\]` with KaTeX (`throwOnError: false` — invalid tex shows an error
+  span, never crashes); display math scrolls horizontally in bubbles
+  (messages.css `?v=18`). Prices (`$5 and $10`) and code stay literal.
 
 ## [Unreleased] — 2026-12-23
 

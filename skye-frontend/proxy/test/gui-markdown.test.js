@@ -390,3 +390,32 @@ test('uploads enrichment never silently drops an id-bearing user line', () => {
   assert.equal(inline.message.content[0].source.type, 'base64');
   assert.equal(inline.message.content[0].source.media_type, 'image/png');
 });
+
+
+test('LaTeX math renders via vendored KaTeX; code and prices stay literal', async () => {
+  const { renderMarkdown } = await import('../../public/gui/js/components/markdown.js');
+  const mod = await import('katex');
+  const katex = mod.default || mod;
+  const prev = globalThis.katex;
+  globalThis.katex = katex;
+  try {
+    assert.match(renderMarkdown('$$x^2 + y^2 = z^2$$'), /katex/, 'display math renders');
+    assert.match(renderMarkdown('speed is $v = d/t$ here'), /katex/, 'inline math renders');
+    assert.match(renderMarkdown('\\(a + b\\) and \\[c + d\\]'), /katex/, 'paren delimiters render');
+
+    assert.ok(!renderMarkdown('costs $5 and $10 today').includes('katex'),
+      'price text must NOT be treated as math');
+    assert.ok(!renderMarkdown('```js\nconst p = "$x$";\n```').includes('katex'),
+      'math inside a fence must stay literal');
+    assert.ok(!renderMarkdown('use `$x$` inline').includes('katex'),
+      'math inside inline code must stay literal');
+    assert.ok(!renderMarkdown('unclosed $x stays text').includes('katex'),
+      'an unclosed delimiter stays literal text');
+
+    assert.match(renderMarkdown('$$\\definitelyNotTex$$'), /katex/,
+      'invalid tex renders an error span, never throws');
+  } finally {
+    if (prev === undefined) delete globalThis.katex;
+    else globalThis.katex = prev;
+  }
+});
