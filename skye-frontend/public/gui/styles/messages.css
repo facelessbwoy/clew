@@ -560,3 +560,23 @@
 .turn-meta.error {
   color: var(--err);
 }
+
+/* Centered stop divider — You stopped this response — */
+.stop-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 4px;
+}
+
+.stop-line {
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+
+.stop-text {
+  font-size: 12.5px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}

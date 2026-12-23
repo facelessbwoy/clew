@@ -579,13 +579,13 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
             isError,
             interrupted,
             summary: interrupted
-              ? 'Interrupted'
+              ? ''
               : (isError ? String(obj.result || firstErr || obj.subtype || 'Turn failed') : ''),
           },
         };
       });
     } else if (interrupted) {
-      store.pushItem({ kind: 'notice', level: 'info', text: 'Interrupted' });
+      store.pushItem({ kind: 'notice', level: 'info', text: 'You stopped this response', stop: true });
     } else if (isError && (obj.result || firstErr)) {
       store.pushItem({ kind: 'notice', level: 'error', text: String(obj.result || firstErr) });
     }
