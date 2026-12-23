@@ -1,7 +1,13 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#90`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#91`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (Strip Task List Caps at 3 — PR #91)
+- **Expanded plan-strip task list** (`.plan-strip .todo-list`) now shows the **first ~3 tasks** (`max-height: calc(3 * 48px)`) with the **rest scrollable** inside the strip (hidden scrollbar, `overscroll-behavior: contain`) — long TodoWrite plans no longer take over the whole screen above the composer.
+- **Verification:** `todo-card.test.js` asserts the cap + scroll rule → GUI **65/65**, Codex 5/5, E2E; live-served `controls.css?v=23`.
 
 ## [Unreleased] — 2026-12-23
 
