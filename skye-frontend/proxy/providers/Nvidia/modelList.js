@@ -7,11 +7,11 @@
 const { getBaseUrl, getApiKey } = require('./transform');
 
 async function listNvidiaModels(timeoutMs = 8000) {
-  const key = getApiKey();
-  if (!key) return { ok: false, error: 'NVIDIA_API_KEY not configured', models: [] };
-  const base = getBaseUrl().replace(/\/+$/, '');
-  const url = /\/v\d+$/.test(base) ? `${base}/models` : `${base}/v1/models`;
   try {
+    const key = getApiKey();
+    if (!key) return { ok: false, error: 'NVIDIA_API_KEY not configured', models: [] };
+    const base = getBaseUrl().replace(/\/+$/, '');
+    const url = /\/v\d+$/.test(base) ? `${base}/models` : `${base}/v1/models`;
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(timeoutMs),
