@@ -294,3 +294,99 @@ test('WebSearch section label pluralizes and caps results at 5 with scroll', asy
   assert.ok(snapCount >= 2, 'transcript must snapshot AND restore tool-card scroll regions');
   assert.ok(transcriptSrc.includes('toolScrolls'), 'tool scroll map missing');
 });
+
+test('mapper answers every non-permission control_request (no infinite turn stalls)', async () => {
+  const { createEventMapper } = await import('../../public/gui/js/protocol/mapper.js');
+
+  const pushed = [];
+  const autoApproved = [];
+  const responses = [];
+  const store = {
+    getState: () => ({ items: [], toolIndex: {}, activeAssistantId: null, activeTurnStartedAt: 0 }),
+    pushItem: (it) => pushed.push(it),
+    update: () => {},
+    mutateItem: () => {},
+  };
+  const mapper = createEventMapper(store, {
+    getPermissionMode: () => 'auto',
+    onAutoApprove: (id, payload) => autoApproved.push({ id, payload }),
+    onPermissionRequest: () => {},
+    onControlResponse: (id, resp) => responses.push({ id, resp }),
+    onTurnComplete: () => {},
+  });
+  const feed = (inner) => mapper.handleServerMessage(JSON.stringify({ type: 'stdout', data: JSON.stringify(inner) }));
+
+  // Non-permission subtypes must be answered immediately — backend sendRequest()
+  // has no timeout, so a dropped request stalls the turn forever.
+  feed({ type: 'control_request', request_id: 'r1', request: { subtype: 'elicitation', message: 'hi' } });
+  feed({ type: 'control_request', request_id: 'r2', request: { subtype: 'hook_callback', callback_id: 'h1' } });
+  feed({ type: 'control_request', request_id: 'r3', request: { subtype: 'mcp_message', server_name: 's', message: {} } });
+  feed({ type: 'control_request', request_id: 'r4', request: { subtype: 'something_future' } });
+
+  assert.equal(responses.length, 4, 'every non-can_use_tool control_request must be answered');
+  assert.deepEqual(responses[0].resp, { action: 'cancel' }); // elicitation schema-valid default
+  assert.deepEqual(responses[1].resp, {});                   // hook callback: continue (all fields optional)
+  assert.deepEqual(responses[2].resp, { mcp_response: null });
+  assert.deepEqual(responses[3].resp, {});
+  assert.deepEqual(responses.map((r) => r.id), ['r1', 'r2', 'r3', 'r4']);
+  assert.equal(pushed.length, 0, 'non-permission requests must not create permission cards');
+  assert.equal(autoApproved.length, 0);
+
+  // can_use_tool keeps its existing flow: auto mode approves, no default reply.
+  feed({ type: 'control_request', request_id: 'r5', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: {} } });
+  assert.equal(autoApproved.length, 1, 'can_use_tool must still auto-approve in auto mode');
+  assert.equal(responses.length, 4, 'can_use_tool must not get the generic default response');
+
+  // Manual mode still pushes a permission card for can_use_tool.
+  const manualResponses = [];
+  const manualPushed = [];
+  const manualMapper = createEventMapper(
+    { ...store, pushItem: (it) => manualPushed.push(it) },
+    {
+      getPermissionMode: () => 'manual',
+      onAutoApprove: () => {},
+      onPermissionRequest: () => {},
+      onControlResponse: (id, resp) => manualResponses.push({ id, resp }),
+      onTurnComplete: () => {},
+    },
+  );
+  manualMapper.handleServerMessage(JSON.stringify({
+    type: 'stdout',
+    data: JSON.stringify({ type: 'control_request', request_id: 'r6', request: { subtype: 'can_use_tool', tool_name: 'Read', input: {} } }),
+  }));
+  assert.equal(manualPushed.length, 1, 'manual mode must push a permission card');
+  assert.equal(manualPushed[0].kind, 'permission');
+  assert.equal(manualResponses.length, 0);
+});
+
+test('uploads enrichment never silently drops an id-bearing user line', () => {
+  const { buildUserMessageLine } = require('../../server-modules/uploads/message-builder.js');
+
+  const base = () => JSON.stringify({
+    type: 'user',
+    message: { role: 'user', content: '' },
+    attachmentIds: ['00000000-0000-4000-8000-000000000000'],
+  });
+
+  // Store miss (expired/evicted upload) + image-only message: previously returned
+  // null and the server dropped the line → spinner forever.
+  const expired = buildUserMessageLine(base(), { store: { readBuffer: () => null }, providerId: 'nim' });
+  assert.ok(typeof expired === 'string' && expired.length > 0, 'must never return null for an id-bearing line');
+  const parsed = JSON.parse(expired);
+  assert.equal(parsed.type, 'user');
+  assert.equal(parsed.message.role, 'user');
+  assert.match(parsed.message.content, /re-upload/i, 'model must be told the attachment failed');
+  assert.ok(!('attachmentIds' in parsed), 'enriched line must not leak attachmentIds to the CLI');
+
+  // Happy path: small image still inlines as a native image block.
+  const imageStore = {
+    readBuffer: () => ({
+      meta: { kind: 'image', mimeType: 'image/png', name: 'a.png', path: '/tmp/a.png' },
+      buffer: Buffer.from([1, 2, 3]),
+    }),
+  };
+  const inline = JSON.parse(buildUserMessageLine(base(), { store: imageStore, providerId: 'nim' }));
+  assert.equal(inline.message.content[0].type, 'image');
+  assert.equal(inline.message.content[0].source.type, 'base64');
+  assert.equal(inline.message.content[0].source.media_type, 'image/png');
+});

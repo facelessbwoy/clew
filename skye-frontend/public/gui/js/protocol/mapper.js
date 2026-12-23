@@ -37,7 +37,15 @@ function safeParseJson(raw) {
   }
 }
 
-export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPermissionMode, onPermissionRequest } = {}) {
+/** Safe, schema-valid replies for non-permission control requests. */
+function defaultControlResponse(subtype) {
+  if (subtype === 'elicitation') return { action: 'cancel' };
+  if (subtype === 'hook_callback') return {};
+  if (subtype === 'mcp_message') return { mcp_response: null };
+  return {};
+}
+
+export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPermissionMode, onPermissionRequest, onControlResponse } = {}) {
   let lastToolKind = 'done';
   let interruptRequested = false;
   let sawInterruptMarker = false;
@@ -648,6 +656,16 @@ export function createEventMapper(store, { onTurnComplete, onAutoApprove, getPer
     }
     if (obj.type === 'user') {
       handleUserMessage(obj);
+      return;
+    }
+    if (obj.type === 'control_request' && obj.request?.subtype !== 'can_use_tool') {
+      // Elicitation, hook_callback, mcp_message, and any future subtype go to
+      // skye-backend's sendRequest(), which has NO timeout: a dropped request
+      // leaves the turn waiting forever (spinner never clears). Answer every
+      // non-permission request immediately with a schema-valid safe default.
+      if (typeof onControlResponse === 'function') {
+        onControlResponse(obj.request_id, defaultControlResponse(obj.request?.subtype));
+      }
       return;
     }
     if (obj.type === 'control_request' && obj.request?.subtype === 'can_use_tool') {
