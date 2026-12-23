@@ -1,6 +1,6 @@
 # Clew — Progress & Architecture Log
 
-Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#81**).
+Comprehensive record of everything built, verified, and merged on `facelessbwoy/clew` (**PR #1–#82**).
 For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
@@ -106,6 +106,7 @@ For the chronological release-note log, see [`CHANGELOG.md`](../CHANGELOG.md).
 | **#79** | _this PR_ | **Tool icons inline:** `.tool-head` inset matched to think rows (icons in one column), `ICONS.search` 17→14 (Grep/Glob), icon spans center-aligned; new `tool-icons.test.js`; tests **61/61** + Codex 5/5 + E2E green. |
 | **#80** | _this PR_ | **TodoWrite plan card:** dedicated renderer (task list only, no JSON), checklist_rtl icon, circular checkboxes (green check / spinning in_progress ring / pending), verbs Creating/Created + Updating/Updated via updateIndex; new `todo-card.test.js`; tests **62/62** + Codex 5/5 + E2E green. |
 | **#81** | _this PR_ | **Plan card polish:** collapsible head (button + rotating chevron + onToggle, list gated on open) + pending checkboxes dotted yellow (`--warn`); tests **62/62** + Codex 5/5 + E2E green. |
+| **#82** | _this PR_ | **Plan strip:** message TodoWrite card static (no chevron/click); Manus-style strip above composer (activeForm + spinner, auto-advances via `findLastTodoBlock`/planRef gate) that expands to the task list (content + checkboxes) on click; tests **62/62** + Codex 5/5 + E2E green. |
 
 ---
 

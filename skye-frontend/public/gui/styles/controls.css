@@ -1149,3 +1149,81 @@
 :root[data-theme="light"] .composer-send.ready:hover {
   background: var(--send-hover);
 }
+
+/* Manus-style plan strip above the composer: activeForm + spinner, click to expand */
+.plan-strip {
+  display: none;
+  margin: 0 0 8px;
+}
+
+.plan-strip.active {
+  display: block;
+}
+
+.plan-strip-head {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1.5px solid var(--rule);
+  border-radius: 14px;
+  background: var(--surface-elevated);
+  color: var(--fg);
+  font-size: 13px;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  text-align: left;
+}
+
+.plan-strip-head:hover {
+  background: var(--surface-press);
+}
+
+.plan-strip-form {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.plan-spin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--rule);
+  border-top-color: var(--accent);
+  animation: todoSpin 0.8s linear infinite;
+}
+
+.plan-spin[hidden] {
+  display: none;
+}
+
+.plan-strip-body {
+  display: none;
+}
+
+.plan-strip.open .plan-strip-head {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.plan-strip.open .plan-strip-body {
+  display: block;
+  padding: 8px 14px 10px;
+  border: 1.5px solid var(--rule);
+  border-top: none;
+  border-bottom-left-radius: 14px;
+  border-bottom-right-radius: 14px;
+  background: var(--surface-elevated);
+}
+
+.plan-strip .todo-list {
+  padding: 0;
+}

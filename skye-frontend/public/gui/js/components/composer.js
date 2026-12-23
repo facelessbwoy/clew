@@ -346,8 +346,87 @@ export function mountComposer(root, {
   box.append(skillsMenu.menuEl, chipRowWrap, uploads.errorEl, input, textLimitBar.el, bar, pop, uploads.fileInputEl, uploads.cameraInputEl);
 
   inner.append(queueStrip, box);
+
+  // Manus-style plan strip above the composer: spinner + current activeForm,
+  // click expands the full task list (content fields, checkbox states)
+  const planStrip = document.createElement('div');
+  planStrip.className = 'plan-strip';
+  const planHead = document.createElement('button');
+  planHead.type = 'button';
+  planHead.className = 'plan-strip-head';
+  planHead.setAttribute('aria-expanded', 'false');
+  const planForm = document.createElement('span');
+  planForm.className = 'plan-strip-form';
+  const planSpin = document.createElement('span');
+  planSpin.className = 'plan-spin';
+  planSpin.hidden = true;
+  planHead.append(planForm, planSpin);
+  const planBody = document.createElement('div');
+  planBody.className = 'plan-strip-body';
+  planHead.addEventListener('click', () => {
+    const open = planStrip.classList.toggle('open');
+    planHead.setAttribute('aria-expanded', String(open));
+  });
+  planStrip.append(planHead, planBody);
+
+  const renderPlanStrip = (planBlock) => {
+    let todos = null;
+    if (planBlock) {
+      todos = planBlock.input && Array.isArray(planBlock.input.todos) ? planBlock.input.todos : null;
+      if (!todos && planBlock.inputRaw) {
+        try {
+          const parsed = JSON.parse(planBlock.inputRaw);
+          if (parsed && Array.isArray(parsed.todos)) todos = parsed.todos;
+        } catch {
+          // partial JSON while streaming
+        }
+      }
+    }
+    if (!todos || !todos.length) {
+      planStrip.classList.remove('active');
+      planForm.textContent = '';
+      planSpin.hidden = true;
+      planBody.innerHTML = '';
+      return;
+    }
+    planStrip.classList.add('active');
+    const active = todos.find((t) => t && t.status === 'in_progress');
+    const pending = todos.find((t) => t && t.status === 'pending');
+    const allDone = todos.every((t) => t && t.status === 'completed');
+    if (active) {
+      planForm.textContent = String(active.activeForm || active.content || '');
+      planSpin.hidden = false;
+    } else if (pending) {
+      planForm.textContent = String(pending.activeForm || pending.content || '');
+      planSpin.hidden = true;
+    } else if (allDone) {
+      planForm.textContent = 'Plan complete';
+      planSpin.hidden = true;
+    }
+    planBody.innerHTML = '';
+    const list = document.createElement('ul');
+    list.className = 'todo-list';
+    for (const t of todos) {
+      if (!t || typeof t !== 'object') continue;
+      const li = document.createElement('li');
+      const st = ['completed', 'in_progress', 'pending'].includes(t.status) ? t.status : 'pending';
+      li.className = `todo-item ${st}`;
+      const box = document.createElement('span');
+      box.className = 'todo-box';
+      if (st === 'completed') {
+        box.innerHTML = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.2l2 2 4-4.4" /></svg>';
+      }
+      const text = document.createElement('span');
+      text.className = 'todo-text';
+      text.textContent = String(t.content || '');
+      li.append(box, text);
+      list.append(li);
+    }
+    planBody.append(list);
+  };
+
   root.innerHTML = '';
-  root.append(inner);
+  root.append(planStrip, inner);
 
   let isBusy = false;
   let isLive = false;
@@ -488,7 +567,8 @@ export function mountComposer(root, {
       queuedItems = Array.isArray(items) ? items : [];
       renderQueue();
     },
-    update(state) {
+    update(state, planBlock) {
+      renderPlanStrip(planBlock || null);
       isBusy = Boolean(state.busy);
       isLive = state.connection === 'live';
       const nextMode = state.session?.permissionMode || 'default';
