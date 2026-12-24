@@ -76,7 +76,16 @@ So bash commands like `python xlsx2csv data.xlsx out.csv`,
 and OCR via `tesseract` all work out of the box.
 
 - Package list is **test-guarded** (`DATA_TEMPLATE_REQUIRED_PACKAGES`
-  must appear in the Dockerfile — `test/remoteSandbox.test.mjs`).
+  must appear in the Dockerfile — `test/remoteSandbox.test.mjs`), as is the
+  Debian-trixie validity of apt package names (PR #107: the old transitional
+  `libgdk-pixbuf2.0-0` was dropped in trixie and made the build exit 100).
+- **Failure recovery (PR #107):** usability is checked via
+  `Template.getInfo().defaultBuild` — not `exists()` — because a *failed*
+  build still registers the template name but leaves no usable `default`
+  tag (symptom: `404: tag 'default' does not exist`). A broken record is
+  deleted and rebuilt automatically, and `Sandbox.create` retries once
+  after a forced rebuild — the account self-heals on the next chat with no
+  manual E2B cleanup.
 - Set `SKYE_SANDBOX_TEMPLATE=<name>` to skip the build entirely and use an
   existing template.
 - Template build/start failures are tagged `[remoteSandbox:template]` in the
@@ -131,7 +140,8 @@ Default = **allowlist** (npm/PyPI/apt/crates registries, GitHub, common CDNs,
 
 | Tag | Meaning |
 | --- | --- |
-| `[remoteSandbox:template]` | data template build/lookup failed (bad key, E2B down) |
+| `[remoteSandbox:template]` | data template build/lookup failed (bad key, E2B down, apt package error) |
+| `[remoteSandbox:create] 404: tag 'default' does not exist` | poisoned template record — auto-heals: broken record is deleted and rebuilt on the next command (PR #107) |
 | `[remoteSandbox:create]` | sandbox create failed (auth, template, network policy) |
 | `[remoteSandbox:prepare]` | workspace/upload push failed (box destroyed automatically) |
 | `[remoteSandbox:exec]` | command failed to start |

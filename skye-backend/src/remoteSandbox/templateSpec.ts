@@ -7,6 +7,10 @@
  *
  * Stack: PDF/DOCX/PPTX creation + scanned-PDF OCR + data handling, so the
  * agent never burns turns installing packages mid-task.
+ *
+ * Package names must exist on CURRENT Debian stable (trixie — what
+ * python:3.11-slim tracks): the old transitional `libgdk-pixbuf2.0-0`
+ * was dropped there and made apt exit 100 (PR #107).
  */
 
 export const DATA_TEMPLATE_NAME = 'skye-data'
@@ -29,7 +33,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-dejavu-core \
     libpango-1.0-0 \
     libpangocairo-1.0-0 \
-    libgdk-pixbuf2.0-0 \
+    libgdk-pixbuf-2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 # Python layer: creation (reportlab/docx/pptx), reading (pdfplumber/pymupdf/

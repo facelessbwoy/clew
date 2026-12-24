@@ -5,6 +5,25 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#104`). Dates in
 
 ## [Unreleased] — 2026-12-23
 
+### Fixed (Template provisioning: apt exit 100 + poisoned default tag — PR #107)
+
+- **`[remoteSandbox:template] failed to run command: exit status 100`**: the
+  embedded Dockerfile installed `libgdk-pixbuf2.0-0` — a transitional package
+  **dropped in Debian trixie**, which `python:3.11-slim` now tracks → apt
+  "Unable to locate package" → exit 100. Renamed to the current
+  `libgdk-pixbuf-2.0-0` (valid on bookworm + trixie); test-guarded.
+- **`[remoteSandbox:create] 404: tag 'default' does not exist for template
+  '.../skye-data'`**: a failed build still registers the template name/alias,
+  and the old `Template.exists()` gate then skipped rebuilding forever
+  (reproduced with the real code: build calls = 0). The gate now checks
+  `Template.getInfo().defaultBuild` (absent until a default-tagged build is
+  ready), **deletes broken records**, and rebuilds; `Sandbox.create` also
+  retries once after a forced rebuild if the tag is still missing. The
+  account self-heals on the next chat — no manual E2B cleanup, **no new env
+  var**.
+
+
+
 ### Changed (Blank Box: No Repo Sync, Data Template, Remote File Tools — PR #106)
 
 - **Blank box**: the sandbox is now empty — `syncWorkspace` (and its walker,
