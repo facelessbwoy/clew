@@ -12,23 +12,9 @@
   padding: 24px 32px 84px;
 }
 
-.mb-toolbar {
-  flex-direction: row;
-  align-items: center;
-  padding: 10px 16px;
-  gap: 8px;
-}
 
 /* Flatten wrappers on desktop so everything sits cleanly on one Chrome row */
-.mb-row-primary,
-.mb-row-secondary {
-  display: contents;
-}
 
-.mb-nav-pill { order: 1; }
-.mb-addr-wrap { order: 2; }
-.mb-tab-pill { order: 3; }
-.mb-util-pill { order: 4; }
 
 .mb-stage.device-mobile {
   padding: 24px 24px 80px;

@@ -45,41 +45,12 @@
   padding: 6px 10px;
 }
 
-.mb-toolbar {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  padding: 8px 10px;
-}
 
-.mb-row-primary {
-  order: 1;
-  gap: 6px;
-}
 
-.mb-row-secondary {
-  order: 2;
-  gap: 6px;
-}
 
-.mb-pill {
-  height: 34px;
-  padding: 0 3px;
-}
 
-.mb-icon-btn {
-  width: 30px;
-  height: 30px;
-}
 
-.mb-addr-pill {
-  height: 36px;
-  padding: 0 11px;
-}
 
-.mb-addr-input {
-  font-size: 12.5px;
-}
 
 .mb-stage.device-mobile {
   padding: 12px 14px 72px;

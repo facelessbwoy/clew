@@ -48,8 +48,8 @@ skye-frontend/public/gui/
     │   ├── core/                #   registry, windowManager (drag/resize/snap), desktopIcons, taskbar, startMenu, bus, dom, icons
     │   ├── services/            #   shared by apps and shell: api.js (/api/workspace/*), fileIcons.js, touchedFiles.js
     │   └── apps/                #   one folder per app; an app is mount(body, ctx) + one registerApp line in index.js
-    │       ├── files/           #     index.js, editor, fileTabs, fileTree, preview, toolbar, uploadsFolder, previews/ (image, pdf, notebook, document)
-    │       └── browser/         #     index.js (app), miniBrowser.js, tabs, history, addressBar, toolbar, viewport, tabOverview, engines/ (iframe, scramjet)
+    │       ├── files/           #     index.js, toolbar (address + command bar), list (details/grid), previewPane, fileTree (nav pane), fileTabs, editor, preview, uploadsFolder, previews/ (image, pdf, notebook, document)
+    │       └── browser/         #     index.js (app), miniBrowser.js, tabStrip, bookmarks, bookmarkBar, tabs, history, addressBar, toolbar, viewport (new-tab page), tabOverview, engines/ (iframe, scramjet)
     ├── pluginsManager/          # Plugins, Marketplaces & MCP Connectors UI
     ├── notifications/           # Browser notification manager — one file per category
     │                            # (finished.js, permission.js) + fire-time gating/index

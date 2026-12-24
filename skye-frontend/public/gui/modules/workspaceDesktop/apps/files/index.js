@@ -1,7 +1,7 @@
 /**
  * Files app (`modules/workspaceDesktop/apps/files/`).
- * The file side of the former Workspace Viewer: file tree, pill tabs, line-numbered editor,
- * Preview/Source toggle and the "Touched in this chat" home pane. It no longer embeds the
+ * Windows Explorer style file manager: address bar with breadcrumbs, command bar, navigation pane,
+ * details list with a preview pane, tabs for open files, line-numbered editor and Preview/Source toggle. It no longer embeds the
  * Mini Browser. HTML previews and "open browser" go through the desktop (`ctx.open('browser')`),
  * and saved HTML files notify open browsers over the bus (`file:saved`).
  */
@@ -14,6 +14,8 @@ import { getTouchedFiles } from '../../services/touchedFiles.js';
 import { createUploadsFolder, isUploadVirtualPath } from './uploadsFolder.js';
 import { createPreview } from './preview.js';
 import { createToolbar } from './toolbar.js';
+import { createList } from './list.js';
+import { createPreviewPane } from './previewPane.js';
 
 export function mountFilesApp(root, ctx) {
   const getState = () => ctx.services.getState();
@@ -26,6 +28,14 @@ export function mountFilesApp(root, ctx) {
     dirCache: new Map(), // relDir -> entry[]
     expandedDirs: new Set(),
     openTabs: [], // [{ path, savedContent, draftContent, isBinary, truncated, viewMode, displayName?, previewUrl?, uploadKind?, size?, isUpload? }]
+    cwd: '',
+    selected: '',
+    sortKey: 'name',
+    sortDir: 'asc',
+    viewStyle: 'details', // 'details' | 'grid'
+    pane: typeof window !== 'undefined' ? window.innerWidth >= 1000 : true,
+    hist: [],
+    fwd: [],
     query: '',
     searchResults: [],
     activePath: '',
@@ -43,7 +53,7 @@ export function mountFilesApp(root, ctx) {
   let searchTimer = null;
 
   const panel = document.createElement('div');
-  panel.className = 'wm-overlay wm-embedded';
+  panel.className = 'wm-overlay wm-embedded fx-files';
   panel.setAttribute('role', 'region');
   panel.setAttribute('aria-label', 'Workspace files');
 
@@ -57,8 +67,10 @@ export function mountFilesApp(root, ctx) {
   banner.className = 'wm-banner';
   banner.hidden = true;
 
-  const homePane = document.createElement('div');
-  homePane.className = 'wm-home';
+  const browseWrap = document.createElement('div');
+  browseWrap.className = 'fx-browse';
+  const status = document.createElement('div');
+  status.className = 'fx-status';
 
   const modePill = document.createElement('div');
   modePill.className = 'wm-mode-pill';
@@ -86,14 +98,10 @@ export function mountFilesApp(root, ctx) {
     onChange: (next) => {
       wm.draftContent = next;
       syncActiveTab();
-      toolbar.update({
-        hasFile: Boolean(wm.activePath),
-        isBinary: wm.isBinary,
-        dirty: wm.draftContent !== wm.savedContent,
-        saving: wm.saving,
-        treeOpen: wm.treeOpen,
-      });
-      fileTabs.update({ tabs: wm.openTabs, activePath: wm.activePath, hidden: false });
+      const entries = entriesOfView();
+      toolbar.update(toolbarState('file', entries, null));
+      fileTabs.update({ tabs: wm.openTabs, activePath: wm.activePath, browseLabel: wm.cwd ? wm.cwd.split('/').pop() : 'Workspace' });
+      status.textContent = `${wm.activeMeta?.displayName || wm.activePath}${wm.draftContent !== wm.savedContent ? '   ·   Unsaved changes' : ''}`;
     },
     onSave: () => handleSave(),
   });
@@ -124,39 +132,132 @@ export function mountFilesApp(root, ctx) {
   const tree = createFileTree({
     onOpenFile: (p) => openFile(p),
     onToggleDir: (dir) => toggleDir(dir),
-    onCopyPath: (p) => {
-      if (navigator.clipboard) navigator.clipboard.writeText(p).catch(() => {});
-      flashStatus(`Copied ${p}`);
-    },
-    onDownload: (p) => triggerDownload(p),
-    onDelete: (p) => handleDelete(p),
+    onNavigate: (dir) => navigate(dir),
+  });
+
+  const list = createList({
+    onSelect: (e) => { wm.selected = e.path; render(); },
+    onOpen: (e) => openEntry(e),
+    onSort: (k) => setSort(k),
+    onRowMenu: () => toolbar.openMenu(),
+  });
+
+  const pane = createPreviewPane({
+    onOpen: (e) => openEntry(e),
+    onOpenBrowser: (e) => ctx.open('browser', { file: e.path }),
   });
 
   const toolbar = createToolbar({
     onSearch: (q) => handleSearch(q),
-    onNewFile: () => handleNewFile(),
+    onNew: () => handleNewFile(),
     onOpenBrowser: () => {
-      if (wm.activePath && isHtmlFile(wm.activePath) && !wm.activeMeta?.isUpload) ctx.open('browser', { file: wm.activePath });
+      const target = wm.activePath || selectedEntry()?.path || '';
+      const entry = selectedEntry();
+      if (target && isHtmlFile(target) && !(wm.activePath ? wm.activeMeta?.isUpload : entry?.isUpload)) ctx.open('browser', { file: target });
       else ctx.open('browser', {});
     },
-    onToggleTree: () => {
-      wm.treeOpen = !wm.treeOpen;
-      render();
-    },
+    onToggleNav: () => { wm.treeOpen = !wm.treeOpen; render(); },
+    onTogglePane: () => { wm.pane = !wm.pane; render(); },
     onSave: () => handleSave(),
-    onDownload: () => wm.activePath && triggerDownload(wm.activePath),
-    onClose: () => ctx.close(),
+    onCopyPath: () => { const p = targetPath(); if (!p) return; if (navigator.clipboard) navigator.clipboard.writeText(p).catch(() => {}); flashStatus(`Copied ${p}`); },
+    onRename: () => handleRename(),
+    onDownload: () => { const p = targetPath(); if (p) triggerDownload(p); },
+    onDelete: () => { const p = targetPath(); if (p) handleDelete(p); },
+    onBack: () => goBack(),
+    onForward: () => goForward(),
+    onUp: () => goUp(),
+    onUpOrBack: () => { if (wm.activePath) selectBrowse(); else goUp(); },
+    onRefresh: () => { wm.dirCache.delete(wm.cwd); ensureDir(wm.cwd); if (wm.cwd) ensureDir(''); flashStatus('Refreshed'); },
+    onNavigate: (dir) => navigate(dir),
+    onSort: (k) => setSort(k),
+    onView: (v) => { wm.viewStyle = v; render(); },
   });
 
   const fileTabs = createFileTabs({
     onSelectTab: (p) => selectTab(p),
+    onSelectBrowse: () => selectBrowse(),
     onCloseTab: (p) => closeTab(p),
   });
 
-  main.append(banner, homePane, editor.el, preview.el, modePill);
-  body.append(tree.el, main);
-  panel.append(toolbar.el, fileTabs.el, body);
+  browseWrap.append(list.el, pane.el);
+  main.append(banner, browseWrap, editor.el, preview.el, modePill);
+  const scrim = document.createElement('div');
+  scrim.className = 'fx-scrim';
+  scrim.addEventListener('click', () => { wm.treeOpen = false; render(); });
+  body.append(tree.el, main, scrim);
+  const fab = document.createElement('button');
+  fab.type = 'button';
+  fab.className = 'fx-fab';
+  fab.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New';
+  fab.addEventListener('click', () => handleNewFile());
+  panel.append(toolbar.el, fileTabs.el, body, status, fab);
   root.replaceChildren(panel);
+
+  const entriesOfView = () => (wm.query ? wm.searchResults : (wm.dirCache.get(wm.cwd) || []));
+  const selectedEntry = () => entriesOfView().find((e) => e.path === wm.selected) || null;
+  /** The file or folder the command bar acts on: the open file, else the selected row. */
+  function targetPath() { return wm.activePath || wm.selected || ''; }
+  const dirOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+
+  function navigate(dir, { push = true } = {}) {
+    syncActiveTab();
+    if (push && dir !== wm.cwd) { wm.hist.push(wm.cwd); wm.fwd = []; }
+    wm.cwd = dir;
+    wm.selected = '';
+    wm.query = '';
+    wm.searchResults = [];
+    toolbar.setQuery('');
+    applyTab(null);
+    // keep every ancestor expanded so the nav pane shows where we are
+    const parts = dir.split('/').filter(Boolean);
+    let acc = '';
+    for (const part of parts) { acc = acc ? `${acc}/${part}` : part; wm.expandedDirs.add(acc); }
+    if (typeof window !== 'undefined' && window.innerWidth <= 860) wm.treeOpen = false;
+    if (!wm.dirCache.has(dir)) ensureDir(dir);
+    render();
+  }
+  function goBack() { if (!wm.hist.length) return; wm.fwd.push(wm.cwd); navigate(wm.hist.pop(), { push: false }); }
+  function goForward() { if (!wm.fwd.length) return; wm.hist.push(wm.cwd); navigate(wm.fwd.pop(), { push: false }); }
+  function goUp() { if (wm.activePath) { selectBrowse(); return; } if (wm.cwd) navigate(dirOf(wm.cwd)); }
+  function selectBrowse() { syncActiveTab(); applyTab(null); render(); }
+  function openEntry(e) { if (e.type === 'dir') navigate(e.path); else openFile(e.path); }
+  function setSort(k) {
+    if (wm.sortKey === k) wm.sortDir = wm.sortDir === 'asc' ? 'desc' : 'asc';
+    else { wm.sortKey = k; wm.sortDir = 'asc'; }
+    render();
+  }
+
+  async function handleRename() {
+    const p = targetPath();
+    if (!p || isUploadVirtualPath(p)) return;
+    const entry = wm.activePath ? null : selectedEntry();
+    if (entry && entry.type === 'dir') return;
+    const oldName = p.split('/').pop();
+    const next = String(window.prompt('Rename to:', oldName) || '').trim().replace(/[\\/]+/g, '');
+    if (!next || next === oldName) return;
+    const newPath = dirOf(p) ? `${dirOf(p)}/${next}` : next;
+    try {
+      if (wm.activePath === p) syncActiveTab();
+      const tab = findTab(p);
+      let content;
+      if (tab && !tab.isBinary) content = tab.draftContent;
+      else {
+        const data = await readFileRaw(p);
+        if (!data.exists) throw new Error(`File not found: ${p}`);
+        if (data.truncated) throw new Error('File is too large to rename here.');
+        content = String(data.content || '');
+      }
+      await saveFile(newPath, content);
+      await deleteFile(p);
+      if (tab) { tab.path = newPath; tab.savedContent = content; tab.draftContent = content; if (wm.activePath === p) wm.activePath = newPath; }
+      if (wm.selected === p) wm.selected = newPath;
+      wm.dirCache.delete(dirOf(p));
+      await ensureDir(dirOf(p));
+      flashStatus(`Renamed to ${next}`);
+    } catch (err) {
+      flashStatus(err.message, true);
+    }
+  }
 
   function findTab(filePath) {
     return wm.openTabs.find((t) => t.path === filePath) || null;
@@ -310,7 +411,7 @@ export function mountFilesApp(root, ctx) {
 
   function handleSearch(raw) {
     wm.query = String(raw || '').trim();
-    if (wm.query) wm.treeOpen = true;
+    if (wm.query && wm.activePath) { syncActiveTab(); applyTab(null); }
     if (searchTimer) clearTimeout(searchTimer);
     if (!wm.query) {
       wm.searchResults = [];
@@ -466,7 +567,7 @@ export function mountFilesApp(root, ctx) {
   }
 
   async function handleNewFile() {
-    const raw = window.prompt('New file path (relative to workspace):');
+    const raw = window.prompt('New file path (relative to workspace):', wm.cwd && !isUploadVirtualPath(wm.cwd) ? `${wm.cwd}/` : '');
     const rel = String(raw || '').trim().replace(/^\/+/, '');
     if (!rel) return;
     try {
@@ -496,6 +597,7 @@ export function mountFilesApp(root, ctx) {
         return;
       }
       await deleteFile(filePath);
+      if (wm.selected === filePath) wm.selected = '';
       if (findTab(filePath)) closeTab(filePath, { force: true });
       else if (wm.activePath === filePath) applyTab(null);
       const parent = filePath.includes('/') ? filePath.slice(0, filePath.lastIndexOf('/')) : '';
@@ -507,54 +609,31 @@ export function mountFilesApp(root, ctx) {
     }
   }
 
-  function renderHome(touched) {
-    homePane.innerHTML = '';
-    const sec = document.createElement('div');
-    sec.className = 'wm-home-inner';
-
-    const title = document.createElement('div');
-    title.className = 'wm-home-heading';
-    title.textContent = touched.length ? 'Touched in this chat' : 'Workspace files';
-    sec.append(title);
-
-    if (touched.length > 0) {
-      for (const f of touched.slice(0, 12)) {
-        const row = document.createElement('button');
-        row.type = 'button';
-        row.className = 'wm-recent-row';
-        const badge = getFileBadge(f.path);
-        const ic = document.createElement('span');
-        ic.className = 'wm-file-badge';
-        ic.style.color = badge.color;
-        ic.textContent = badge.glyph;
-        const name = document.createElement('span');
-        name.className = 'wm-recent-name';
-        name.textContent = f.path;
-        const tag = document.createElement('span');
-        tag.className = `wm-recent-tag ${f.action}`;
-        tag.textContent = f.action === 'write' ? 'created' : f.action === 'edit' ? 'edited' : 'read';
-        row.append(ic, name, tag);
-        row.addEventListener('click', () => openFile(f.path));
-        sec.append(row);
-      }
-    } else {
-      const empty = document.createElement('p');
-      empty.className = 'wm-home-empty';
-      empty.textContent = 'Files Skye creates, edits, or reads during this chat appear here automatically.';
-      sec.append(empty);
-    }
-
-    const openBtn = document.createElement('button');
-    openBtn.type = 'button';
-    openBtn.className = 'wm-home-open';
-    openBtn.textContent = 'Browse all files…';
-    openBtn.addEventListener('click', () => {
-      wm.treeOpen = true;
-      render();
-      toolbar.focusSearch();
-    });
-    sec.append(openBtn);
-    homePane.append(sec);
+  function toolbarState(mode, entries, sel) {
+    const hasFile = Boolean(wm.activePath);
+    const dirty = wm.draftContent !== wm.savedContent;
+    return {
+    mode,
+    cwd: wm.cwd,
+    filePath: wm.activePath,
+    displayName: wm.activeMeta?.displayName || '',
+    count: entries.length,
+    canBack: wm.hist.length > 0,
+    canForward: wm.fwd.length > 0,
+    navOpen: wm.treeOpen,
+    pane: wm.pane,
+    sortKey: wm.sortKey,
+    sortDir: wm.sortDir,
+    viewStyle: wm.viewStyle,
+    dirty,
+    saving: wm.saving,
+    isBinary: wm.isBinary,
+    hasTarget: hasFile || Boolean(sel),
+    canRename: hasFile ? !wm.activeMeta?.isUpload : Boolean(sel && sel.type === 'file' && !sel.isUpload),
+    canDownload: hasFile || Boolean(sel && sel.type === 'file'),
+    canDelete: hasFile || Boolean(sel && sel.type === 'file'),
+    canOpenBrowser: hasFile ? true : true,
+    };
   }
 
   function render(resetEditorMode = false) {
@@ -574,30 +653,39 @@ export function mountFilesApp(root, ctx) {
     const showPreview = hasFile && ((!canPreview || wm.isBinary) ? wm.isBinary : wm.viewMode === 'preview');
 
     panel.classList.toggle('tree-open', wm.treeOpen);
-    fileTabs.update({
-      tabs: wm.openTabs,
-      activePath: wm.activePath,
-      hidden: false,
-    });
-    toolbar.update({
-      hasFile,
-      isBinary: wm.isBinary,
-      dirty,
-      saving: wm.saving,
-      treeOpen: wm.treeOpen,
-    });
+    panel.classList.toggle('has-pane', wm.pane && !hasFile && !wm.query);
+    const mode = hasFile ? 'file' : 'browse';
+    const entries = entriesOfView();
+    const sel = hasFile ? null : selectedEntry();
+    const htmlTarget = hasFile ? htmlActive : Boolean(sel && sel.type === 'file' && !sel.isUpload && isHtmlFile(sel.path));
+    const cwdName = wm.cwd ? wm.cwd.split('/').pop() : 'Workspace';
+    fileTabs.update({ tabs: wm.openTabs, activePath: wm.activePath, browseLabel: cwdName });
+    toolbar.update(toolbarState(mode, entries, sel));
     renderBanner();
     tree.update(wm, touched);
 
-    homePane.hidden = hasFile;
+    browseWrap.hidden = hasFile;
+    fab.hidden = hasFile || Boolean(wm.query);
+    status.hidden = false;
     if (!hasFile) {
       editor.el.hidden = true;
       preview.el.hidden = true;
       modePill.hidden = true;
-      renderHome(touched);
-      ctx.setTitle('Files');
+      list.update(wm, entries, touched, {
+        loading: wm.loadingTree && !wm.query && !wm.dirCache.has(wm.cwd),
+        searching: Boolean(wm.query),
+      });
+      pane.el.hidden = !(wm.pane && !wm.query);
+      const imgUrl = sel && sel.type === 'file' ? (sel.previewUrl || (isImageFile(sel.path) ? getDownloadUrl(sel.path, false) : '')) : '';
+      pane.update(sel, { isHtml: htmlTarget, imageUrl: imgUrl });
+      const files = entries.filter((e) => e.type === 'file').length;
+      status.textContent = wm.query
+        ? `${entries.length} result${entries.length === 1 ? '' : 's'}`
+        : `${entries.length} item${entries.length === 1 ? '' : 's'}${sel ? `   ·   1 selected` : ''}${files ? '' : ''}`;
+      ctx.setTitle(wm.cwd ? `${cwdName} — Files` : 'Files');
       return;
     }
+    status.textContent = `${effectiveName}${dirty ? '   ·   Unsaved changes' : ''}`;
 
     if (!canPreview || wm.isBinary) {
       wm.viewMode = wm.isBinary ? 'preview' : 'source';
@@ -655,8 +743,7 @@ export function mountFilesApp(root, ctx) {
     else if (p.path) openFile(p.path);
     if (p.action === 'new') handleNewFile();
     if (p.browseAll) {
-      wm.treeOpen = true;
-      render();
+      selectBrowse();
       toolbar.focusSearch();
     }
   }

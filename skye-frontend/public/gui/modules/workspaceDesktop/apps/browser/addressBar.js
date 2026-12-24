@@ -20,7 +20,7 @@ export function createAddressBar({ onSubmit, getHtmlFiles }) {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'mb-addr-input';
-  input.placeholder = 'localhost:5173 or file.html';
+  input.placeholder = 'Search or enter address';
   input.setAttribute('aria-label', 'Preview URL or file path');
   input.setAttribute('autocomplete', 'off');
   input.setAttribute('spellcheck', 'false');

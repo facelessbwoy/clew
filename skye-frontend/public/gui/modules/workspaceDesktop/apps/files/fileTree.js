@@ -1,189 +1,77 @@
 /**
- * Expandable workspace file tree + search results list + row `···` menu.
- * Highlights files created or edited by Skye Agent during the current chat.
+ * Navigation pane: "Touched in this chat" shortcuts followed by the workspace folder tree.
+ * Clicking a folder opens it in the list view; the chevron expands or collapses it.
  */
 import { ICONS } from '../../../../js/components/icons.js';
-import { formatBytes, getFileBadge } from '../../services/fileIcons.js';
+import { getFileBadge } from '../../services/fileIcons.js';
 
-export function createFileTree({ onOpenFile, onToggleDir, onCopyPath, onDownload, onDelete }) {
+export function createFileTree({ onOpenFile, onToggleDir, onNavigate }) {
   const root = document.createElement('aside');
-  root.className = 'wm-tree';
-  root.setAttribute('aria-label', 'Workspace files');
+  root.className = 'fx-nav';
+  root.setAttribute('aria-label', 'Workspace navigation');
 
-  let openMenuPath = null;
+  const head = (t) => { const d = document.createElement('div'); d.className = 'fx-nh'; d.textContent = t; return d; };
 
-  const closeMenu = () => {
-    if (openMenuPath) {
-      openMenuPath = null;
-      root.querySelectorAll('.wm-row-menu').forEach((m) => { m.hidden = true; });
-    }
-  };
-  root.addEventListener('click', (e) => {
-    if (!e.target.closest('.wm-more-wrap')) closeMenu();
-  });
-
-  function renderEntry(entry, depth, state, touchedMap) {
-    const isDir = entry.type === 'dir';
-    const isExpanded = isDir && state.expandedDirs.has(entry.path);
-    const isActive = !isDir && state.activePath === entry.path;
-    const touched = !isDir ? touchedMap.get(entry.path) : null;
-
+  function item({ depth = 0, active = false, icon, name, onClick, chev, onChev, badge, dot, title }) {
     const row = document.createElement('div');
-    row.className = `wm-tree-row${isActive ? ' active' : ''}`;
-    row.style.paddingLeft = `${10 + depth * 14}px`;
-
+    row.className = `fx-ni${active ? ' on' : ''}`;
+    row.style.paddingLeft = `${8 + depth * 16}px`;
+    if (title) row.title = title;
+    const c = document.createElement('button');
+    c.type = 'button';
+    c.className = `fx-ni-chev${chev === undefined ? ' none' : ''}${chev ? ' open' : ''}`;
+    c.innerHTML = ICONS.chevRight;
+    c.setAttribute('aria-label', chev ? 'Collapse' : 'Expand');
+    if (chev !== undefined) c.addEventListener('click', (e) => { e.stopPropagation(); onChev(); });
     const main = document.createElement('button');
     main.type = 'button';
-    main.className = 'wm-row-main';
-    main.addEventListener('click', () => {
-      if (isDir) onToggleDir(entry.path);
-      else onOpenFile(entry.path);
-    });
-
-    if (isDir) {
-      const chev = document.createElement('span');
-      chev.className = `wm-dir-chev${isExpanded ? ' open' : ''}`;
-      chev.innerHTML = ICONS.chevRight;
-      const ic = document.createElement('span');
-      ic.className = 'wm-folder-ic';
-      ic.innerHTML = ICONS.folder;
-      main.append(chev, ic);
-    } else {
-      const badge = getFileBadge(entry.isUpload ? entry.name : entry.path);
-      const ic = document.createElement('span');
-      ic.className = 'wm-file-badge';
-      ic.style.color = badge.color;
-      ic.textContent = badge.glyph;
-      main.append(ic);
-    }
-
-    const name = document.createElement('span');
-    name.className = 'wm-row-name';
-    name.textContent = state.query
-      ? (entry.isUpload ? `Uploads/${entry.name}` : entry.path)
-      : entry.name;
-    main.append(name);
-
-    if (entry.isUploadsRoot && Number(entry.count) > 0) {
-      const cnt = document.createElement('span');
-      cnt.className = 'wm-upload-count';
-      cnt.textContent = String(entry.count);
-      main.append(cnt);
-    }
-
-    if (touched) {
-      const dot = document.createElement('span');
-      dot.className = `wm-touched-dot ${touched.action}`;
-      dot.title = `${touched.action} by Skye`;
-      main.append(dot);
-    }
-    row.append(main);
-
-    if (!isDir) {
-      const moreWrap = document.createElement('div');
-      moreWrap.className = 'wm-more-wrap';
-      const moreBtn = document.createElement('button');
-      moreBtn.type = 'button';
-      moreBtn.className = 'wm-more-btn';
-      moreBtn.setAttribute('aria-label', `Actions for ${entry.name}`);
-      moreBtn.textContent = '···';
-
-      const menu = document.createElement('div');
-      menu.className = 'wm-row-menu';
-      menu.hidden = openMenuPath !== entry.path;
-
-      const addAct = (label, cls, fn) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = `wm-menu-item${cls ? ` ${cls}` : ''}`;
-        b.textContent = label;
-        b.addEventListener('click', (e) => {
-          e.stopPropagation();
-          closeMenu();
-          fn();
-        });
-        menu.append(b);
-      };
-      addAct('Open', '', () => onOpenFile(entry.path));
-      addAct('Copy path', '', () => onCopyPath(entry.isUpload ? `Uploads/${entry.name}` : entry.path));
-      addAct('Download', '', () => onDownload(entry.path));
-      if (entry.size) {
-        const sz = document.createElement('div');
-        sz.className = 'wm-menu-meta';
-        sz.textContent = formatBytes(entry.size);
-        menu.append(sz);
-      }
-      addAct('Delete', 'danger', () => onDelete(entry.path));
-
-      moreBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const nextOpen = openMenuPath !== entry.path;
-        closeMenu();
-        if (nextOpen) {
-          openMenuPath = entry.path;
-          menu.hidden = false;
-        }
-      });
-
-      moreWrap.append(moreBtn, menu);
-      row.append(moreWrap);
-    }
-
+    main.className = 'fx-ni-main';
+    main.addEventListener('click', onClick);
+    main.append(icon);
+    const nm = document.createElement('span');
+    nm.className = 'fx-ni-name';
+    nm.textContent = name;
+    main.append(nm);
+    if (badge) { const b = document.createElement('span'); b.className = 'fx-ni-badge'; b.textContent = badge; main.append(b); }
+    if (dot) { const d = document.createElement('span'); d.className = `fx-dot ${dot}`; main.append(d); }
+    row.append(c, main);
     return row;
   }
+  const folderIcon = () => { const s = document.createElement('span'); s.className = 'fx-ic folder'; s.innerHTML = ICONS.folder; return s; };
+  const fileIcon = (path) => { const b = getFileBadge(path); const s = document.createElement('span'); s.className = 'fx-ic file'; s.style.color = b.color; s.textContent = b.glyph; return s; };
 
-  function appendDirChildren(container, dirPath, depth, state, touchedMap) {
-    const entries = state.dirCache.get(dirPath) || [];
-    for (const entry of entries) {
-      container.append(renderEntry(entry, depth, state, touchedMap));
-      if (entry.type === 'dir' && state.expandedDirs.has(entry.path)) {
-        appendDirChildren(container, entry.path, depth + 1, state, touchedMap);
-      }
+  function walk(container, dir, depth, state) {
+    for (const e of state.dirCache.get(dir) || []) {
+      if (e.type !== 'dir') continue;
+      const open = state.expandedDirs.has(e.path);
+      container.append(item({
+        depth, active: state.cwd === e.path && !state.activePath, icon: folderIcon(), name: e.name,
+        chev: open, onChev: () => onToggleDir(e.path), onClick: () => onNavigate(e.path),
+        badge: e.isUploadsRoot && Number(e.count) > 0 ? String(e.count) : '',
+      }));
+      if (open) walk(container, e.path, depth + 1, state);
     }
   }
 
   return {
     el: root,
-    update(state, touchedList) {
-      root.innerHTML = '';
-      const touchedMap = new Map(touchedList.map((t) => [t.path, t]));
-
+    update(state, touched) {
+      root.replaceChildren();
+      if (touched.length) {
+        root.append(head('Touched in this chat'));
+        for (const t of touched.slice(0, 8)) {
+          root.append(item({
+            icon: fileIcon(t.path), name: t.path.split('/').pop(), title: t.path,
+            active: state.activePath === t.path, onClick: () => onOpenFile(t.path),
+            dot: t.action === 'write' ? 'created' : t.action === 'edit' ? 'edited' : 'read',
+          }));
+        }
+      }
+      root.append(head('Workspace'));
+      root.append(item({ active: state.cwd === '' && !state.activePath, icon: folderIcon(), name: 'All files', onClick: () => onNavigate('') }));
       if (state.loadingTree && !state.dirCache.has('')) {
-        const msg = document.createElement('div');
-        msg.className = 'wm-tree-empty';
-        msg.textContent = 'Loading files…';
-        root.append(msg);
-        return;
-      }
-
-      if (state.query) {
-        const head = document.createElement('div');
-        head.className = 'wm-tree-section';
-        head.textContent = `Search (${state.searchResults.length})`;
-        root.append(head);
-        if (state.searchResults.length === 0) {
-          const empty = document.createElement('div');
-          empty.className = 'wm-tree-empty';
-          empty.textContent = 'No matching files.';
-          root.append(empty);
-          return;
-        }
-        for (const entry of state.searchResults) {
-          root.append(renderEntry(entry, 0, state, touchedMap));
-        }
-        return;
-      }
-
-      const list = document.createElement('div');
-      list.className = 'wm-tree-list';
-      appendDirChildren(list, '', 0, state, touchedMap);
-      if (list.children.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'wm-tree-empty';
-        empty.textContent = 'Workspace is empty.';
-        list.append(empty);
-      }
-      root.append(list);
+        const m = document.createElement('div'); m.className = 'fx-note'; m.textContent = 'Loading files…'; root.append(m);
+      } else walk(root, '', 1, state);
     },
   };
 }

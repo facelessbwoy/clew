@@ -1,10 +1,8 @@
 /**
- * Chrome-style Mini Browser navigation bar. It lives inside a desktop window that already has
- * its own title bar and close button, so there is no close control here.
- * - Desktop (>=861px): one row, [< > ↻] [ address pill ] [+ [N] 📱 ☰ ···]
- * - Phone (<=860px):  one row, [<] [ address pill ] [+ [N] ···]. Forward, reload, mobile frame
- *   and Open Files move into the ··· menu (items marked .mb-menu-narrow).
- * The rounded-square `[N]` button mirrors Chrome's tab counter (Screenshot_20261217-012141).
+ * Chrome-style Browser chrome.
+ * - Desktop (>=861px): tab strip, then [< > ↻] [ omnibox ☆ ] [Files ···], then a bookmarks bar.
+ * - Phone (<=860px): [<] [ omnibox ] [N] [···]. The tab grid replaces the strip; Forward, Reload,
+ *   Mobile frame and Open Files live in the ··· menu (items marked .mb-menu-narrow).
  */
 import { ICONS } from '../../../../js/components/icons.js';
 import { listEngines } from './engines/index.js';
@@ -15,6 +13,7 @@ const MB_ICONS = {
   reload: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
   phone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg>',
   list: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+  star: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
   more: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
 };
 
@@ -32,6 +31,9 @@ export function createMiniBrowserToolbar({
   onCopyUrl,
   onRefreshPorts,
   onSelectEngine,
+  tabStrip,
+  bookmarkBar,
+  onToggleBookmark,
 }) {
   const bar = document.createElement('div');
   bar.className = 'mb-toolbar';
@@ -47,15 +49,23 @@ export function createMiniBrowserToolbar({
     return b;
   };
 
-  // Row 1 (primary Chrome bar): address pill + [+  [N]  ···]
-  const rowPrimary = document.createElement('div');
-  rowPrimary.className = 'mb-row-primary';
+  const row = document.createElement('div');
+  row.className = 'mb-row-primary';
 
-  const tabPill = document.createElement('div');
-  tabPill.className = 'mb-pill mb-tab-pill';
-  const newTabBtn = makeBtn(ICONS.plus, 'New tab', onNewTab);
-  // Phone only: back lives next to the address bar since the second row is hidden there.
+  // Phone only: back sits next to the omnibox since the nav buttons are hidden there.
   const narrowBackBtn = makeBtn(MB_ICONS.back, 'Back', onBack, 'mb-narrow-only');
+  const navBtns = document.createElement('div');
+  navBtns.className = 'mb-nav-btns';
+  const backBtn = makeBtn(MB_ICONS.back, 'Back', onBack);
+  const fwdBtn = makeBtn(MB_ICONS.forward, 'Forward', onForward);
+  const reloadBtn = makeBtn(MB_ICONS.reload, 'Reload', onReload);
+  navBtns.append(backBtn, fwdBtn, reloadBtn);
+  const starBtn = makeBtn(MB_ICONS.star, 'Bookmark this page', () => onToggleBookmark(), 'mb-star');
+  const omni = document.createElement('div');
+  omni.className = 'mb-omni';
+  omni.append(addressBar.el, starBtn);
+  const filesBtn = makeBtn(MB_ICONS.list, 'Open Files', onToggleTree, 'mb-files-btn');
+  const deviceBtn = makeBtn(MB_ICONS.phone, 'Toggle mobile frame', onToggleDevice, 'mb-device-btn');
 
   // Chrome-style rounded-square tab counter button ([1], [2], ... [11])
   const tabsBtn = document.createElement('button');
@@ -85,6 +95,7 @@ export function createMiniBrowserToolbar({
   let hasActiveUrl = false;
   let canForwardNow = false;
   let deviceIsMobile = false;
+  let bookmarkedNow = false;
 
   const closeMore = () => { moreMenu.hidden = true; };
   if (typeof document !== 'undefined') {
@@ -109,10 +120,12 @@ export function createMiniBrowserToolbar({
 
   function renderMoreMenu(engineId) {
     moreMenu.innerHTML = '';
+    addMenuItem('New tab', onNewTab, { narrow: true });
     addMenuItem('Forward', onForward, { narrow: true, disabled: !canForwardNow });
     addMenuItem('Reload', onReload, { narrow: true, disabled: !hasActiveUrl });
     addMenuItem(`${deviceIsMobile ? '● ' : ''}Mobile frame`, onToggleDevice, { narrow: true });
     addMenuItem('Open Files', onToggleTree, { narrow: true });
+    addMenuItem(bookmarkedNow ? 'Remove bookmark' : 'Bookmark this page', onToggleBookmark, { disabled: !hasActiveUrl });
     addMenuItem('New file in workspace', onNewFile);
     addMenuItem('Open in new tab', onOpenExternal, { disabled: !hasActiveUrl });
     addMenuItem('Copy preview URL', onCopyUrl, { disabled: !hasActiveUrl });
@@ -136,33 +149,16 @@ export function createMiniBrowserToolbar({
   }
 
   moreWrap.append(moreBtn, moreMenu);
-  tabPill.append(newTabBtn, tabsBtn, moreWrap);
-  rowPrimary.append(narrowBackBtn, addressBar.el, tabPill);
-
-  // Row 2 (nav & layout controls): [<  >  ↻]  ...  [📱  ☰  ▭]
-  const rowSecondary = document.createElement('div');
-  rowSecondary.className = 'mb-row-secondary';
-
-  const navPill = document.createElement('div');
-  navPill.className = 'mb-pill mb-nav-pill';
-  const backBtn = makeBtn(MB_ICONS.back, 'Back', onBack);
-  const fwdBtn = makeBtn(MB_ICONS.forward, 'Forward', onForward);
-  const reloadBtn = makeBtn(MB_ICONS.reload, 'Reload preview', onReload);
-  navPill.append(backBtn, fwdBtn, reloadBtn);
-
-  const utilPill = document.createElement('div');
-  utilPill.className = 'mb-pill mb-util-pill';
-  const deviceBtn = makeBtn(MB_ICONS.phone, 'Toggle mobile frame', onToggleDevice);
-  const filesBtn = makeBtn(MB_ICONS.list, 'Open Files', onToggleTree);
-  utilPill.append(deviceBtn, filesBtn);
-
-  rowSecondary.append(navPill, utilPill);
-  bar.append(rowSecondary, rowPrimary);
+  row.append(narrowBackBtn, navBtns, omni, deviceBtn, filesBtn, tabsBtn, moreWrap);
+  bar.append(tabStrip.el, row, bookmarkBar.el);
 
   return {
     el: bar,
-    update({ canBack, canForward, deviceMode, engineId, hasUrl, tabCount = 1, tabsOpen = false }) {
+    update({ canBack, canForward, deviceMode, engineId, hasUrl, tabCount = 1, tabsOpen = false, bookmarked = false }) {
       backBtn.disabled = !canBack;
+      starBtn.classList.toggle('on', Boolean(bookmarked));
+      starBtn.disabled = !hasUrl;
+      starBtn.title = bookmarked ? 'Remove bookmark' : 'Bookmark this page';
       narrowBackBtn.disabled = !canBack;
       canForwardNow = Boolean(canForward);
       deviceIsMobile = deviceMode === 'mobile';
@@ -174,6 +170,7 @@ export function createMiniBrowserToolbar({
       tabsBtn.setAttribute('aria-label', `${tabCount} open tab${tabCount === 1 ? '' : 's'} — manage tabs`);
       currentEngineId = engineId || 'iframe';
       hasActiveUrl = Boolean(hasUrl);
+      bookmarkedNow = Boolean(bookmarked);
     },
   };
 }

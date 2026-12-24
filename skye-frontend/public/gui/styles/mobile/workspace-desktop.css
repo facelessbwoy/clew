@@ -28,10 +28,3 @@
 @media (max-width: 480px) {
   .wd-clock { display: none; }
 }
-
-/* Browser app: one toolbar row on phones. Forward, reload, mobile frame and Open Files move into the ··· menu. */
-.wd-app-browser .mb-row-secondary { display: none; }
-.wd-app-browser .mb-toolbar { gap: 0; padding: 8px 10px; }
-.wd-app-browser .mb-narrow-only { display: inline-flex; flex: none; }
-.wd-app-browser .mb-menu-narrow { display: block; }
-.wd-app-browser .mb-more-menu { right: 0; max-width: calc(100vw - 32px); }
