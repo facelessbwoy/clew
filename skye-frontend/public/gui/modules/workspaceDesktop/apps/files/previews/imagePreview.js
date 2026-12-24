@@ -4,7 +4,7 @@
  * Includes zoom controls (− / Fit / 100% / +), dimensions readout, transparency checkerboard,
  * and safe Open/Download actions.
  */
-import { formatBytes } from './fileIcons.js';
+import { formatBytes } from '../../../services/fileIcons.js';
 
 export function createImagePreview({ src, name, size = 0 }) {
   const wrap = document.createElement('div');

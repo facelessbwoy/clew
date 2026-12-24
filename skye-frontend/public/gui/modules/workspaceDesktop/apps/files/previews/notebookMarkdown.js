@@ -5,7 +5,7 @@
  * with syntax highlighting + Copy button, LaTeX math styling ($..$ / $$..$$),
  * strikethrough, safe links, and notebook `attachment:<name>` images.
  */
-import { highlightCode } from '../../../js/components/syntax.js';
+import { highlightCode } from '../../../../../js/components/syntax.js';
 
 function esc(str) {
   return String(str || '')

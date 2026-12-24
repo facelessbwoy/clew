@@ -3,8 +3,8 @@
  * Toggle between clean read-only highlighted lines (Screenshot_20261217-004025)
  * and direct editable textarea with Ctrl/Cmd+S save support.
  */
-import { highlightCode } from '../../js/components/syntax.js';
-import { langFromPath } from './helpers/fileIcons.js';
+import { highlightCode } from '../../../../js/components/syntax.js';
+import { langFromPath } from '../../services/fileIcons.js';
 
 export function createEditor({ onChange, onSave }) {
   const wrap = document.createElement('div');

@@ -8,7 +8,7 @@
  *
  * Adding an app = one folder under apps/ exporting a mount(body, ctx) function + one registerApp line below.
  */
-import { getTouchedFiles } from '../workspaceManager/helpers/touchedFiles.js';
+import { getTouchedFiles } from './services/touchedFiles.js';
 import { mountBrowserApp } from './apps/browser/index.js';
 import { mountFilesApp } from './apps/files/index.js';
 import { createBus } from './core/bus.js';
@@ -23,8 +23,8 @@ import { createWindowManager } from './core/windowManager.js';
 const isHtmlPath = (p) => /\.html?$/i.test(String(p || ''));
 
 export function mountWorkspaceDesktop(root, { getState, onClose }) {
-  registerApp({ id: 'files', title: 'Files', icon: WD_ICONS.files, width: 820, height: 560, mount: mountFilesApp });
-  registerApp({ id: 'browser', title: 'Browser', icon: WD_ICONS.browser, width: 900, height: 580, mount: mountBrowserApp });
+  registerApp({ id: 'files', title: 'Files', icon: WD_ICONS.files, width: 1040, height: 640, mount: mountFilesApp });
+  registerApp({ id: 'browser', title: 'Browser', icon: WD_ICONS.browser, width: 1040, height: 640, mount: mountBrowserApp });
 
   const bus = createBus();
   let htmlFilesProvider = null;

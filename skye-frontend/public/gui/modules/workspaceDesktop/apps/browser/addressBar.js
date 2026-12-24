@@ -3,7 +3,7 @@
  * Accepts workspace file paths (`docs/index.html`), port shortcuts (`:5173`, `localhost:8000`),
  * or full URLs (`https://...`), and surfaces detected running servers cleanly.
  */
-import { listRunningPorts } from '../api.js';
+import { listRunningPorts } from '../../services/api.js';
 
 export function createAddressBar({ onSubmit, getHtmlFiles }) {
   const wrap = document.createElement('div');
@@ -20,7 +20,7 @@ export function createAddressBar({ onSubmit, getHtmlFiles }) {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'mb-addr-input';
-  input.placeholder = 'localhost:5173 or file.html';
+  input.placeholder = 'Search or enter address';
   input.setAttribute('aria-label', 'Preview URL or file path');
   input.setAttribute('autocomplete', 'off');
   input.setAttribute('spellcheck', 'false');

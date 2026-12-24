@@ -3,7 +3,7 @@
  * Renders high-DPI <canvas> pages directly inside Workspace Manager on BOTH mobile
  * and desktop browsers (no iframe/mobile "Open in PDF reader" fallback).
  */
-import { formatBytes } from './fileIcons.js';
+import { formatBytes } from '../../../services/fileIcons.js';
 
 let pdfjsLibPromise = null;
 

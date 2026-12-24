@@ -43,14 +43,13 @@ skye-frontend/public/gui/
 └── modules/
     ├── fileUploads/             # Strict validator, canvas image prep, resilient multipart/fetch
     │                            # API (buffer + retry + fallback), chips, camera/file/drop/paste
-    ├── workspaceDesktop/        # Windows 11 style desktop shell (drop-in for the old viewer overlay):
+    ├── workspaceDesktop/        # Windows 11 style workspace desktop (replaces the old viewer overlay)
     │   ├── index.js             #   mountWorkspaceDesktop(root, {getState,onClose}) → setOpen/refresh/openFile/openUpload/openBrowser
-    │   ├── core/                #   registry, windowManager (drag/resize/snap), desktopIcons, taskbar, startMenu, bus
-    │   └── apps/{files,browser}/#   one folder per app: mount(body, ctx) + one registerApp line in index.js
-    ├── workspaceManager/        # File tree, pill tabs, editor, toolbar, preview router,
-    │   └── helpers/             # uploadsFolder, imagePreview, pdfPreview (local pdfjs-dist),
-    │                            # notebookPreview (.ipynb), documentCard, fileIcons, api,
-    │                            # touchedFiles, miniBrowser/
+    │   ├── core/                #   registry, windowManager (drag/resize/snap), desktopIcons, taskbar, startMenu, bus, dom, icons
+    │   ├── services/            #   shared by apps and shell: api.js (/api/workspace/*), fileIcons.js, touchedFiles.js
+    │   └── apps/                #   one folder per app; an app is mount(body, ctx) + one registerApp line in index.js
+    │       ├── files/           #     index.js, toolbar (address + command bar), list (details/grid), previewPane, fileTree (nav pane), fileTabs, editor, preview, uploadsFolder, previews/ (image, pdf, notebook, document)
+    │       └── browser/         #     index.js (app), miniBrowser.js, tabStrip, bookmarks, bookmarkBar, tabs, history, addressBar, toolbar, viewport (new-tab page), tabOverview, engines/ (iframe, scramjet)
     ├── pluginsManager/          # Plugins, Marketplaces & MCP Connectors UI
     ├── notifications/           # Browser notification manager — one file per category
     │                            # (finished.js, permission.js) + fire-time gating/index

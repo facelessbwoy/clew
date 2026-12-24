@@ -1,15 +1,18 @@
 /**
- * In-app Workspace Mini Browser (`modules/workspaceManager/helpers/miniBrowser/`).
+ * In-app Mini Browser (`modules/workspaceDesktop/apps/browser/`).
  * Chrome-style multi-tab navigation bar + rounded-square `[N]` tab counter + Tab Grid Overview.
  * Each tab keeps its own history, URL, title, and live engine mount (ready for Scramjet).
  */
-import { getPreviewFileUrl, getPreviewPortUrl } from '../api.js';
+import { getPreviewFileUrl, getPreviewPortUrl } from '../../services/api.js';
 import { createAddressBar } from './addressBar.js';
 import { createEngine } from './engines/index.js';
 import { createTabOverview } from './tabOverview.js';
 import { createTabManager } from './tabs.js';
 import { createMiniBrowserToolbar } from './toolbar.js';
 import { createViewport } from './viewport.js';
+import { bookmarks } from './bookmarks.js';
+import { createBookmarkBar } from './bookmarkBar.js';
+import { createTabStrip } from './tabStrip.js';
 
 export function resolvePreviewTarget(rawInput) {
   const raw = String(rawInput || '').trim();
@@ -44,7 +47,7 @@ export function resolvePreviewTarget(rawInput) {
   return { raw: cleanRel, title, url: getPreviewFileUrl(cleanRel), kind: 'file' };
 }
 
-export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFiles, onStatus } = {}) {
+export function mountMiniBrowser({ onNewFile, onToggleTree, getHtmlFiles, onStatus, onTitle } = {}) {
   const root = document.createElement('div');
   root.className = 'mb-root';
 
@@ -60,6 +63,8 @@ export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFile
   const syncUi = () => {
     const active = tabManager.getActive();
     tabOverview.update(tabManager.getAll(), active ? active.id : null);
+    tabStrip.update(tabManager.getAll(), active ? active.id : null);
+    bookmarkBar.update(bookmarks.list());
     toolbar.update({
       canBack: Boolean(active && active.history.canBack()),
       canForward: Boolean(active && active.history.canForward()),
@@ -69,6 +74,7 @@ export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFile
       hasUrl: Boolean(active && active.url),
       tabCount: tabManager.getCount(),
       tabsOpen: tabOverview.isOpen(),
+      bookmarked: Boolean(active && active.url && bookmarks.has(active.raw)),
     });
   };
 
@@ -97,9 +103,10 @@ export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFile
   const renderActiveTab = () => {
     const active = tabManager.getActive();
     if (!active) return;
+    if (typeof onTitle === 'function') onTitle(active.url ? (active.title || active.raw || 'Browser') : 'New tab');
     if (!active.url) {
       addressBar.setDisplay('', 'idle');
-      viewport.showEmpty({ ports: addressBar.getPorts(), htmlFiles: getHtmlFiles ? getHtmlFiles() : [] });
+      viewport.showEmpty({ ports: addressBar.getPorts(), htmlFiles: getHtmlFiles ? getHtmlFiles() : [], bookmarks: bookmarks.list() });
     } else {
       addressBar.setDisplay(active.raw, active.status || 'loading');
       viewport.showTabMount(active.mountEl);
@@ -184,7 +191,7 @@ export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFile
     const ports = await addressBar.refreshPorts();
     const active = tabManager.getActive();
     if (active && !active.url) {
-      viewport.showEmpty({ ports, htmlFiles: getHtmlFiles ? getHtmlFiles() : [] });
+      viewport.showEmpty({ ports, htmlFiles: getHtmlFiles ? getHtmlFiles() : [], bookmarks: bookmarks.list() });
     }
     return ports;
   };
@@ -197,6 +204,7 @@ export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFile
   const viewport = createViewport({
     onPickPort: (port) => openTarget(`localhost:${port}`),
     onPickFile: (rel) => openTarget(rel),
+    onPickTarget: (raw) => openTarget(raw),
     onRefreshPorts: () => refreshPorts(),
   });
 
@@ -210,8 +218,28 @@ export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFile
     },
   });
 
+  const tabStrip = createTabStrip({
+    onSelect: (id) => switchToTab(id),
+    onClose: (id) => closeTabById(id),
+    onNew: () => createNewTab({ activate: true }),
+  });
+
+  const bookmarkBar = createBookmarkBar({
+    onOpen: (raw, { newTab } = {}) => openTarget(raw, { newTab }),
+    onRemove: (raw) => { bookmarks.remove(raw); syncUi(); },
+  });
+
   const toolbar = createMiniBrowserToolbar({
     addressBar,
+    tabStrip,
+    bookmarkBar,
+    onToggleBookmark: () => {
+      const active = tabManager.getActive();
+      if (!active || !active.url) return;
+      const on = bookmarks.toggle(active.raw, active.title);
+      notify(on ? 'Bookmark added' : 'Bookmark removed');
+      renderActiveTab();
+    },
     onBack: () => {
       const active = tabManager.getActive();
       const prev = active && active.history.back();
@@ -260,10 +288,6 @@ export function mountMiniBrowser({ onNewFile, onToggleTree, onClose, getHtmlFile
         if (tab.url) tab.engine.navigate(tab.url);
       }
       renderActiveTab();
-    },
-    onClose: () => {
-      tabOverview.setOpen(false);
-      if (onClose) onClose();
     },
   });
 
