@@ -5,6 +5,32 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#104`). Dates in
 
 ## [Unreleased] — 2026-12-23
 
+### Changed (Blank Box: No Repo Sync, Data Template, Remote File Tools — PR #106)
+
+- **Blank box**: the sandbox is now empty — `syncWorkspace` (and its walker,
+  `EXCLUDE` list, `maxSync*` caps) is deleted. All commands run from
+  `/home/user/skye`; the host project is never synced, so multiple users/chats
+  never see each other's files.
+- **Data template** `skye-data` (auto-built once from `templateSpec.ts` via the
+  existing `E2B_API_KEY` — no new env var): python 3.11 + ripgrep, tesseract
+  OCR, ghostscript, qpdf, poppler, pandoc, pandas/openpyxl/xlsxwriter, pymupdf/
+  pypdf/pdfplumber, python-docx/pptx, matplotlib, weasyprint. Override with
+  `SKYE_SANDBOX_TEMPLATE`. Failures tagged `[remoteSandbox:template]`.
+- **File tools route to the sandbox**: Read/Write/Edit/Notebook/Glob/Grep
+  resolve through `pathPolicy.ts` (relative→sandbox cwd, workspace-allowed,
+  uploads mapped, host paths rejected with `SandboxIsolationError`); content
+  IO uses the e2b Filesystem via `fs.ts` (`getToolFs`); Grep/Glob run `rg`
+  inside the box; PDFs/notebooks materialize to a temp file for the existing
+  pipelines. Async twins replace sync reads/writes; file-history/LSP/IDE
+  hooks are skipped in remote mode.
+- **Uploads** are pushed into `<workspaceRoot>/uploads/` (one-way, capped);
+  writes mirror best-effort to git-ignored `skye-workspace/` for the user's
+  Workspace Manager.
+- Exec cwd: tracked sandbox `pwd()` when under the workspace (Shell
+  `onCwdAfter` bypasses host realpath/session-env/hooks for sandbox paths).
+
+
+
 ### Fixed (E2B Egress Policy 400 — PR #104)
 - **`[remoteSandbox:create] 400: When specifying allowed domains in allow
   out, you must include 'ALL_TRAFFIC' in deny out to block all other

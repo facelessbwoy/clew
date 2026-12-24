@@ -8,9 +8,22 @@ import {
   suggestPathUnderCwd,
 } from '../../utils/file.js'
 import { getFsImplementation } from '../../utils/fsOperations.js'
-import { glob } from '../../utils/glob.js'
+import { extractGlobBaseDirectory, glob } from '../../utils/glob.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import { expandPath, toRelativePath } from '../../utils/path.js'
+import {
+  getToolFs,
+  getFileModTimeAsync,
+  materializeToolFile,
+  readFileWithMetadataAsync,
+  remoteFileMode,
+  remoteGlobFiles,
+  remoteRipGrep,
+  resolveToolPath,
+  toolCwd,
+  writeToolContentAsync,
+} from '../../remoteSandbox/fs.js'
+import { isAbsolute } from 'path'
 import { checkReadPermissionForTool } from '../../utils/permissions/filesystem.js'
 import type { PermissionDecision } from '../../utils/permissions/PermissionResult.js'
 import { matchWildcardPattern } from '../../utils/permissions/shellRuleMatching.js'
@@ -86,7 +99,7 @@ export const GlobTool = buildTool({
     return { isSearch: true, isRead: false }
   },
   getPath({ path }): string {
-    return path ? expandPath(path) : getCwd()
+    return path ? resolveToolPath(path) : toolCwd()
   },
   async preparePermissionMatcher({ pattern }) {
     return rulePattern => matchWildcardPattern(rulePattern, pattern)
@@ -94,8 +107,8 @@ export const GlobTool = buildTool({
   async validateInput({ path }): Promise<ValidationResult> {
     // If path is provided, validate that it exists and is a directory
     if (path) {
-      const fs = getFsImplementation()
-      const absolutePath = expandPath(path)
+      const fs = getToolFs()
+      const absolutePath = resolveToolPath(path)
 
       // SECURITY: Skip filesystem operations for UNC paths to prevent NTLM credential leaks.
       if (absolutePath.startsWith('\\\\') || absolutePath.startsWith('//')) {
@@ -155,13 +168,34 @@ export const GlobTool = buildTool({
     const start = Date.now()
     const appState = getAppState()
     const limit = globLimits?.maxResults ?? 100
-    const { files, truncated } = await glob(
-      input.pattern,
-      GlobTool.getPath(input),
-      { limit, offset: 0 },
-      abortController.signal,
-      appState.toolPermissionContext,
-    )
+    let files: string[]
+    let truncated: boolean
+    if (remoteFileMode()) {
+      // Blank box: rg runs INSIDE the sandbox (host rg can't see it).
+      let searchDir = GlobTool.getPath(input)
+      let searchPattern = input.pattern
+      if (isAbsolute(searchPattern)) {
+        const { baseDir, relativePattern } = extractGlobBaseDirectory(searchPattern)
+        if (baseDir) {
+          searchDir = baseDir
+          searchPattern = relativePattern
+        }
+      }
+      ;({ files, truncated } = await remoteGlobFiles(
+        searchPattern,
+        searchDir,
+        limit,
+        abortController.signal,
+      ))
+    } else {
+      ;({ files, truncated } = await glob(
+        input.pattern,
+        GlobTool.getPath(input),
+        { limit, offset: 0 },
+        abortController.signal,
+        appState.toolPermissionContext,
+      ))
+    }
     // Relativize paths under cwd to save tokens (same as GrepTool)
     const filenames = files.map(toRelativePath)
     const output: Output = {

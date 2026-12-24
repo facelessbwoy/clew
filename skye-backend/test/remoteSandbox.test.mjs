@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Remote sandbox unit tests (PR #102) — pure logic only.
+ * Remote sandbox unit tests (PRs #102–#106) — pure logic only.
  *
  * Covers manifest shape, network policy resolution + host matching,
  * package spec parsing/command building, and the enable predicate.
@@ -29,18 +29,31 @@ import {
   parsePackageSpecs,
 } from '../src/remoteSandbox/preInstalledPackages.ts';
 import { isRemoteSandboxEnabled } from '../src/remoteSandbox/provider.ts';
+import {
+  SandboxIsolationError,
+  isSandboxWorkspacePath,
+  resolveSandboxPath,
+} from '../src/remoteSandbox/pathPolicy.ts';
+import {
+  DATA_TEMPLATE_DOCKERFILE,
+  DATA_TEMPLATE_NAME,
+  DATA_TEMPLATE_REQUIRED_PACKAGES,
+} from '../src/remoteSandbox/templateSpec.ts';
 
 // ── manifest ───────────────────────────────────────────────────────────────
 
 test('manifest: defaults describe a bash login sandbox with sane caps', () => {
   assert.equal(DEFAULT_MANIFEST.provider, 'e2b');
-  assert.equal(DEFAULT_MANIFEST.template, 'base');
+  assert.equal(DEFAULT_MANIFEST.template, 'skye-data');
   assert.deepEqual([...DEFAULT_MANIFEST.shell], ['/bin/bash', '-l', '-c']);
   assert.equal(DEFAULT_MANIFEST.idleTimeoutMs, 15 * 60 * 1000);
-  assert.ok(DEFAULT_MANIFEST.maxSyncFiles > 0);
-  assert.ok(DEFAULT_MANIFEST.maxSyncBytes > 0);
-  assert.ok(DEFAULT_MANIFEST.maxSyncFileBytes > 0);
-  assert.ok(DEFAULT_MANIFEST.maxSyncFileBytes <= DEFAULT_MANIFEST.maxSyncBytes);
+  // Blank box: fixed workspace + upload caps (no project sync at all).
+  assert.equal(DEFAULT_MANIFEST.workspaceRoot, '/home/user/skye');
+  assert.equal(DEFAULT_MANIFEST.uploadsSubdir, 'uploads');
+  assert.ok(DEFAULT_MANIFEST.maxUploadFiles > 0);
+  assert.ok(DEFAULT_MANIFEST.maxUploadBytes > 0);
+  assert.ok(/blank[- ]box/i.test(DEFAULT_MANIFEST.description));
+  assert.equal(DEFAULT_MANIFEST.shell[0], '/bin/bash');
 });
 
 test('manifest: getManifest honors SKYE_SANDBOX_TEMPLATE, falls back to default', () => {
@@ -48,9 +61,9 @@ test('manifest: getManifest honors SKYE_SANDBOX_TEMPLATE, falls back to default'
   assert.equal(custom.template, 'my-template');
   assert.equal(custom.provider, DEFAULT_MANIFEST.provider);
   const fallback = getManifest({});
-  assert.equal(fallback.template, 'base');
+  assert.equal(fallback.template, 'skye-data');
   const blank = getManifest({ SKYE_SANDBOX_TEMPLATE: '   ' });
-  assert.equal(blank.template, 'base');
+  assert.equal(blank.template, 'skye-data');
 });
 
 // ── network policy ─────────────────────────────────────────────────────────
@@ -181,4 +194,78 @@ test('provider: remote layer is enabled only with a key (or forced)', () => {
     isRemoteSandboxEnabled({ E2B_API_KEY: 'k', SKYE_REMOTE_SANDBOX: 'OFF' }),
     false,
   );
+});
+
+// ── blank-box path policy (PR #106) ────────────────────────────────────────
+
+const POLICY = {
+  toolCwd: '/home/user/skye',
+  workspaceRoot: '/home/user/skye',
+  uploadRoot: '/data/uploads',
+  uploadsSubdir: 'uploads',
+};
+
+test('pathPolicy: relative paths resolve against the sandbox cwd', () => {
+  assert.equal(
+    resolveSandboxPath('reports/a.pdf', POLICY),
+    '/home/user/skye/reports/a.pdf',
+  );
+  assert.equal(resolveSandboxPath('./x.md', POLICY), '/home/user/skye/x.md');
+  assert.equal(resolveSandboxPath('..', POLICY), '/home/user');
+});
+
+test('pathPolicy: workspace absolute paths are allowed', () => {
+  assert.equal(
+    resolveSandboxPath('/home/user/skye/deep/f.txt', POLICY),
+    '/home/user/skye/deep/f.txt',
+  );
+  assert.ok(isSandboxWorkspacePath('/home/user/skye', POLICY.workspaceRoot));
+  assert.ok(!isSandboxWorkspacePath('/etc', POLICY.workspaceRoot));
+});
+
+test('pathPolicy: uploads map into workspace/uploads', () => {
+  assert.equal(
+    resolveSandboxPath('/data/uploads/report.pdf', POLICY),
+    '/home/user/skye/uploads/report.pdf',
+  );
+});
+
+test('pathPolicy: host/project paths throw SandboxIsolationError', () => {
+  assert.throws(
+    () => resolveSandboxPath('/home/user/clew/package.json', POLICY),
+    SandboxIsolationError,
+  );
+  assert.throws(
+    () => resolveSandboxPath('/etc/passwd', POLICY),
+    SandboxIsolationError,
+  );
+});
+
+test('pathPolicy: tilde expands to the sandbox cwd (tool home = workspace)', () => {
+  assert.equal(
+    resolveSandboxPath('~/notes.md', POLICY),
+    '/home/user/skye/notes.md',
+  );
+  assert.equal(resolveSandboxPath('~', POLICY), '/home/user/skye');
+});
+
+// ── data template (PR #106) ────────────────────────────────────────────────
+
+test('templateSpec: default name + docker base are stable', () => {
+  assert.equal(DATA_TEMPLATE_NAME, 'skye-data');
+  assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('FROM python:3.11-slim'));
+  assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('WORKDIR /home/user/skye'));
+});
+
+test('templateSpec: every required data package is in the Dockerfile', () => {
+  for (const pkg of DATA_TEMPLATE_REQUIRED_PACKAGES) {
+    assert.ok(
+      DATA_TEMPLATE_DOCKERFILE.includes(pkg),
+      `Dockerfile missing required package: ${pkg}`,
+    );
+  }
+  // OCR + PDF extraction tools are hard requirements of the data stack.
+  assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('tesseract-ocr'));
+  assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('poppler-utils'));
+  assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('pymupdf'));
 });

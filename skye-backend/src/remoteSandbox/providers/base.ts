@@ -30,16 +30,26 @@ export type RemoteExecResult = {
   cwdAfter?: string
 }
 
-export type RemoteSyncResult = {
-  written: number
-  skipped: number
-  truncated: boolean
+/**
+ * Minimal file API surfaced to fs.ts (blank-box file tools). Structural —
+ * matches e2b Filesystem read/write/list/makeDir/rename/remove/exists.
+ */
+export interface RemoteSandboxFiles {
+  read(path: string, opts: { format: 'text' }): Promise<string>
+  read(path: string, opts: { format: 'bytes' }): Promise<Uint8Array>
+  write(path: string, content: string): Promise<unknown>
+  write(files: { path: string; data: Uint8Array }[]): Promise<unknown>
+  list(path: string): Promise<unknown[]>
+  makeDir(path: string): Promise<unknown>
+  rename(oldPath: string, newPath: string): Promise<unknown>
+  remove(path: string): Promise<unknown>
+  exists(path: string): Promise<boolean>
 }
 
 export interface RemoteSandboxHandle {
   readonly id: string
+  readonly files: RemoteSandboxFiles
   exec(params: RemoteExecParams): Promise<RemoteExecResult>
-  syncWorkspace(root: string): Promise<RemoteSyncResult>
   refreshIdleTimeout(timeoutMs: number): Promise<void>
   destroy(): Promise<void>
 }

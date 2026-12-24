@@ -43,6 +43,18 @@ import {
 import { logError } from '../../utils/log.js'
 import { expandPath } from '../../utils/path.js'
 import {
+  getToolFs,
+  getFileModTimeAsync,
+  materializeToolFile,
+  readFileWithMetadataAsync,
+  remoteFileMode,
+  remoteGlobFiles,
+  remoteRipGrep,
+  resolveToolPath,
+  toolCwd,
+  writeToolContentAsync,
+} from '../../remoteSandbox/fs.js'
+import {
   checkWritePermissionForTool,
   matchingRuleForInput,
 } from '../../utils/permissions/filesystem.js'
@@ -116,7 +128,7 @@ export const FileEditTool = buildTool({
     // hooks.mdx documents file_path as absolute; expand so hook allowlists
     // can't be bypassed via ~ or relative paths.
     if (typeof input.file_path === 'string') {
-      input.file_path = expandPath(input.file_path)
+      input.file_path = resolveToolPath(input.file_path)
     }
   },
   async preparePermissionMatcher({ file_path }) {
@@ -136,9 +148,8 @@ export const FileEditTool = buildTool({
   renderToolUseErrorMessage,
   async validateInput(input: FileEditInput, toolUseContext: ToolUseContext) {
     const { file_path, old_string, new_string, replace_all = false } = input
-    // Use expandPath for consistent path normalization (especially on Windows
-    // where "/" vs "\" can cause readFileState lookup mismatches)
-    const fullFilePath = expandPath(file_path)
+    // Path normalization (remote mode resolves against the sandbox cwd)
+    const fullFilePath = resolveToolPath(file_path)
 
     // Reject edits to team memory files that introduce secrets
     const secretError = checkTeamMemSecrets(fullFilePath, new_string)
@@ -180,7 +191,7 @@ export const FileEditTool = buildTool({
       return { result: true }
     }
 
-    const fs = getFsImplementation()
+    const fs = getToolFs()
 
     // Prevent OOM on multi-GB files.
     try {
@@ -288,7 +299,7 @@ export const FileEditTool = buildTool({
 
     // Check if file exists and get its last modified time
     if (readTimestamp) {
-      const lastWriteTime = getFileModificationTime(fullFilePath)
+      const lastWriteTime = await getFileModTimeAsync(fullFilePath)
       if (lastWriteTime > readTimestamp.timestamp) {
         // Timestamp indicates modification, but on Windows timestamps can change
         // without content changes (cloud sync, antivirus, etc.). For full reads,
@@ -398,8 +409,8 @@ export const FileEditTool = buildTool({
     const { file_path, old_string, new_string, replace_all = false } = input
 
     // 1. Get current state
-    const fs = getFsImplementation()
-    const absoluteFilePath = expandPath(file_path)
+    const fs = getToolFs()
+    const absoluteFilePath = resolveToolPath(file_path)
 
     // Discover skills from this file's path (fire-and-forget, non-blocking)
     // Skip in simple mode - no skills available
@@ -428,7 +439,7 @@ export const FileEditTool = buildTool({
     // These awaits must stay OUTSIDE the critical section below — a yield between
     // the staleness check and writeTextContent lets concurrent edits interleave.
     await fs.mkdir(dirname(absoluteFilePath))
-    if (fileHistoryEnabled()) {
+    if (fileHistoryEnabled() && !remoteFileMode()) {
       // Backup captures pre-edit content — safe to call before the staleness
       // check (idempotent v1 backup keyed on content hash; if staleness fails
       // later we just have an unused backup, not corrupt state).
@@ -446,10 +457,10 @@ export const FileEditTool = buildTool({
       fileExists,
       encoding,
       lineEndings: endings,
-    } = readFileForEdit(absoluteFilePath)
+    } = await readFileForEditAsync(absoluteFilePath)
 
     if (fileExists) {
-      const lastWriteTime = getFileModificationTime(absoluteFilePath)
+      const lastWriteTime = await getFileModTimeAsync(absoluteFilePath)
       const lastRead = readFileState.get(absoluteFilePath)
       if (!lastRead || lastWriteTime > lastRead.timestamp) {
         // Timestamp indicates modification, but on Windows timestamps can change
@@ -488,7 +499,7 @@ export const FileEditTool = buildTool({
     })
 
     // 5. Write to disk
-    writeTextContent(absoluteFilePath, updatedFile, encoding, endings)
+    await writeToolContentAsync(absoluteFilePath, updatedFile, encoding, endings)
 
     // Notify LSP servers about file modification (didChange) and save (didSave)
     const lspManager = getLspServerManager()
@@ -519,7 +530,7 @@ export const FileEditTool = buildTool({
     // 6. Update read timestamp, to invalidate stale writes
     readFileState.set(absoluteFilePath, {
       content: updatedFile,
-      timestamp: getFileModificationTime(absoluteFilePath),
+      timestamp: await getFileModTimeAsync(absoluteFilePath),
       offset: undefined,
       limit: undefined,
     })
@@ -596,15 +607,14 @@ export const FileEditTool = buildTool({
 
 // --
 
-function readFileForEdit(absoluteFilePath: string): {
+async function readFileForEditAsync(absoluteFilePath: string): Promise<{
   content: string
   fileExists: boolean
   encoding: BufferEncoding
   lineEndings: LineEndingType
-} {
+}> {
   try {
-    // eslint-disable-next-line custom-rules/no-sync-fs
-    const meta = readFileSyncWithMetadata(absoluteFilePath)
+    const meta = await readFileWithMetadataAsync(absoluteFilePath)
     return {
       content: meta.content,
       fileExists: true,

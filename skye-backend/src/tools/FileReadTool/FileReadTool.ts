@@ -58,6 +58,18 @@ import {
   readNotebook,
 } from '../../utils/notebook.js'
 import { expandPath } from '../../utils/path.js'
+import {
+  getToolFs,
+  getFileModTimeAsync,
+  materializeToolFile,
+  readFileWithMetadataAsync,
+  remoteFileMode,
+  remoteGlobFiles,
+  remoteRipGrep,
+  resolveToolPath,
+  toolCwd,
+  writeToolContentAsync,
+} from '../../remoteSandbox/fs.js'
 import { extractPDFPages, getPDFPageCount, readPDF } from '../../utils/pdf.js'
 import {
   isPDFExtension,
@@ -389,7 +401,7 @@ export const FileReadTool = buildTool({
     // hooks.mdx documents file_path as absolute; expand so hook allowlists
     // can't be bypassed via ~ or relative paths.
     if (typeof input.file_path === 'string') {
-      input.file_path = expandPath(input.file_path)
+      input.file_path = resolveToolPath(input.file_path)
     }
   },
   async preparePermissionMatcher({ file_path }) {
@@ -440,7 +452,7 @@ export const FileReadTool = buildTool({
     }
 
     // Path expansion + deny rule check (no I/O)
-    const fullFilePath = expandPath(file_path)
+    const fullFilePath = resolveToolPath(file_path)
 
     const appState = toolUseContext.getAppState()
     const denyRule = matchingRuleForInput(
@@ -518,7 +530,7 @@ export const FileReadTool = buildTool({
     const ext = path.extname(file_path).toLowerCase().slice(1)
     // Use expandPath for consistent path normalization with FileEditTool/FileWriteTool
     // (especially handles whitespace trimming and Windows path separators)
-    const fullFilePath = expandPath(file_path)
+    const fullFilePath = resolveToolPath(file_path)
 
     // Dedup: if we've already read this exact range and the file hasn't
     // changed on disk, return a stub instead of re-sending the full content.
@@ -553,7 +565,7 @@ export const FileReadTool = buildTool({
         existingState.offset === offset && existingState.limit === limit
       if (rangeMatch) {
         try {
-          const mtimeMs = await getFileModificationTimeAsync(fullFilePath)
+          const mtimeMs = await getFileModTimeAsync(fullFilePath)
           if (mtimeMs === existingState.timestamp) {
             const analyticsExt = getFileExtensionForAnalytics(fullFilePath)
             logEvent('tengu_file_read_dedup', {
@@ -818,9 +830,12 @@ async function callInner(
   data: Output
   newMessages?: ReturnType<typeof createUserMessage>[]
 }> {
+  // Blank box: materialize sandbox files to a host temp file (identity in
+  // host mode) so the pdf/notebook/image pipelines run unmodified.
+  const sourcePath = await materializeToolFile(resolvedFilePath)
   // --- Notebook ---
   if (ext === 'ipynb') {
-    const cells = await readNotebook(resolvedFilePath)
+    const cells = await readNotebook(sourcePath)
     const cellsJson = jsonStringify(cells)
 
     const cellsJsonBytes = Buffer.byteLength(cellsJson)
@@ -838,7 +853,7 @@ async function callInner(
     await validateContentTokens(cellsJson, ext, maxTokens)
 
     // Get mtime via async stat (single call, no prior existence check)
-    const stats = await getFsImplementation().stat(resolvedFilePath)
+    const stats = await getToolFs().stat(resolvedFilePath)
     readFileState.set(fullFilePath, {
       content: cellsJson,
       timestamp: Math.floor(stats.mtimeMs),
@@ -866,7 +881,7 @@ async function callInner(
   if (IMAGE_EXTENSIONS.has(ext)) {
     // Images have their own size limits (token budget + compression) —
     // don't apply the text maxSizeBytes cap.
-    const data = await readImageWithTokenBudget(resolvedFilePath, maxTokens)
+    const data = await readImageWithTokenBudget(sourcePath, maxTokens)
     context.nestedMemoryAttachmentTriggers?.add(fullFilePath)
 
     logFileOperation({
@@ -895,7 +910,7 @@ async function callInner(
     if (pages) {
       const parsedRange = parsePDFPageRange(pages)
       const extractResult = await extractPDFPages(
-        resolvedFilePath,
+        sourcePath,
         parsedRange ?? undefined,
       )
       if (!extractResult.success) {
@@ -945,7 +960,7 @@ async function callInner(
       }
     }
 
-    const pageCount = await getPDFPageCount(resolvedFilePath)
+    const pageCount = await getPDFPageCount(sourcePath)
     if (pageCount !== null && pageCount > PDF_AT_MENTION_INLINE_THRESHOLD) {
       throw new Error(
         `This PDF has ${pageCount} pages, which is too many to read at once. ` +
@@ -954,7 +969,7 @@ async function callInner(
       )
     }
 
-    const fs = getFsImplementation()
+    const fs = getToolFs()
     const stats = await fs.stat(resolvedFilePath)
     const shouldExtractPages =
       !isPDFSupported() || stats.size > PDF_EXTRACT_SIZE_THRESHOLD
@@ -984,7 +999,7 @@ async function callInner(
       )
     }
 
-    const readResult = await readPDF(resolvedFilePath)
+    const readResult = await readPDF(sourcePath)
     if (!readResult.success) {
       throw new Error(readResult.error.message)
     }
@@ -1020,7 +1035,7 @@ async function callInner(
   const lineOffset = offset === 0 ? 0 : offset - 1
   const { content, lineCount, totalLines, totalBytes, readBytes, mtimeMs } =
     await readFileInRange(
-      resolvedFilePath,
+      sourcePath,
       lineOffset,
       limit,
       limit === undefined ? maxSizeBytes : undefined,

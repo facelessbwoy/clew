@@ -18,6 +18,18 @@ import { checkWritePermissionForTool } from '../../utils/permissions/filesystem.
 import type { PermissionDecision } from '../../utils/permissions/PermissionResult.js'
 import { jsonParse, jsonStringify } from '../../utils/slowOperations.js'
 import { NOTEBOOK_EDIT_TOOL_NAME } from './constants.js'
+import {
+  getToolFs,
+  getFileModTimeAsync,
+  materializeToolFile,
+  readFileWithMetadataAsync,
+  remoteFileMode,
+  remoteGlobFiles,
+  remoteRipGrep,
+  resolveToolPath,
+  toolCwd,
+  writeToolContentAsync,
+} from '../../remoteSandbox/fs.js'
 import { DESCRIPTION, PROMPT } from './prompt.js'
 import {
   getToolUseSummary,
@@ -177,9 +189,7 @@ export const NotebookEditTool = buildTool({
     { notebook_path, cell_type, cell_id, edit_mode = 'replace' },
     toolUseContext: ToolUseContext,
   ) {
-    const fullPath = isAbsolute(notebook_path)
-      ? notebook_path
-      : resolve(getCwd(), notebook_path)
+    const fullPath = resolveToolPath(notebook_path)
 
     // SECURITY: Skip filesystem operations for UNC paths to prevent NTLM credential leaks.
     if (fullPath.startsWith('\\\\') || fullPath.startsWith('//')) {
@@ -227,7 +237,7 @@ export const NotebookEditTool = buildTool({
         errorCode: 9,
       }
     }
-    if (getFileModificationTime(fullPath) > readTimestamp.timestamp) {
+    if ((await getFileModTimeAsync(fullPath)) > readTimestamp.timestamp) {
       return {
         result: false,
         message:
@@ -238,7 +248,7 @@ export const NotebookEditTool = buildTool({
 
     let content: string
     try {
-      content = readFileSyncWithMetadata(fullPath).content
+      content = (await readFileWithMetadataAsync(fullPath)).content
     } catch (e) {
       if (isENOENT(e)) {
         return {
@@ -304,11 +314,9 @@ export const NotebookEditTool = buildTool({
     _,
     parentMessage,
   ) {
-    const fullPath = isAbsolute(notebook_path)
-      ? notebook_path
-      : resolve(getCwd(), notebook_path)
+    const fullPath = resolveToolPath(notebook_path)
 
-    if (fileHistoryEnabled()) {
+    if (fileHistoryEnabled() && !remoteFileMode()) {
       await fileHistoryTrackEdit(
         updateFileHistoryState,
         fullPath,
@@ -322,7 +330,7 @@ export const NotebookEditTool = buildTool({
       // detectFileEncoding + readFile + detectLineEndings chain (each of
       // which redid safeResolvePath and/or a 4KB readSync).
       const { content, encoding, lineEndings } =
-        readFileSyncWithMetadata(fullPath)
+        await readFileWithMetadataAsync(fullPath)
       // Must use non-memoized jsonParse here: safeParseJSON caches by content
       // string and returns a shared object reference, but we mutate the
       // notebook in place below (cells.splice, targetCell.source = ...).
@@ -429,14 +437,14 @@ export const NotebookEditTool = buildTool({
       // Write back to file
       const IPYNB_INDENT = 1
       const updatedContent = jsonStringify(notebook, null, IPYNB_INDENT)
-      writeTextContent(fullPath, updatedContent, encoding, lineEndings)
+      await writeToolContentAsync(fullPath, updatedContent, encoding, lineEndings)
       // Update readFileState with post-write mtime (matches FileEditTool/
       // FileWriteTool). offset:undefined breaks FileReadTool's dedup match —
       // without this, Read→NotebookEdit→Read in the same millisecond would
       // return the file_unchanged stub against stale in-context content.
       readFileState.set(fullPath, {
         content: updatedContent,
-        timestamp: getFileModificationTime(fullPath),
+        timestamp: await getFileModTimeAsync(fullPath),
         offset: undefined,
         limit: undefined,
       })

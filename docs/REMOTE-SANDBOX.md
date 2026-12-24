@@ -1,0 +1,153 @@
+# Remote Sandbox (Skye executes in the cloud)
+
+> PRs **#102–#106** · directory `skye-backend/src/remoteSandbox/` · real **E2B**
+> provider only (no mocks). Local fallback when no key is configured.
+
+Skye runs **all commands and all file tools inside a per-chat cloud sandbox**
+(a "blank box") instead of the host machine. The user's project is never
+mounted, never synced, and never visible to the agent.
+
+## TL;DR
+
+```bash
+# backend process env (Render service — no new variables added):
+E2B_API_KEY=e2b_...          # required for remote mode
+SKYE_REMOTE_SANDBOX=on|off   # optional override (default: on when key exists)
+SKYE_SANDBOX_TEMPLATE=...    # optional: skip the data template (uses this name)
+SKYE_SANDBOX_NETWORK=open    # optional: drop the egress allowlist
+SKYE_SANDBOX_ALLOWED_HOSTS=  # optional: replace the allowlist (comma list)
+SKYE_SANDBOX_PACKAGES=       # optional: extra packages at sandbox create
+```
+
+**Nothing else needs to be added.** The data-stack template is built
+automatically from the Dockerfile in `templateSpec.ts` using the existing
+`E2B_API_KEY`.
+
+---
+
+## 1. The blank box
+
+| Concept | Value |
+| --- | --- |
+| Workspace root (in the box) | `/home/user/skye` (`manifest.workspaceRoot`) |
+| Command cwd | the tracked sandbox `pwd()` when it is under the workspace, else the workspace root — **never a host path** |
+| Repo sync | **none** (PR #106 removed `syncWorkspace` entirely) |
+| What the agent sees | only files it creates + user uploads pushed to `uploads/` |
+| Idle GC | `manifest.idleTimeoutMs` (15 min) — one sandbox per chat, rebuilt transparently on expiry |
+
+Because nothing is synced, two users (or two chats) never see each other's
+project files.
+
+### Host → sandbox upload flow
+
+1. The frontend uploads attachments to the host (`CLEW_UPLOADS_DIR`, default
+   `<tmp>/clew-uploads`).
+2. `E2BSandboxHandle.pushUploads()` copies them into
+   `<workspaceRoot>/uploads/` (one-way, caps `maxUploadFiles: 1000`,
+   `maxUploadBytes: 512 MB`, batch 25).
+3. The file tools map host upload paths → sandbox `uploads/<name>` so
+   `@file.pdf` references keep working.
+
+### Sandbox → host write-back
+
+`writeToolContentAsync` writes into the box **and** mirrors the file to
+`<host cwd>/skye-workspace/<relative path>` (git-ignored). This is the only
+host write; it is best-effort and one-way — the sandbox stays the source of
+truth.
+
+---
+
+## 2. The data template (`skye-data`)
+
+`src/remoteSandbox/templateSpec.ts` holds a Dockerfile with the full
+data-analysis stack; `template.ts` builds it **once per E2B account** on the
+first remote chat (a few minutes, then cached):
+
+- **Base:** `python:3.11-slim`
+- **apt:** `ripgrep`, `tesseract-ocr` + `eng`, `ghostscript`, `qpdf`,
+  `poppler-utils`, `pandoc`, `git`, `curl`, font libraries for PDF rendering
+- **pip:** `reportlab`, `python-docx`, `docx2txt`, `python-pptx`, `pdfplumber`,
+  `pymupdf`, `pypdf`, `pytesseract`, `ocrmypdf`, `pandas`, `openpyxl`,
+  `xlsxwriter`, `numpy`, `matplotlib`, `pillow`, `weasyprint`
+- **`WORKDIR /home/user/skye`**
+
+So bash commands like `python xlsx2csv data.xlsx out.csv`,
+`pdftotext`/`pdftoppm`, `libreoffice`-free docx conversion via `python-docx`,
+and OCR via `tesseract` all work out of the box.
+
+- Package list is **test-guarded** (`DATA_TEMPLATE_REQUIRED_PACKAGES`
+  must appear in the Dockerfile — `test/remoteSandbox.test.mjs`).
+- Set `SKYE_SANDBOX_TEMPLATE=<name>` to skip the build entirely and use an
+  existing template.
+- Template build/start failures are tagged `[remoteSandbox:template]` in the
+  tool card so the stage is obvious.
+
+---
+
+## 3. File tools route to the sandbox (PR #106)
+
+When remote mode is on, **Read / Write / Edit / Notebook / Glob / Grep**
+resolve paths through `pathPolicy.ts` and talk to the sandbox instead of the
+host:
+
+| Input | Resolution |
+| --- | --- |
+| relative (`docs/a.md`, `./x`, `..`) | sandbox tool cwd |
+| absolute under `/home/user/skye` | allowed as-is |
+| host upload path (`/…/clew-uploads/f.pdf`) | mapped to `/home/user/skye/uploads/f.pdf` |
+| `~/…` | workspace root (tool-side "home") |
+| any other host path (project, `/etc`, …) | **throws `SandboxIsolationError`** — invisible by design |
+
+Implementation notes:
+
+- `fs.ts#getToolFs()` returns the remote `FsOperations` in sandbox mode, else
+  the host implementation (zero change when remote is off).
+- Async twins replace sync reads/writes in the tools
+  (`readFileWithMetadataAsync`, `getFileModTimeAsync`, `writeToolContentAsync`);
+  a sync call in remote mode throws a clear error instead of touching the host.
+- **Grep/Glob run `rg` inside the sandbox** (`remoteRipGrep`,
+  `remoteGlobFiles`) with identical flags/output to the host path, so result
+  parsing is unchanged.
+- **PDFs/notebooks/images** are materialized to a host temp file (extension +
+  mtime preserved) so the existing pdfjs/poppler pipelines run unmodified.
+- File-history snapshots, LSP hooks, and IDE diagnostics are skipped in
+  remote mode (they are host-only features).
+
+---
+
+## 4. Network policy
+
+Default = **allowlist** (npm/PyPI/apt/crates registries, GitHub, common CDNs,
+`127.0.0.1` for local dev servers inside the box) with
+`denyOut: ['0.0.0.0/0']` — everything else is blocked (E2B's egress rules).
+
+- `SKYE_SANDBOX_NETWORK=open` → E2B open egress (private ranges still denied
+  by E2B).
+- `SKYE_SANDBOX_ALLOWED_HOSTS=a.b,c.d` → comma-replaces the default list.
+- Extra packages: `SKYE_SANDBOX_PACKAGES="pip:polars, npm:tsx, apt:jq"` —
+  applied idempotently at every sandbox create.
+
+## 5. Failure stages (tool-card tags)
+
+| Tag | Meaning |
+| --- | --- |
+| `[remoteSandbox:template]` | data template build/lookup failed (bad key, E2B down) |
+| `[remoteSandbox:create]` | sandbox create failed (auth, template, network policy) |
+| `[remoteSandbox:prepare]` | workspace/upload push failed (box destroyed automatically) |
+| `[remoteSandbox:exec]` | command failed to start |
+
+No key → the layer reports "add `E2B_API_KEY` or set
+`SKYE_REMOTE_SANDBOX=off`" and **Bash falls back to the host** (file tools
+likewise run on the host) — the app keeps working.
+
+## 6. Tests & gates
+
+```bash
+cd skye-backend && node --test test/remoteSandbox.test.mjs   # 17 tests
+./node_modules/.bin/tsc --noEmit -p tsconfig.json            # no new errors
+node build.mjs
+```
+
+Covered: manifest shape, network policy + host matching, package parsing,
+enable predicate, **blank-box path policy** (relative/workspace/upload/
+isolation/tilde), **template package guard**.

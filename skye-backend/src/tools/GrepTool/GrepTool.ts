@@ -11,6 +11,18 @@ import { getFsImplementation } from '../../utils/fsOperations.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import { expandPath, toRelativePath } from '../../utils/path.js'
 import {
+  getToolFs,
+  getFileModTimeAsync,
+  materializeToolFile,
+  readFileWithMetadataAsync,
+  remoteFileMode,
+  remoteGlobFiles,
+  remoteRipGrep,
+  resolveToolPath,
+  toolCwd,
+  writeToolContentAsync,
+} from '../../remoteSandbox/fs.js'
+import {
   checkReadPermissionForTool,
   getFileReadIgnorePatterns,
   normalizePatternsToPath,
@@ -201,8 +213,8 @@ export const GrepTool = buildTool({
   async validateInput({ path }): Promise<ValidationResult> {
     // If path is provided, validate that it exists
     if (path) {
-      const fs = getFsImplementation()
-      const absolutePath = expandPath(path)
+      const fs = getToolFs()
+      const absolutePath = resolveToolPath(path)
 
       // SECURITY: Skip filesystem operations for UNC paths to prevent NTLM credential leaks.
       if (absolutePath.startsWith('\\\\') || absolutePath.startsWith('//')) {
@@ -326,7 +338,7 @@ export const GrepTool = buildTool({
     },
     { abortController, getAppState },
   ) {
-    const absolutePath = path ? expandPath(path) : getCwd()
+    const absolutePath = path ? resolveToolPath(path) : toolCwd()
     const args = ['--hidden']
 
     // Exclude VCS directories to avoid noise from version control metadata
@@ -412,7 +424,7 @@ export const GrepTool = buildTool({
     const appState = getAppState()
     const ignorePatterns = normalizePatternsToPath(
       getFileReadIgnorePatterns(appState.toolPermissionContext),
-      getCwd(),
+      toolCwd(),
     )
     for (const ignorePattern of ignorePatterns) {
       // Note: ripgrep only applies gitignore patterns relative to the working directory
@@ -438,7 +450,9 @@ export const GrepTool = buildTool({
     // We don't use AbortController for timeout to avoid interrupting the agent loop
     // If ripgrep times out, it throws RipgrepTimeoutError which propagates up
     // so Skye knows the search didn't complete (rather than thinking there were no matches)
-    const results = await ripGrep(args, absolutePath, abortController.signal)
+    const results = remoteFileMode()
+      ? await remoteRipGrep(args, absolutePath, abortController.signal)
+      : await ripGrep(args, absolutePath, abortController.signal)
 
     if (output_mode === 'content') {
       // For content mode, results are the actual content lines
