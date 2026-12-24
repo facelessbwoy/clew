@@ -81,7 +81,7 @@ export function resolveSandboxPath(raw: string, s: SandboxPathInput): string {
   if (isUnder(abs, s.workspaceRoot)) return abs
 
   // Upload zone: identical path inside the box (pushed there at ensure) —
-  // return as-is so bash `ls /tmp/clew-uploads/...` and FileRead agree.
+  // return as-is so bash `ls /tmp/skye-uploads/...` and FileRead agree.
   if (s.uploadRoot && isUnder(abs, s.uploadRoot)) return abs
 
   // Blank box: any other host path (the Skye repo, /etc, other users' data)

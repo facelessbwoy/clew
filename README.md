@@ -34,7 +34,7 @@ Open `http://localhost:3000/gui/` for the Chat GUI or `http://localhost:3000/` f
 | `ANTHROPIC_API_KEY` | Anthropic API key (or configure runtime keys in Settings; stored in RAM only). |
 | `NVIDIA_API_KEY` | Optional NVIDIA NIM provider key. |
 | `NIM_DEFAULT_MODEL` | Default model for the NIM proxy provider. |
-| `CLEW_UPLOADS_DIR` | Optional temp directory override for uploaded files (default: OS tmp `clew-uploads`). |
+| `CLEW_UPLOADS_DIR` | Optional temp directory override for uploaded files (default: OS tmp `skye-uploads`). |
 | `MCP_OAUTH_PUBLIC_URL` / `RENDER_EXTERNAL_URL` | Public HTTPS origin for automatic MCP OAuth callbacks. |
 
 ## Supported File Uploads (`10 MB`/file, up to `10` files)
