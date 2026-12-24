@@ -10,7 +10,7 @@
 import { generateTaskId } from '../Task.js'
 import { errorMessage } from '../utils/errors.js'
 import { logForDebugging } from '../utils/debug.js'
-import { pwd } from '../utils/cwd.js'
+import { toolCwd } from './fs.js'
 import {
   createAbortedCommand,
   type ExecResult,
@@ -41,7 +41,8 @@ export type RemoteExecArgs = {
 export async function remoteExec(args: RemoteExecArgs): Promise<ShellCommand> {
   if (args.abortSignal.aborted) return createAbortedCommand()
 
-  const cwd = pwd()
+  // Blank box: commands start in the sandbox workspace, never the host repo.
+  const cwd = toolCwd()
   const taskId = generateTaskId('remote_bash')
   const taskOutput = new TaskOutput(taskId, args.onProgress ?? null)
 
@@ -65,7 +66,7 @@ export async function remoteExec(args: RemoteExecArgs): Promise<ShellCommand> {
         // stdout carries the message too — BashTool reads ONLY result.stdout.
         return { stdout: msg, stderr: msg, code: 126, interrupted: false }
       }
-      const handle = await provider.ensureSandbox(cwd)
+      const handle = await provider.ensureSandbox()
       const res = await handle.exec({
         command: args.command,
         cwd,

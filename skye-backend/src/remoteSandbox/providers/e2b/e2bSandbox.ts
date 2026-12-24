@@ -1,10 +1,15 @@
 /**
  * E2B remote sandbox provider (PR #102) — the real thing, no mocks.
  *
+ * BLANK BOX (PR #106): the host project is NEVER synced. The sandbox gets
+ * an empty workspace root (/home/user/skye), user uploads pushed in, and a
+ * preinstalled data-stack template (auto-built once, see template.ts).
+ *
  * Lifecycle (one sandbox per backend process ≈ per chat):
- *   ensureSandbox()  → create from manifest template (idle-limited), apply
- *                      network policy + package policy, sync the workspace
- *                      (secrets excluded), register best-effort shutdown.
+ *   ensureSandbox()  → ensure template exists (one-time build), create from
+ *                      manifest template (idle-limited), apply network
+ *                      policy, prepare workspace + push uploads, register
+ *                      best-effort shutdown.
  *   exec()           → run through e2b's command API with streaming output,
  *                      timeout, abort signal and $PWD capture; refresh the
  *                      idle timer; transparently recreate once if the
@@ -14,69 +19,37 @@
 
 import { Sandbox } from 'e2b'
 import { readdir, readFile, stat } from 'fs/promises'
-import { join, sep } from 'path'
+import { basename, join } from 'path'
+import { tmpdir } from 'os'
 import { logForDebugging } from '../../../utils/debug.js'
 import { errorMessage } from '../../../utils/errors.js'
 import { getManifest, type SandboxManifest } from '../../manifest.js'
 import { buildEgressPolicy } from '../../networkAllowedHosts.js'
 import { ensurePreinstalledPackages } from '../../preInstalledPackages.js'
+import { ensureSandboxTemplate } from '../../template.js'
 import type {
   RemoteExecParams,
   RemoteExecResult,
+  RemoteSandboxFiles,
   RemoteSandboxHandle,
   RemoteSandboxProvider,
-  RemoteSyncResult,
 } from '../base.js'
 
-/** Directories never synced into the sandbox (any depth). */
-const EXCLUDE_DIRS = new Set([
-  'node_modules',
-  '.git',
-  'dist',
-  'build',
-  'out',
-  '.next',
-  '.nuxt',
-  '.turbo',
-  '.cache',
-  '.parcel-cache',
-  'coverage',
-  '.venv',
-  'venv',
-  '__pycache__',
-  '.mypy_cache',
-  '.pytest_cache',
-  '.tox',
-  '.output',
-])
+/** Caps for the one-way host→sandbox UPLOAD push (never the repo). */
+const UPLOAD_BATCH_SIZE = 25
 
-/** Files never synced — secrets stay on the host (PR #102 secrets guard). */
-const EXCLUDE_FILE_PATTERNS: readonly RegExp[] = [
-  /^\.env($|\.)/,
-  /\.pem$/,
-  /\.key$/,
-  /^\.netrc$/,
-  /^\.npmrc$/,
-  /^\.git-credentials$/,
-  /\.log$/,
-]
-
-// Smaller batches keep each Promise.all wave from tripping API rate limits
-// on first sync (a mid-size repo is ~2k files).
-const SYNC_BATCH_SIZE = 25
-
-function toSandboxPath(hostPath: string): string {
-  return sep === '/' ? hostPath : hostPath.split(sep).join('/')
-}
 
 class E2BSandboxHandle implements RemoteSandboxHandle {
-  private synced = false
-
   constructor(
     private readonly sbx: Sandbox,
     readonly id: string,
     private readonly manifest: SandboxManifest,
   ) {}
+
+  /** e2b Filesystem, typed as the provider-agnostic surface for fs.ts. */
+  get files(): RemoteSandboxFiles {
+    return this.sbx.files as unknown as RemoteSandboxFiles
+  }
 
   async exec(params: RemoteExecParams): Promise<RemoteExecResult> {
     const marker = `/tmp/.clew-remote-cwd-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`
@@ -133,60 +106,56 @@ class E2BSandboxHandle implements RemoteSandboxHandle {
     }
   }
 
-  async syncWorkspace(root: string): Promise<RemoteSyncResult> {
-    if (this.synced) return { written: 0, skipped: 0, truncated: false }
+  /**
+   * Push user uploads (host) into <workspaceRoot>/uploads — one-way, so
+   * attachments referenced via @filepath are visible inside the box.
+   * The PROJECT REPO is never synced (blank box).
+   */
+  async pushUploads(): Promise<{ written: number; skipped: number }> {
     const manifest = this.manifest
-    const entries: { path: string; data: Uint8Array }[] = []
+    const uploadRoot =
+      process.env.CLEW_UPLOADS_DIR?.trim() || join(tmpdir(), 'clew-uploads')
+    const targetBase = `${manifest.workspaceRoot}/${manifest.uploadsSubdir}`
+    let written = 0
     let skipped = 0
     let bytes = 0
-    let truncated = false
-
-    const walk = async (dir: string): Promise<void> => {
-      if (truncated) return
-      const items = await readdir(dir, { withFileTypes: true }).catch(() => [])
-      for (const item of items) {
-        if (entries.length >= manifest.maxSyncFiles || bytes >= manifest.maxSyncBytes) {
-          truncated = true
-          return
-        }
-        const full = join(dir, item.name)
-        if (item.isDirectory()) {
-          if (EXCLUDE_DIRS.has(item.name)) continue
-          await walk(full)
-          continue
-        }
-        if (!item.isFile()) continue // symlinks and specials are skipped
-        if (EXCLUDE_FILE_PATTERNS.some(re => re.test(item.name))) continue
-        const st = await stat(full).catch(() => null)
-        if (!st?.isFile()) continue
-        if (st.size > manifest.maxSyncFileBytes) {
-          skipped += 1
-          continue
-        }
-        const data = await readFile(full).catch(() => null)
-        if (!data) {
-          skipped += 1
-          continue
-        }
-        bytes += st.size
-        entries.push({ path: toSandboxPath(full), data })
+    const names = await readdir(uploadRoot).catch(() => [] as string[])
+    const entries: { host: string; name: string; size: number; mtimeMs: number }[] =
+      []
+    for (const name of names) {
+      if (name.endsWith('.meta.json')) continue
+      const host = join(uploadRoot, name)
+      const st = await stat(host).catch(() => null)
+      if (!st?.isFile()) continue
+      if (st.size > manifest.maxUploadBytes) {
+        skipped += 1
+        continue
       }
+      bytes += st.size
+      if (entries.length >= manifest.maxUploadFiles || bytes > manifest.maxUploadBytes) {
+        skipped += 1
+        continue
+      }
+      entries.push({ host, name, size: st.size, mtimeMs: st.mtimeMs })
     }
-
-    await walk(root)
-
-    for (let i = 0; i < entries.length; i += SYNC_BATCH_SIZE) {
-      const batch = entries.slice(i, i + SYNC_BATCH_SIZE)
-      await this.sbx.files.write(batch)
+    for (let i = 0; i < entries.length; i += UPLOAD_BATCH_SIZE) {
+      const batch = entries.slice(i, i + UPLOAD_BATCH_SIZE)
+      const files = await Promise.all(
+        batch.map(async e => ({
+          path: `${targetBase}/${e.name}`,
+          data: await readFile(e.host),
+          _mtimeMs: e.mtimeMs,
+        })),
+      )
+      await this.sbx.files.write(
+        files.map(f => ({ path: f.path, data: f.data })),
+      )
+      written += files.length
     }
-
-    this.synced = true
-    logForDebugging(
-      `remoteSandbox sync: ${entries.length} files (${bytes} bytes) into ${this.id}` +
-        (skipped ? `, skipped ${skipped}` : '') +
-        (truncated ? ' (truncated at manifest caps)' : ''),
-    )
-    return { written: entries.length, skipped, truncated }
+    if (written > 0) {
+      logForDebugging(`remoteSandbox: pushed ${written} upload(s) into box`)
+    }
+    return { written, skipped }
   }
 
   async refreshIdleTimeout(timeoutMs: number): Promise<void> {
@@ -212,7 +181,7 @@ export class E2BSandboxProvider implements RemoteSandboxProvider {
     return Boolean(process.env.E2B_API_KEY?.trim())
   }
 
-  async ensureSandbox(root?: string): Promise<RemoteSandboxHandle> {
+  async ensureSandbox(): Promise<RemoteSandboxHandle> {
     if (this.handle) {
       const alive = await this.handle
         .refreshIdleTimeout(getManifest().idleTimeoutMs)
@@ -220,19 +189,23 @@ export class E2BSandboxProvider implements RemoteSandboxProvider {
         .catch(() => false)
       // refreshIdleTimeout only proves the control plane answers; a real
       // expiry surfaces on exec and triggers one transparent rebuild there.
-      if (alive) return this.handle
+      if (alive) {
+        // Pick up any uploads that arrived since the last command.
+        await this.handle.pushUploads().catch(() => undefined)
+        return this.handle
+      }
       await this.handle.destroy().catch(() => undefined)
       this.handle = null
     }
     if (!this.creating) {
-      this.creating = this.create(root ?? process.cwd()).finally(() => {
+      this.creating = this.create().finally(() => {
         this.creating = null
       })
     }
     return this.creating
   }
 
-  private async create(syncRoot: string): Promise<E2BSandboxHandle> {
+  private async create(): Promise<E2BSandboxHandle> {
     if (!this.isConfigured()) {
       throw new Error(
         'Remote sandbox is enabled but E2B_API_KEY is not set. ' +
@@ -240,13 +213,15 @@ export class E2BSandboxProvider implements RemoteSandboxProvider {
       )
     }
     const manifest = getManifest()
+    // One-time template build (data stack) if the account lacks it.
+    const template = await ensureSandboxTemplate()
     logForDebugging(
-      `remoteSandbox: creating e2b sandbox (template=${manifest.template}, idle=${manifest.idleTimeoutMs}ms)`,
+      `remoteSandbox: creating e2b sandbox (template=${template}, idle=${manifest.idleTimeoutMs}ms)`,
     )
     let sbx: Sandbox
     try {
       sbx = await Sandbox.create({
-        template: manifest.template,
+        template,
         timeoutMs: manifest.idleTimeoutMs,
         network: buildEgressPolicy(),
       })
@@ -258,10 +233,12 @@ export class E2BSandboxProvider implements RemoteSandboxProvider {
     const handle = new E2BSandboxHandle(sbx, sbx.sandboxId, manifest)
     try {
       await ensurePreinstalledPackages(sbx)
-      await handle.syncWorkspace(syncRoot)
+      // Blank box: create the empty workspace root (write creates parents).
+      await sbx.files.write(`${manifest.workspaceRoot}/.keep`, '')
+      await handle.pushUploads()
     } catch (error) {
       await handle.destroy().catch(() => undefined)
-      throw new Error(`[remoteSandbox:sync] ${errorMessage(error)}`)
+      throw new Error(`[remoteSandbox:prepare] ${errorMessage(error)}`)
     }
     this.handle = handle
     this.hookShutdown(handle)

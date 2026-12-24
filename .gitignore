@@ -13,3 +13,6 @@ build/
 .DS_Store
 *.log
 .claude/
+
+# Remote-sandbox write-back mirror (PR #106): sandbox files delivered home
+skye-workspace/

@@ -35,6 +35,18 @@ import { lazySchema } from '../../utils/lazySchema.js'
 import { logError } from '../../utils/log.js'
 import { expandPath } from '../../utils/path.js'
 import {
+  getToolFs,
+  getFileModTimeAsync,
+  materializeToolFile,
+  readFileWithMetadataAsync,
+  remoteFileMode,
+  remoteGlobFiles,
+  remoteRipGrep,
+  resolveToolPath,
+  toolCwd,
+  writeToolContentAsync,
+} from '../../remoteSandbox/fs.js'
+import {
   checkWritePermissionForTool,
   matchingRuleForInput,
 } from '../../utils/permissions/filesystem.js'
@@ -126,7 +138,7 @@ export const FileWriteTool = buildTool({
     // hooks.mdx documents file_path as absolute; expand so hook allowlists
     // can't be bypassed via ~ or relative paths.
     if (typeof input.file_path === 'string') {
-      input.file_path = expandPath(input.file_path)
+      input.file_path = resolveToolPath(input.file_path)
     }
   },
   async preparePermissionMatcher({ file_path }) {
@@ -151,7 +163,7 @@ export const FileWriteTool = buildTool({
     return ''
   },
   async validateInput({ file_path, content }, toolUseContext: ToolUseContext) {
-    const fullFilePath = expandPath(file_path)
+    const fullFilePath = resolveToolPath(file_path)
 
     // Reject writes to team memory files that contain secrets
     const secretError = checkTeamMemSecrets(fullFilePath, content)
@@ -183,7 +195,7 @@ export const FileWriteTool = buildTool({
       return { result: true }
     }
 
-    const fs = getFsImplementation()
+    const fs = getToolFs()
     let fileMtimeMs: number
     try {
       const fileStat = await fs.stat(fullFilePath)
@@ -226,7 +238,7 @@ export const FileWriteTool = buildTool({
     _,
     parentMessage,
   ) {
-    const fullFilePath = expandPath(file_path)
+    const fullFilePath = resolveToolPath(file_path)
     const dir = dirname(fullFilePath)
 
     // Discover skills from this file's path (fire-and-forget, non-blocking)
@@ -251,8 +263,8 @@ export const FileWriteTool = buildTool({
     // check and writeTextContent lets concurrent edits interleave), and BEFORE the
     // write (lazy-mkdir-on-ENOENT would fire a spurious tengu_atomic_write_error
     // inside writeFileSyncAndFlush_DEPRECATED before ENOENT propagates back).
-    await getFsImplementation().mkdir(dir)
-    if (fileHistoryEnabled()) {
+    await getToolFs().mkdir(dir)
+    if (fileHistoryEnabled() && !remoteFileMode()) {
       // Backup captures pre-edit content — safe to call before the staleness
       // check (idempotent v1 backup keyed on content hash; if staleness fails
       // later we just have an unused backup, not corrupt state).
@@ -265,9 +277,9 @@ export const FileWriteTool = buildTool({
 
     // Load current state and confirm no changes since last read.
     // Please avoid async operations between here and writing to disk to preserve atomicity.
-    let meta: ReturnType<typeof readFileSyncWithMetadata> | null
+    let meta: Awaited<ReturnType<typeof readFileWithMetadataAsync>> | null
     try {
-      meta = readFileSyncWithMetadata(fullFilePath)
+      meta = await readFileWithMetadataAsync(fullFilePath)
     } catch (e) {
       if (isENOENT(e)) {
         meta = null
@@ -277,7 +289,7 @@ export const FileWriteTool = buildTool({
     }
 
     if (meta !== null) {
-      const lastWriteTime = getFileModificationTime(fullFilePath)
+      const lastWriteTime = await getFileModTimeAsync(fullFilePath)
       const lastRead = readFileState.get(fullFilePath)
       if (!lastRead || lastWriteTime > lastRead.timestamp) {
         // Timestamp indicates modification, but on Windows timestamps can change
@@ -302,7 +314,7 @@ export const FileWriteTool = buildTool({
     // the old file's line endings (or sampled the repo via ripgrep for new
     // files), which silently corrupted e.g. bash scripts with \r on Linux when
     // overwriting a CRLF file or when binaries in cwd poisoned the repo sample.
-    writeTextContent(fullFilePath, content, enc, 'LF')
+    await writeToolContentAsync(fullFilePath, content, enc, 'LF')
 
     // Notify LSP servers about file modification (didChange) and save (didSave)
     const lspManager = getLspServerManager()
@@ -331,7 +343,7 @@ export const FileWriteTool = buildTool({
     // Update read timestamp, to invalidate stale writes
     readFileState.set(fullFilePath, {
       content,
-      timestamp: getFileModificationTime(fullFilePath),
+      timestamp: await getFileModTimeAsync(fullFilePath),
       offset: undefined,
       limit: undefined,
     })

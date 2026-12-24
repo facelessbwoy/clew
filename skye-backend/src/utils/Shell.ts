@@ -39,6 +39,8 @@ import { getCachedPowerShellPath } from './shell/powershellDetection.js'
 import { createPowerShellProvider } from './shell/powershellProvider.js'
 import type { ShellProvider, ShellType } from './shell/shellProvider.js'
 import { isRemoteSandboxEnabled, remoteExec } from '../remoteSandbox/base.js'
+import { isSandboxWorkspacePath } from '../remoteSandbox/pathPolicy.js'
+import { getManifest } from '../remoteSandbox/manifest.js'
 import { subprocessEnv } from './subprocessEnv.js'
 import { posixPathToWindowsPath } from './windowsPaths.js'
 
@@ -259,6 +261,13 @@ export async function exec(
       onStdout,
       onCwdAfter: newCwd => {
         try {
+          // Blank box: sandbox paths are not on the host fs — skip host
+          // realpath/session-env/hooks and just track the state so tools
+          // resolve relative paths against the sandbox cwd.
+          if (isSandboxWorkspacePath(newCwd, getManifest().workspaceRoot)) {
+            if (newCwd.normalize('NFC') !== cwd) setCwdState(newCwd)
+            return
+          }
           // Mirrors the local post-spawn block: NFC compare, then update.
           if (newCwd.normalize('NFC') !== cwd) {
             setCwd(newCwd, cwd)
