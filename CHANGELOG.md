@@ -1,9 +1,44 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#101`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#102`). Dates in UTC.
 
 ## [Unreleased] — 2026-12-23
+
+### Added (Remote Sandbox Execution — PR #102)
+- **Skye stops executing code on the host machine:** new
+  `skye-backend/src/remoteSandbox/` layer — when `E2B_API_KEY` is set (and
+  `SKYE_REMOTE_SANDBOX` is not `off`), `Shell.exec()` branches to
+  `remoteExec()` **before any local spawn**, so every bash command runs
+  inside a real E2B sandbox (no mock provider). The returned `ShellCommand`
+  keeps the local contract: `result` shape, progress streaming via
+  `TaskOutput`, `kill()`/abort, and `$PWD` cwd tracking (the `onCwdAfter`
+  hook mirrors the local post-spawn block — NFC compare, `setCwd`,
+  session-env invalidation, cwd hooks).
+- **Layer files:** `base.ts` (facade → `ShellCommand`), `provider.ts`
+  (enable predicate + lazy provider registry), `manifest.ts` (template,
+  login shell, 15-min idle, workspace-sync caps), `networkAllowedHosts.ts`
+  (outbound allowlist — npm/PyPI/go/crates registries, GitHub + raw/CDN
+  hosts, distro mirrors, loopback; `SKYE_SANDBOX_NETWORK=open` or
+  `SKYE_SANDBOX_ALLOWED_HOSTS` to override), `preInstalledPackages.ts`
+  (`SKYE_SANDBOX_PACKAGES="pip:x, npm:y, apt:z"` idempotent installs),
+  `providers/base.ts` (provider contract), `providers/e2b/e2bSandbox.ts`
+  (the real E2B provider).
+- **E2B provider lifecycle:** one sandbox per backend process, lazy create
+  from the manifest template (`SKYE_SANDBOX_TEMPLATE` override), one-way
+  workspace sync to identical absolute paths (excludes `node_modules`,
+  `.git`, build dirs, `.env*`, `*.pem`/`*.key`, `.npmrc`/`.netrc`/creds,
+  logs; file/byte caps), streaming `commands.run` with timeout + `AbortSignal`,
+  idle timer refreshed after every exec, one transparent rebuild if the
+  sandbox expired mid-chat, best-effort kill on process exit.
+- **Config surface:** no key → host execution byte-identical to before
+  (warning-free local path); `SKYE_REMOTE_SANDBOX=off` forces host even with
+  a key; `=on` forces remote (fails loudly if the key is missing — never
+  silently local). Tests: `test/remoteSandbox.test.mjs` **10/10** (pure
+  logic: manifest, allowlist matching + env parsing, package specs/commands,
+  enable predicate — no network, no mocks); gates: codex 5/5, E2E pass,
+  GUI suite green, `node build.mjs` clean, real `tsc --noEmit` zero errors
+  in all touched files, residual brand scan 0.
 
 ### Fixed (LaTeX Rendering Correctness — PR #101)
 - **Uniform math, no tofu (mobile screenshot):** backticked math like
