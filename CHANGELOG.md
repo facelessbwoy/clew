@@ -5,6 +5,16 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#104`). Dates in
 
 ## [Unreleased] — 2026-12-23
 
+### Changed (Uploads dir: `clew-uploads` → `skye-uploads` — PR #109)
+
+- Default upload directory renamed to **`<tmp>/skye-uploads`** across all
+  three readers (frontend store, backend path policy, sandbox push) so the
+  identity model stays in sync. Env override `CLEW_UPLOADS_DIR` is
+  unchanged — **no Render change needed**. Existing files in the old dir
+  expire via the normal 4-hour sweep.
+
+
+
 ### Fixed (Sandbox cwd reset, upload paths, PDF poppler — PR #108)
 
 - **`Shell cwd was reset to /app` + Glob(/app) cascade**: two host-cwd

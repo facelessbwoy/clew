@@ -206,7 +206,7 @@ test('provider: remote layer is enabled only with a key (or forced)', () => {
 const POLICY = {
   toolCwd: '/home/user/skye',
   workspaceRoot: '/home/user/skye',
-  uploadRoot: '/tmp/clew-uploads',
+  uploadRoot: '/tmp/skye-uploads',
 };
 
 test('pathPolicy: relative paths resolve against the sandbox cwd', () => {
@@ -231,14 +231,14 @@ test('pathPolicy: upload zone keeps the prompt path identical in the box', () =>
   // PR #108: uploads are pushed to their host absolute path inside the
   // sandbox, so bash and the file tools agree on `@<absPath>` references.
   assert.equal(
-    resolveSandboxPath('/tmp/clew-uploads/report.pdf', POLICY),
-    '/tmp/clew-uploads/report.pdf',
+    resolveSandboxPath('/tmp/skye-uploads/report.pdf', POLICY),
+    '/tmp/skye-uploads/report.pdf',
   );
   assert.ok(
-    isSandboxWorkspacePath('/tmp/clew-uploads/x.pdf', POLICY.workspaceRoot, POLICY.uploadRoot),
+    isSandboxWorkspacePath('/tmp/skye-uploads/x.pdf', POLICY.workspaceRoot, POLICY.uploadRoot),
   );
   assert.ok(
-    !isSandboxWorkspacePath('/tmp/clew-uploads/x.pdf', POLICY.workspaceRoot),
+    !isSandboxWorkspacePath('/tmp/skye-uploads/x.pdf', POLICY.workspaceRoot),
     'workspace-only checks exclude the upload zone',
   );
 });

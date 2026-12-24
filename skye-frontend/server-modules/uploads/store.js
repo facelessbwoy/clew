@@ -15,7 +15,7 @@ const DEFAULT_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
 const SWEEP_INTERVAL_MS = 15 * 60 * 1000;  // 15 minutes
 
 function createUploadStore({
-  baseDir = process.env.CLEW_UPLOADS_DIR || path.join(os.tmpdir(), 'clew-uploads'),
+  baseDir = process.env.CLEW_UPLOADS_DIR || path.join(os.tmpdir(), 'skye-uploads'),
   ttlMs = DEFAULT_TTL_MS,
 } = {}) {
   const rootDir = path.resolve(baseDir);

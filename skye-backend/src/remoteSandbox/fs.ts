@@ -52,7 +52,7 @@ export function remoteFileMode(): boolean {
 export function getUploadRoot(): string {
   return (
     process.env.CLEW_UPLOADS_DIR?.trim() ||
-    join(tmpdir(), 'clew-uploads')
+    join(tmpdir(), 'skye-uploads')
   )
 }
 
