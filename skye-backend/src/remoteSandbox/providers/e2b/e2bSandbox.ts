@@ -16,6 +16,7 @@ import { Sandbox } from 'e2b'
 import { readdir, readFile, stat } from 'fs/promises'
 import { join, sep } from 'path'
 import { logForDebugging } from '../../../utils/debug.js'
+import { errorMessage } from '../../../utils/errors.js'
 import { getManifest, type SandboxManifest } from '../../manifest.js'
 import { buildAllowOut } from '../../networkAllowedHosts.js'
 import { ensurePreinstalledPackages } from '../../preInstalledPackages.js'
@@ -60,7 +61,9 @@ const EXCLUDE_FILE_PATTERNS: readonly RegExp[] = [
   /\.log$/,
 ]
 
-const SYNC_BATCH_SIZE = 100
+// Smaller batches keep each Promise.all wave from tripping API rate limits
+// on first sync (a mid-size repo is ~2k files).
+const SYNC_BATCH_SIZE = 25
 
 function toSandboxPath(hostPath: string): string {
   return sep === '/' ? hostPath : hostPath.split(sep).join('/')
@@ -126,7 +129,7 @@ class E2BSandboxHandle implements RemoteSandboxHandle {
           interrupted: false,
         }
       }
-      throw error
+      throw new Error(`[remoteSandbox:exec] ${errorMessage(error)}`)
     }
   }
 
@@ -209,7 +212,7 @@ export class E2BSandboxProvider implements RemoteSandboxProvider {
     return Boolean(process.env.E2B_API_KEY?.trim())
   }
 
-  async ensureSandbox(): Promise<RemoteSandboxHandle> {
+  async ensureSandbox(root?: string): Promise<RemoteSandboxHandle> {
     if (this.handle) {
       const alive = await this.handle
         .refreshIdleTimeout(getManifest().idleTimeoutMs)
@@ -222,14 +225,14 @@ export class E2BSandboxProvider implements RemoteSandboxProvider {
       this.handle = null
     }
     if (!this.creating) {
-      this.creating = this.create().finally(() => {
+      this.creating = this.create(root ?? process.cwd()).finally(() => {
         this.creating = null
       })
     }
     return this.creating
   }
 
-  private async create(): Promise<E2BSandboxHandle> {
+  private async create(syncRoot: string): Promise<E2BSandboxHandle> {
     if (!this.isConfigured()) {
       throw new Error(
         'Remote sandbox is enabled but E2B_API_KEY is not set. ' +
@@ -240,14 +243,26 @@ export class E2BSandboxProvider implements RemoteSandboxProvider {
     logForDebugging(
       `remoteSandbox: creating e2b sandbox (template=${manifest.template}, idle=${manifest.idleTimeoutMs}ms)`,
     )
-    const sbx = await Sandbox.create({
-      template: manifest.template,
-      timeoutMs: manifest.idleTimeoutMs,
-      network: { allowOut: buildAllowOut() },
-    })
-    await ensurePreinstalledPackages(sbx)
+    let sbx: Sandbox
+    try {
+      sbx = await Sandbox.create({
+        template: manifest.template,
+        timeoutMs: manifest.idleTimeoutMs,
+        network: { allowOut: buildAllowOut() },
+      })
+    } catch (error) {
+      // Stage-tagged so the tool card shows exactly where it failed
+      // (e.g. bad key → auth error, bad template/network → API 400).
+      throw new Error(`[remoteSandbox:create] ${errorMessage(error)}`)
+    }
     const handle = new E2BSandboxHandle(sbx, sbx.sandboxId, manifest)
-    await handle.syncWorkspace(process.cwd())
+    try {
+      await ensurePreinstalledPackages(sbx)
+      await handle.syncWorkspace(syncRoot)
+    } catch (error) {
+      await handle.destroy().catch(() => undefined)
+      throw new Error(`[remoteSandbox:sync] ${errorMessage(error)}`)
+    }
     this.handle = handle
     this.hookShutdown(handle)
     return handle

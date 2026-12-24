@@ -47,5 +47,9 @@ export interface RemoteSandboxHandle {
 export interface RemoteSandboxProvider {
   readonly name: string
   isConfigured(): boolean
-  ensureSandbox(): Promise<RemoteSandboxHandle>
+  /**
+   * Ensure a live sandbox exists. `root` is the host directory to sync
+   * (must be the SAME path used as exec cwd so remote cwd always exists).
+   */
+  ensureSandbox(root?: string): Promise<RemoteSandboxHandle>
 }

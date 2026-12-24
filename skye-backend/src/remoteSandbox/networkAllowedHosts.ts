@@ -41,9 +41,10 @@ export const DEFAULT_ALLOWED_HOSTS: readonly string[] = [
   'cdn.jsdelivr.net',
   'unpkg.com',
   'esm.sh',
-  // Loopback — services started INSIDE the sandbox talk to each other
+  // Loopback — services started INSIDE the sandbox talk to each other.
+  // (IPv4 only: the API's allowOut validator documents CIDR / bare IPv4 /
+  //  domain entries; an IPv6 literal like ::1 risks a 400 on create.)
   '127.0.0.1',
-  '::1',
 ]
 
 export type NetworkPolicy =

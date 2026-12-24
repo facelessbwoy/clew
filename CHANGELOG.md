@@ -1,9 +1,38 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#102`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#103`). Dates in UTC.
 
 ## [Unreleased] — 2026-12-23
+
+### Fixed (Remote Sandbox Error Visibility + Hardening — PR #103)
+- **Bare "Exit code 126" with no message (user report):** BashTool reads
+  **only `result.stdout`** — local exec merges the stderr fd into stdout
+  ("stderr is interleaved in stdout"), so `result.stderr` is discarded. The
+  remote path returned failures in `result.stderr` only → every error (no
+  key, create/sync/exec failure) rendered as a bare `Exit code 126` in the
+  tool card AND in the model's context (Skye retried blind). `remoteExec`
+  now honors the merged-fd contract: error text is always in `result.stdout`
+  too (normal results, thrown errors, and the not-configured path), and
+  failures are logged to the debug log.
+- **Stage-tagged failures:** `[remoteSandbox:create]` / `[remoteSandbox:sync]`
+  / `[remoteSandbox:exec]` prefixes on every thrown error, so the next
+  failure names its stage (auth vs API 400 vs run) in the tool card.
+- **No-key message now actionable:** says the key must be in the backend
+  process environment (Render env vars — `.env` files are not loaded by the
+  server) or `SKYE_REMOTE_SANDBOX=off` to force host execution.
+- **Sync hardening:** a failed pre-install/sync destroys the just-created
+  sandbox (no leak); sync batches 100 → 25 files to stay under API rate
+  limits (~2k-file repos on first command); `::1` removed from the default
+  egress allowlist (API `allowOut` validator documents CIDR / bare IPv4 /
+  domain only — an IPv6 literal risks a 400 on create; `127.0.0.1` kept).
+- **Sync root consistency:** `ensureSandbox(root)` now syncs the same
+  absolute path later used as exec `cwd` (tracked `pwd()`, not raw
+  `process.cwd()`), guaranteeing the remote working directory exists.
+- **Reproduced & verified:** a bundled repro driving the real `remoteExec`
+  proves both failure paths (no key / create error) now surface the full
+  message in `result.stdout`. Gates: unit 10/10, codex 5/5, E2E pass, GUI
+  green, build clean, tsc-clean for touched files, residual 0.
 
 ### Added (Remote Sandbox Execution — PR #102)
 - **Skye stops executing code on the host machine:** new
