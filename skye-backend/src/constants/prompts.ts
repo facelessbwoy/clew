@@ -3,6 +3,7 @@ import { type as osType, version as osVersion, release as osRelease } from 'os'
 import { env } from '../utils/env.js'
 import { getIsGit } from '../utils/git.js'
 import { getCwd } from '../utils/cwd.js'
+import { toolCwd } from '../remoteSandbox/fs.js'
 import { getIsNonInteractiveSession } from '../bootstrap/state.js'
 import { getCurrentWorktreeSession } from '../utils/worktree.js'
 import { getSessionStartDate } from './common.js'
@@ -449,7 +450,7 @@ export async function getSystemPrompt(
 ): Promise<string[]> {
   if (isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE)) {
     return [
-      `You are Skye, the AI assistant from the Cactus AI team.\n\nCWD: ${getCwd()}\nDate: ${getSessionStartDate()}`,
+      `You are Skye, the AI assistant from the Cactus AI team.\n\nCWD: ${toolCwd()}\nDate: ${getSessionStartDate()}`,
     ]
   }
 
@@ -639,7 +640,7 @@ export async function computeEnvInfo(
 
   return `Here is useful information about the environment you are running in:
 <env>
-Working directory: ${getCwd()}
+Working directory: ${toolCwd()}
 Is directory a git repo: ${isGit ? 'Yes' : 'No'}
 ${additionalDirsInfo}Platform: ${env.platform}
 ${getShellInfoLine()}
@@ -671,7 +672,7 @@ export async function computeSimpleEnvInfo(
     ? `Assistant knowledge cutoff is ${cutoff}.`
     : null
 
-  const cwd = getCwd()
+  const cwd = toolCwd()
   const isWorktree = getCurrentWorktreeSession() !== null
 
   const envItems = [

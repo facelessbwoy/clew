@@ -284,6 +284,24 @@ async function main(): Promise<void> {
     process.env.CLAUDE_CODE_SIMPLE = '1';
   }
 
+  // Blank box (PR #110): seed the agent-visible cwd to the sandbox
+  // workspace BEFORE the first system prompt is built — otherwise every
+  // prompt surface tells the model the host cwd (/app on Render) and its
+  // first command targets a directory that doesn't exist in the box.
+  // Requires a real key: without one, remote falls back to host execution
+  // where the sandbox path would not exist.
+  if (process.env.E2B_API_KEY?.trim()) {
+    const [{ isRemoteSandboxEnabled }, { getManifest }, { setCwdState }] =
+      await Promise.all([
+        import('../remoteSandbox/base.js'),
+        import('../remoteSandbox/manifest.js'),
+        import('../bootstrap/state.js'),
+      ])
+    if (isRemoteSandboxEnabled()) {
+      setCwdState(getManifest().workspaceRoot)
+    }
+  }
+
   // No special flags detected, load and run the full CLI
   const {
     startCapturingEarlyInput

@@ -5,6 +5,23 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#104`). Dates in
 
 ## [Unreleased] — 2026-12-23
 
+### Fixed (Model told the host cwd `/app` on turn 1 — PR #110)
+
+- **Why the LLM kept seeing `/app`**: three system-prompt surfaces
+  (`CWD:`, `<env> Working directory:`, `Primary working directory:`) injected
+  `getCwd()`, which at session start equals the host process cwd
+  (`/app` on Render) — so the model's first command targeted a directory
+  that doesn't exist in the box (reproduced: all three surfaces = host cwd,
+  sandbox workspace never mentioned).
+- **Fix 1**: `cli.tsx` seeds the tracked cwd to `manifest.workspaceRoot`
+  (`/home/user/skye`) before the full CLI loads, when a real `E2B_API_KEY`
+  is present (no key → local fallback keeps host cwd).
+- **Fix 2**: the three prompt surfaces now render through `toolCwd()` —
+  sandbox-aware even if the state is unseeded or stale. Skills discovery
+  keeps host `getCwd()` intentionally (skills are host files).
+
+
+
 ### Changed (Uploads dir: `clew-uploads` → `skye-uploads` — PR #109)
 
 - Default upload directory renamed to **`<tmp>/skye-uploads`** across all
