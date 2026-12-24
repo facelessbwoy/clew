@@ -26,7 +26,10 @@ import { errorMessage } from '../../../utils/errors.js'
 import { getManifest, type SandboxManifest } from '../../manifest.js'
 import { buildEgressPolicy } from '../../networkAllowedHosts.js'
 import { ensurePreinstalledPackages } from '../../preInstalledPackages.js'
-import { ensureSandboxTemplate } from '../../template.js'
+import {
+  ensureSandboxTemplate,
+  rebuildSandboxTemplate,
+} from '../../template.js'
 import type {
   RemoteExecParams,
   RemoteExecResult,
@@ -218,17 +221,34 @@ export class E2BSandboxProvider implements RemoteSandboxProvider {
     logForDebugging(
       `remoteSandbox: creating e2b sandbox (template=${template}, idle=${manifest.idleTimeoutMs}ms)`,
     )
-    let sbx: Sandbox
-    try {
-      sbx = await Sandbox.create({
+    const createOnce = () =>
+      Sandbox.create({
         template,
         timeoutMs: manifest.idleTimeoutMs,
         network: buildEgressPolicy(),
       })
+    let sbx: Sandbox
+    try {
+      sbx = await createOnce()
     } catch (error) {
-      // Stage-tagged so the tool card shows exactly where it failed
-      // (e.g. bad key → auth error, bad template/network → API 400).
-      throw new Error(`[remoteSandbox:create] ${errorMessage(error)}`)
+      const msg = errorMessage(error)
+      // PR #107 self-heal: a failed build can leave the template name
+      // registered WITHOUT a default tag — rebuild once and retry.
+      if (/tag '[^']+' does not exist for template/.test(msg)) {
+        logForDebugging(
+          'remoteSandbox: default tag missing for template — rebuilding once and retrying create',
+        )
+        await rebuildSandboxTemplate()
+        try {
+          sbx = await createOnce()
+        } catch (retryError) {
+          throw new Error(`[remoteSandbox:create] ${errorMessage(retryError)}`)
+        }
+      } else {
+        // Stage-tagged so the tool card shows exactly where it failed
+        // (e.g. bad key → auth error, bad template/network → API 400).
+        throw new Error(`[remoteSandbox:create] ${msg}`)
+      }
     }
     const handle = new E2BSandboxHandle(sbx, sbx.sandboxId, manifest)
     try {

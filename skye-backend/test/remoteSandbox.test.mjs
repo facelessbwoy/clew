@@ -257,6 +257,14 @@ test('templateSpec: default name + docker base are stable', () => {
   assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('WORKDIR /home/user/skye'));
 });
 
+test('templateSpec: apt packages exist on current Debian (trixie)', () => {
+  // The transitional libgdk-pixbuf2.0-0 was dropped in trixie — installing
+  // it made the e2b build fail with apt exit status 100 (PR #107).
+  assert.ok(!DATA_TEMPLATE_DOCKERFILE.includes('libgdk-pixbuf2.0-0'));
+  assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('libgdk-pixbuf-2.0-0'));
+  assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('apt-get update && apt-get install'));
+});
+
 test('templateSpec: every required data package is in the Dockerfile', () => {
   for (const pkg of DATA_TEMPLATE_REQUIRED_PACKAGES) {
     assert.ok(
