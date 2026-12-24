@@ -20,8 +20,6 @@ export type SandboxManifest = {
   shell: readonly string[]
   /** Absolute workspace root INSIDE the sandbox — home for all work. */
   workspaceRoot: string
-  /** Subdir of workspaceRoot where host uploads are pushed. */
-  uploadsSubdir: string
   /** Idle lifetime; refreshed after every exec so active chats survive. */
   idleTimeoutMs: number
   /** Caps for the one-way host→sandbox upload push (NOT the repo). */
@@ -35,7 +33,6 @@ export const DEFAULT_MANIFEST: SandboxManifest = {
   template: 'skye-data',
   shell: ['/bin/bash', '-l', '-c'],
   workspaceRoot: '/home/user/skye',
-  uploadsSubdir: 'uploads',
   idleTimeoutMs: 15 * 60 * 1000,
   maxUploadFiles: 1000,
   maxUploadBytes: 512 * 1024 * 1024,

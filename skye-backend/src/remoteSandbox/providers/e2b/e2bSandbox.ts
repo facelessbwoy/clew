@@ -118,7 +118,9 @@ class E2BSandboxHandle implements RemoteSandboxHandle {
     const manifest = this.manifest
     const uploadRoot =
       process.env.CLEW_UPLOADS_DIR?.trim() || join(tmpdir(), 'clew-uploads')
-    const targetBase = `${manifest.workspaceRoot}/${manifest.uploadsSubdir}`
+    // PR #108: push to the SAME absolute path the prompt embeds, so bash
+    // and the file tools both see `@<host upload path>` inside the box.
+    const targetBase = uploadRoot.replace(/\/$/, '')
     let written = 0
     let skipped = 0
     let bytes = 0

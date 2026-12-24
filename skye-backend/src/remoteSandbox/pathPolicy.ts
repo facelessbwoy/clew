@@ -17,10 +17,13 @@ export type SandboxPathInput = {
   toolCwd: string
   /** Absolute sandbox workspace root. */
   workspaceRoot: string
-  /** Absolute host uploads root (CLEW_UPLOADS_DIR / tmp fallback). */
+  /**
+   * Absolute uploads root (CLEW_UPLOADS_DIR / tmp fallback). The SAME path
+   * exists inside the sandbox (PR #108: uploads are pushed to their host
+   * absolute path in the box) so prompt `@<absPath>` references work in
+   * both bash and the file tools without translation.
+   */
   uploadRoot: string
-  /** Subdir of workspaceRoot receiving uploads. */
-  uploadsSubdir: string
 }
 
 export class SandboxIsolationError extends Error {
@@ -77,23 +80,27 @@ export function resolveSandboxPath(raw: string, s: SandboxPathInput): string {
 
   if (isUnder(abs, s.workspaceRoot)) return abs
 
-  if (s.uploadRoot && isUnder(abs, s.uploadRoot)) {
-    const rel = abs.slice(normalizeAbsolutePath(s.uploadRoot).length + 1)
-    return normalizeAbsolutePath(
-      `${s.workspaceRoot}/${s.uploadsSubdir}/${rel}`,
-    )
-  }
+  // Upload zone: identical path inside the box (pushed there at ensure) —
+  // return as-is so bash `ls /tmp/clew-uploads/...` and FileRead agree.
+  if (s.uploadRoot && isUnder(abs, s.uploadRoot)) return abs
 
   // Blank box: any other host path (the Skye repo, /etc, other users' data)
   // is invisible by design.
   throw new SandboxIsolationError(raw, s.workspaceRoot)
 }
 
-/** True when the path belongs to the sandbox workspace (e.g. cwd state). */
+/**
+ * True when the path belongs to the sandbox (workspace OR upload zone).
+ * Used to keep host validation (realpath, project-cwd enforcement) away
+ * from paths that only exist inside the box (PR #108). Omit `uploadRoot`
+ * for workspace-only checks (e.g. the write-back mirror).
+ */
 export function isSandboxWorkspacePath(
   path: string,
   workspaceRoot: string,
+  uploadRoot?: string,
 ): boolean {
   if (!path?.startsWith('/')) return false
-  return isUnder(path, workspaceRoot)
+  if (isUnder(path, workspaceRoot)) return true
+  return uploadRoot ? isUnder(path, uploadRoot) : false
 }

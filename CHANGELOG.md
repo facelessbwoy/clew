@@ -5,6 +5,30 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#104`). Dates in
 
 ## [Unreleased] — 2026-12-23
 
+### Fixed (Sandbox cwd reset, upload paths, PDF poppler — PR #108)
+
+- **`Shell cwd was reset to /app` + Glob(/app) cascade**: two host-cwd
+  enforcement points (`Shell` realpath recovery, BashTool
+  `resetCwdIfOutsideProject`) treated the sandbox path as a vanished host
+  directory and reset tracked cwd to the host original — the model then
+  globbed `/app` and hit the isolation error. Both now skip sandbox paths
+  (workspace + upload zone) whenever remote mode is on (reproduced with
+  real code: reset → true, cwd → host original).
+- **Uploads**: pushed to their **host absolute path inside the box**
+  (identity zone) instead of `workspace/uploads`, and `pathPolicy` returns
+  upload paths unchanged — prompt `@<absPath>` references now work in
+  **both bash and the file tools** (previously only FileRead mapped them;
+  `ls /tmp/clew-uploads/...` failed and confused the model). Dead
+  `uploadsSubdir` removed.
+- **`pdftoppm is not installed`**: host containers have no poppler, but
+  the `skye-data` template ships poppler-utils — PDF page rendering
+  (`pdftoppm`) and page count (`pdfinfo`) now run **inside the sandbox**
+  (`remotePdf.ts`) with rendered JPEGs fetched back to the host
+  tool-results dir, unchanged downstream shape (reproduced: host error
+  verbatim → fix renders in box).
+
+
+
 ### Fixed (Template provisioning: apt exit 100 + poisoned default tag — PR #107)
 
 - **`[remoteSandbox:template] failed to run command: exit status 100`**: the

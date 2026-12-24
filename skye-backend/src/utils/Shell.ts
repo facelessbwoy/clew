@@ -40,6 +40,7 @@ import { createPowerShellProvider } from './shell/powershellProvider.js'
 import type { ShellProvider, ShellType } from './shell/shellProvider.js'
 import { isRemoteSandboxEnabled, remoteExec } from '../remoteSandbox/base.js'
 import { isSandboxWorkspacePath } from '../remoteSandbox/pathPolicy.js'
+import { getUploadRoot } from '../remoteSandbox/fs.js'
 import { getManifest } from '../remoteSandbox/manifest.js'
 import { subprocessEnv } from './subprocessEnv.js'
 import { posixPathToWindowsPath } from './windowsPaths.js'
@@ -220,23 +221,32 @@ export async function exec(
 
   let cwd = pwd()
 
+  // Blank box (PR #108): sandbox paths don't exist on the host fs — never
+  // "recover" them to a host directory (that reset cwd to the host original
+  // and misled the model into host-path Glob/Read calls).
+  const cwdInSandbox =
+    isRemoteSandboxEnabled() &&
+    isSandboxWorkspacePath(cwd, getManifest().workspaceRoot, getUploadRoot())
+
   // Recover if the current working directory no longer exists on disk.
   // This can happen when a command deletes its own CWD (e.g., temp dir cleanup).
-  try {
-    await realpath(cwd)
-  } catch {
-    const fallback = getOriginalCwd()
-    logForDebugging(
-      `Shell CWD "${cwd}" no longer exists, recovering to "${fallback}"`,
-    )
+  if (!cwdInSandbox) {
     try {
-      await realpath(fallback)
-      setCwdState(fallback)
-      cwd = fallback
+      await realpath(cwd)
     } catch {
-      return createFailedCommand(
-        `Working directory "${cwd}" no longer exists. Please restart Skye from an existing directory.`,
+      const fallback = getOriginalCwd()
+      logForDebugging(
+        `Shell CWD "${cwd}" no longer exists, recovering to "${fallback}"`,
       )
+      try {
+        await realpath(fallback)
+        setCwdState(fallback)
+        cwd = fallback
+      } catch {
+        return createFailedCommand(
+          `Working directory "${cwd}" no longer exists. Please restart Skye from an existing directory.`,
+        )
+      }
     }
   }
 
@@ -264,7 +274,13 @@ export async function exec(
           // Blank box: sandbox paths are not on the host fs — skip host
           // realpath/session-env/hooks and just track the state so tools
           // resolve relative paths against the sandbox cwd.
-          if (isSandboxWorkspacePath(newCwd, getManifest().workspaceRoot)) {
+          if (
+            isSandboxWorkspacePath(
+              newCwd,
+              getManifest().workspaceRoot,
+              getUploadRoot(),
+            )
+          ) {
             if (newCwd.normalize('NFC') !== cwd) setCwdState(newCwd)
             return
           }
