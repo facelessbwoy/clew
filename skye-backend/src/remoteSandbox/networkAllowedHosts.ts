@@ -89,13 +89,21 @@ export function isHostAllowed(
 }
 
 /**
- * Shape for the provider's `network.allowOut` option.
- * Returns undefined for open egress (the SDK treats missing allowOut as
- * "allow everything").
+ * Egress policy for `Sandbox.create({ network })`.
+ *
+ * Returns undefined for open egress (missing allowOut = allow everything).
+ * In allowlist mode the API REQUIRES an explicit deny-all alongside
+ * allowOut — it answers `400: When specifying allowed domains in allow out,
+ * you must include 'ALL_TRAFFIC' in deny out to block all other traffic.`
+ * The error names the sentinel 'ALL_TRAFFIC', but only the CIDR
+ * `0.0.0.0/0` is actually accepted (literal 'ALL_TRAFFIC', `::/0` and
+ * `0.0.0.0/8` are rejected — verified against the live API; the e2b SDK
+ * exports the same value as `ALL_TRAFFIC`).
  */
-export function buildAllowOut(
+export function buildEgressPolicy(
   env: NodeJS.ProcessEnv = process.env,
-): string[] | undefined {
+): { allowOut: string[]; denyOut: string[] } | undefined {
   const policy = resolveNetworkPolicy(env)
-  return policy.mode === 'open' ? undefined : [...policy.hosts]
+  if (policy.mode === 'open') return undefined
+  return { allowOut: [...policy.hosts], denyOut: ['0.0.0.0/0'] }
 }

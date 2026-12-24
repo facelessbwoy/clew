@@ -18,7 +18,7 @@ import { join, sep } from 'path'
 import { logForDebugging } from '../../../utils/debug.js'
 import { errorMessage } from '../../../utils/errors.js'
 import { getManifest, type SandboxManifest } from '../../manifest.js'
-import { buildAllowOut } from '../../networkAllowedHosts.js'
+import { buildEgressPolicy } from '../../networkAllowedHosts.js'
 import { ensurePreinstalledPackages } from '../../preInstalledPackages.js'
 import type {
   RemoteExecParams,
@@ -248,7 +248,7 @@ export class E2BSandboxProvider implements RemoteSandboxProvider {
       sbx = await Sandbox.create({
         template: manifest.template,
         timeoutMs: manifest.idleTimeoutMs,
-        network: { allowOut: buildAllowOut() },
+        network: buildEgressPolicy(),
       })
     } catch (error) {
       // Stage-tagged so the tool card shows exactly where it failed
