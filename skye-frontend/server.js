@@ -934,6 +934,7 @@ class ClaudeCliWorker {
       DISABLE_AUTOUPDATER: '1',
       NO_COLOR: '1',
     };
+    env.NODE_OPTIONS = `${env.NODE_OPTIONS ? `${env.NODE_OPTIONS} ` : ''}--max-old-space-size=192`;
 
     this.proc = spawn(process.execPath, args, {
       cwd: WORKSPACE_ROOT,
@@ -1298,6 +1299,10 @@ function buildCliEnv(opts = {}) {
     DISABLE_TELEMETRY: '1',
     DISABLE_AUTOUPDATER: '1',
   };
+  // Option 1 (PR #111): bound each CLI child's JS heap so a single session
+  // can't balloon the container (node baseline + the 27MB bundle live
+  // outside this cap; this bounds the runtime working heap).
+  env.NODE_OPTIONS = `${env.NODE_OPTIONS ? `${env.NODE_OPTIONS} ` : ''}--max-old-space-size=192`;
   if (PUBLIC_OAUTH_ORIGIN) {
     env.MCP_OAUTH_PUBLIC_CALLBACK_URL = `${PUBLIC_OAUTH_ORIGIN}/oauth/callback`;
     // SEP-991 CIMD strictly requires an HTTPS URL with a non-root pathname
@@ -2536,7 +2541,7 @@ function buildStdioMeta(params, session) {
   return {
     type: 'meta',
     mode: 'stdio',
-    pid: session.proc.pid,
+    pid: session?.proc?.pid ?? null,
     provider: params.providerId,
     reasoningEffort: params.reasoningEffort,
     permissionMode: params.permMode,
@@ -2547,9 +2552,9 @@ function buildStdioMeta(params, session) {
     entry: 'skye-backend/dist/main.js',
     // Always-on session info: a reconnecting client uses these to restore
     // turn state and to replay exactly the events it missed.
-    sessionId: session.id || params.sessionId || '',
-    turnActive: session.turnActive,
-    lastSeq: session.seq,
+    sessionId: session?.id || params.sessionId || '',
+    turnActive: session?.turnActive ?? false,
+    lastSeq: session?.seq ?? 0,
   };
 }
 
@@ -2572,13 +2577,63 @@ function attachStdioSession(ws, url) {
     ws.close(1011, 'dist/main.js missing');
     return;
   }
+  // Defer the CLI spawn until the first user message (PR #111, option 1):
+  // a page view costs zero memory instead of holding a full node process
+  // (27MB bundle) until the 15-minute idle GC reaps it. The pending socket
+  // still speaks the protocol — meta on connect, pong on keepalive — and
+  // the real meta is re-sent when the session materializes.
+  wsSendJson(ws, buildStdioMeta(params, null));
+  let materialized = false;
+  const onPendingMessage = (data) => {
+    const text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data);
+    let msg = null;
+    if (text.startsWith('{')) {
+      try {
+        msg = JSON.parse(text);
+      } catch {
+        msg = null;
+      }
+    }
+    if (msg && msg.type === 'ping') {
+      wsSendJson(ws, { type: 'pong', ts: Date.now() });
+      return;
+    }
+    // Only user-bearing frames materialize a session; eof/signal/control
+    // frames are meaningless without one.
+    const bearsPrompt = msg
+      ? msg.type === 'user' || msg.type === 'stdin'
+      : text.trim().length > 0;
+    if (!bearsPrompt || materialized) return;
+    materialized = true;
+    ws.off('message', onPendingMessage);
+    // Another tab may have materialized this chat while this socket waited.
+    const raced = params.sessionId ? sessionManager.get(params.sessionId) : null;
+    if (raced && raced.proc && raced.proc.exitCode === null) {
+      bindStdioSocket(ws, raced, params, { attach: true });
+      handleStdioSocketMessage(raced, params, ws, data);
+      return;
+    }
+    const session = spawnStdioSession(params, ws);
+    if (!session) return;
+    bindStdioSocket(ws, session, params, { attach: false });
+    handleStdioSocketMessage(session, params, ws, data);
+  };
+  ws.on('message', onPendingMessage);
+}
+
+/**
+ * Spawn the CLI process for a stdio session (first message / explicit
+ * materialization). Returns the registered session, or null after reporting
+ * the reason on the socket.
+ */
+function spawnStdioSession(params, ws) {
   if (activeLiveProcs.size >= MAX_LIVE_PROCS) {
     wsSendJson(ws, {
       type: 'error',
       message: `Maximum concurrent live CLI sessions (${MAX_LIVE_PROCS}) reached.`,
     });
     ws.close(1013, 'too many sessions');
-    return;
+    return null;
   }
 
   const args = [
@@ -2641,13 +2696,13 @@ function attachStdioSession(ws, url) {
     activeLiveProcs.delete(proc);
     wsSendJson(ws, { type: 'error', message: 'Too many Skye sessions.' });
     ws.close(1013, 'too many sessions');
-    return;
+    return null;
   }
 
   console.log(`[ws/stdio] open pid=${proc.pid} provider=${params.providerId} effort=${params.reasoningEffort} mode=${params.permMode} model=${params.effectiveModel || 'default'} customBase=${Boolean(params.baseUrl)} active=${activeLiveProcs.size}`);
 
   wireStdioProc(session);
-  bindStdioSocket(ws, session, params, { attach: false });
+  return session;
 }
 
 /**
@@ -2804,8 +2859,6 @@ function bindStdioSocket(ws, session, params, { attach }) {
 }
 
 function handleStdioSocketMessage(session, params, ws, data) {
-  if (session.removed || !session.proc || session.proc.stdin.destroyed) return;
-  const proc = session.proc;
   const text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data);
   let msg = null;
   if (text.startsWith('{')) {
@@ -2819,6 +2872,17 @@ function handleStdioSocketMessage(session, params, ws, data) {
     wsSendJson(ws, { type: 'pong', ts: Date.now() });
     return;
   }
+  if (session.removed || !session.proc || session.proc.stdin.destroyed) {
+    // Never swallow a user message silently (PR #111): a dead session must
+    // surface an actionable error so the client retries on a fresh spawn
+    // instead of leaving the chat with no reply and no explanation.
+    wsSendJson(ws, {
+      type: 'error',
+      message: 'Skye session ended before the message was delivered — resend to continue.',
+    });
+    return;
+  }
+  const proc = session.proc;
   if (msg && msg.type === 'eof') {
     // One socket going away must never end the shared session stdin —
     // always-on sessions ignore eof (no GUI client sends it).
