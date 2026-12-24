@@ -38,6 +38,7 @@ import { createBashShellProvider } from './shell/bashProvider.js'
 import { getCachedPowerShellPath } from './shell/powershellDetection.js'
 import { createPowerShellProvider } from './shell/powershellProvider.js'
 import type { ShellProvider, ShellType } from './shell/shellProvider.js'
+import { isRemoteSandboxEnabled, remoteExec } from '../remoteSandbox/base.js'
 import { subprocessEnv } from './subprocessEnv.js'
 import { posixPathToWindowsPath } from './windowsPaths.js'
 
@@ -240,6 +241,35 @@ export async function exec(
   // If already aborted, don't spawn the process at all
   if (abortSignal.aborted) {
     return createAbortedCommand()
+  }
+
+  // ── Remote sandbox (PR #102) ─────────────────────────────────────────────
+  // With an E2B key configured (and SKYE_REMOTE_SANDBOX != off), the command
+  // executes inside the remote sandbox — never on the host machine. The
+  // returned ShellCommand preserves local semantics: result shape, progress
+  // streaming, kill/abort, and $PWD tracking (onCwdAfter mirrors the local
+  // post-spawn cwd block below).
+  if (shellType === 'bash' && isRemoteSandboxEnabled()) {
+    return remoteExec({
+      command,
+      abortSignal,
+      timeoutMs: commandTimeout,
+      onProgress,
+      preventCwdChanges,
+      onStdout,
+      onCwdAfter: newCwd => {
+        try {
+          // Mirrors the local post-spawn block: NFC compare, then update.
+          if (newCwd.normalize('NFC') !== cwd) {
+            setCwd(newCwd, cwd)
+            invalidateSessionEnvCache()
+            void onCwdChangedForHooks(cwd, newCwd)
+          }
+        } catch {
+          logEvent('tengu_shell_set_cwd', { success: false })
+        }
+      },
+    })
   }
 
   const binShell = provider.shellPath

@@ -13,9 +13,21 @@ import { mountSidebar } from './components/sidebar.js';
 import { mountTranscript } from './components/transcript.js';
 import { pickSpinnerVerb, SPINNER_FRAMES } from './components/spinner-verbs.js';
 import { createEventMapper } from './protocol/mapper.js';
-import { createStdioTransport, setResumeIdGetter } from './protocol/transport.js';
+import { createStdioTransport, setRejoinInfoGetter, setResumeIdGetter } from './protocol/transport.js';
 import { applyTheme, applyTypography, loadPrefs, savePrefs } from './state/prefs.js';
-import { deriveTitle, saveSessions, upsertSession } from './state/sessions.js';
+import {
+  deriveTitle,
+  loadDraft,
+  loadLastActiveChatId,
+  loadQueuedMessages,
+  loadViewState,
+  markLastActiveChat,
+  saveDraft,
+  saveQueuedMessages,
+  saveSessions,
+  saveViewState,
+  upsertSession,
+} from './state/sessions.js';
 import { createInitialState, createStore } from './state/store.js';
 import { createMessageQueue } from './state/messageQueue.js';
 import { mountSettingsPanel } from './views/settings-panel.js';
@@ -45,6 +57,38 @@ const pluginsRoot = document.getElementById('gui-plugins-root');
 const store = createStore(createInitialState(prefs));
 // Reconnects inside an active chat resume the same CLI session (context kept)
 setResumeIdGetter(() => store.getState().session.sessionId);
+// Always-on rejoin: the live CLI session id + last processed event seq, so a
+// reload attaches to the running agent and replays exactly what it missed.
+let rejoinBaseline = 0;
+setRejoinInfoGetter(() => ({
+  sessionId: store.getState().session.sessionId,
+  lastSeq: Math.max(rejoinBaseline, transport.getLastSeq()),
+}));
+// Exact-page state: which overlay (settings/plugins/workspace/inspector) and
+// sidebar were open, so a reload lands on the same page — not a random chat.
+let uiViewState = loadViewState();
+
+function persistViewState(patch) {
+  uiViewState = { ...uiViewState, ...patch };
+  saveViewState(uiViewState);
+}
+
+function isViewOpen(name) {
+  if (name === 'settings') return !settingsRoot.hidden;
+  if (name === 'plugins') return pluginsManager.isOpen();
+  if (name === 'workspace') return !workspaceRoot.hidden;
+  if (name === 'inspector') return !inspectorRoot.hidden;
+  return false;
+}
+
+// Ground truth when a close happened inside a module we did not intercept.
+function readCurrentView() {
+  if (!settingsRoot.hidden) return 'settings';
+  if (pluginsManager.isOpen()) return 'plugins';
+  if (!workspaceRoot.hidden) return 'workspace';
+  if (!inspectorRoot.hidden) return 'inspector';
+  return '';
+}
 
 function persistCurrentChat() {
   const s = store.getState();
@@ -59,6 +103,14 @@ function persistCurrentChat() {
     updatedAt: Date.now(),
     usage: s.usage,
     items: s.items.filter((it) => it.kind !== 'permission' || it.resolution),
+    // Always-on rejoin: which CLI session owns this chat and how far the
+    // stored items match the server event stream (atomic single write).
+    cliSessionId: s.session.sessionId || '',
+    lastSeq: transport.getLastSeq(),
+    // Live-turn state rides along so a reload resumes the SAME assistant
+    // card instead of spawning a duplicate (spinner rows / split cards).
+    activeAssistantId: s.activeAssistantId || null,
+    activeStreamBlocks: s.activeStreamBlocks || {},
   };
   const nextList = upsertSession(s.sessions, record);
   saveSessions(nextList);
@@ -214,11 +266,36 @@ const transport = createStdioTransport({
   onOAuthComplete: (ev) => pluginsManager.handleOAuthComplete(ev),
 });
 
+// Persist the active chat (items + seq) at most once a second while a turn is
+// running so a reload resumes from a consistent items/lastSeq pair.
+let lastTurnPersistAt = 0;
+store.subscribe((state) => {
+  if (!state.busy) return;
+  const t = Date.now();
+  if (t - lastTurnPersistAt < 1000) return;
+  lastTurnPersistAt = t;
+  persistCurrentChat();
+});
+if (typeof window !== 'undefined') {
+  const flush = () => {
+    persistCurrentChat();
+    // Exact-page state: DOM/store is ground truth (covers closes that went
+    // through module-internal paths our setOpen wrappers never saw).
+    const view = isViewOpen(uiViewState.view) ? uiViewState.view : readCurrentView();
+    persistViewState({ view, sidebarOpen: store.getState().sidebarOpen });
+  };
+  window.addEventListener('beforeunload', flush);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush();
+  });
+}
+
 function setSidebarOpen(open) {
   store.update((s) => ({ ...s, sidebarOpen: open }));
   shell.classList.toggle('sidebar-open', open);
   sidebarEl.setAttribute('aria-hidden', String(!open));
   scrim.hidden = !open;
+  persistViewState({ sidebarOpen: open });
 }
 
 scrim.addEventListener('click', () => setSidebarOpen(false));
@@ -298,11 +375,16 @@ function handlePrefsChange(patch, opts = {}) {
       if ('provider' in patch) fields.provider = patch.provider;
       if ('reasoningEffort' in patch) fields.reasoningEffort = patch.reasoningEffort;
       store.update((s) => ({ ...s, session: { ...s.session, ...fields } }));
-      transport.connect();
+      // New spawn under the new settings (--resume keeps context) — do NOT
+      // reattach to the old-settings process.
+      transport.connect({ attach: false });
     } else {
       persistCurrentChat();
       store.resetConversation(prefs);
-      transport.connect();
+      rejoinBaseline = 0;
+      transport.resetSeq();
+      markLastActiveChat(store.getState().activeChatId);
+      transport.connect({ attach: false });
     }
   }
 }
@@ -323,6 +405,22 @@ const settingsPanel = mountSettingsPanel(settingsRoot, {
 const memoryRoot = document.getElementById('gui-memory-root');
 const memoryDialog = mountMemoryDialog(memoryRoot);
 
+// Track overlay opens/closes so reload restores the exact view. All main.js
+// call sites go through these wrapped setOpen refs; module-internal closes are
+// reconciled from the DOM at unload time (see flush above).
+function trackOverlay(name, mgr) {
+  const rawSetOpen = mgr.setOpen;
+  mgr.setOpen = (open) => {
+    rawSetOpen.call(mgr, open);
+    if (open) persistViewState({ view: name });
+    else if (uiViewState.view === name) persistViewState({ view: '' });
+  };
+}
+trackOverlay('settings', settingsPanel);
+trackOverlay('plugins', pluginsManager);
+trackOverlay('workspace', workspaceManager);
+trackOverlay('inspector', inspector);
+
 function startNewChat() {
   persistCurrentChat();
   clearPendingInterrupt();
@@ -330,6 +428,9 @@ function startNewChat() {
   pluginsManager.setOpen(false);
   setSidebarOpen(false);
   store.resetConversation(prefs);
+  rejoinBaseline = 0;
+  transport.resetSeq();
+  markLastActiveChat(store.getState().activeChatId);
   transport.connect();
 }
 
@@ -358,6 +459,9 @@ function deleteChat(id) {
     clearPendingInterrupt();
     messageQueue.clear();
     store.resetConversation(prefs);
+    rejoinBaseline = 0;
+    transport.resetSeq();
+    markLastActiveChat(store.getState().activeChatId);
     transport.connect();
   }
 }
@@ -371,6 +475,9 @@ function selectChat(id) {
   pluginsManager.setOpen(false);
   setSidebarOpen(false);
   store.resetConversation(prefs, target);
+  rejoinBaseline = Number(target.lastSeq) || 0;
+  transport.resetSeq();
+  markLastActiveChat(id);
   transport.connect();
 }
 
@@ -435,6 +542,7 @@ function popQueuedToComposer(currentInput = '') {
 }
 
 const composer = mountComposer(document.getElementById('gui-composer-wrap'), {
+  onDraftChange: (text) => saveDraft(text),
   onSend: (text, attachments = [], skills = []) => {
     if (store.getState().busy) {
       messageQueue.enqueue({ value: text, attachments, skills, mode: 'prompt', priority: 'next' });
@@ -506,7 +614,10 @@ fetch('/api/plugins/catalog', { cache: 'no-store' })
   })
   .catch(() => {});
 
-messageQueue.subscribe((items) => composer.setQueue(items));
+messageQueue.subscribe((items) => {
+  composer.setQueue(items);
+  saveQueuedMessages(items);
+});
 
 const transcript = mountTranscript(document.getElementById('gui-transcript'), {
   onStarter: (prompt) => sendPrompt(prompt),
@@ -712,6 +823,32 @@ store.subscribe((state) => {
 });
 
 sidebarEl.setAttribute('aria-hidden', 'true');
+
+// Always-on rejoin: restore the last open chat (items + CLI session id +
+// replay baseline) so a reload lands back where the user was, then reattach
+// to its live session (or --resume the transcript if the process is gone).
+const lastActiveId = loadLastActiveChatId();
+if (lastActiveId) {
+  const restored = store.getState().sessions.find((c) => c.id === lastActiveId);
+  if (restored && Array.isArray(restored.items) && restored.items.length > 0) {
+    store.resetConversation(prefs, restored);
+    rejoinBaseline = Number(restored.lastSeq) || 0;
+  }
+}
+markLastActiveChat(store.getState().activeChatId);
+
+// Restore the exact overlay + sidebar that was open before the reload.
+if (uiViewState.sidebarOpen) setSidebarOpen(true);
+if (uiViewState.view === 'settings') settingsPanel.setOpen(true);
+else if (uiViewState.view === 'plugins') pluginsManager.setOpen(true);
+else if (uiViewState.view === 'workspace') workspaceManager.setOpen(true);
+else if (uiViewState.view === 'inspector') inspector.setOpen(true);
+
+// Restore whatever the user was composing or had queued before the reload.
+for (const queued of loadQueuedMessages()) messageQueue.enqueue(queued);
+const savedDraft = loadDraft();
+if (savedDraft) composer.setValue(savedDraft);
+
 header.update(store.getState());
 sidebar.update(store.getState());
 transcript.update(store.getState());

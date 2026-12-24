@@ -28,6 +28,7 @@
     "code-excerpt": "^4.0.0",
     "commander": "^13.1.0",
     "diff": "^7.0.0",
+    "e2b": "^2.68.0",
     "emoji-regex": "^10.4.0",
     "env-paths": "^3.0.0",
     "execa": "^9.5.2",

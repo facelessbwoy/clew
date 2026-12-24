@@ -1,7 +1,164 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#95`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#104`). Dates in UTC.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (E2B Egress Policy 400 — PR #104)
+- **`[remoteSandbox:create] 400: When specifying allowed domains in allow
+  out, you must include 'ALL_TRAFFIC' in deny out to block all other
+  traffic.`** (user screenshot — first real E2B API response; the key and
+  stage-tagged diagnostics from #103 pinpointed it immediately): the API
+  requires an explicit deny-all next to any `allowOut` list. The error
+  names the sentinel `'ALL_TRAFFIC'`, but only the CIDR **`0.0.0.0/0`**
+  is actually accepted — literal `'ALL_TRAFFIC'`, `::/0` and `0.0.0.0/8`
+  are rejected (verified against the live API by a third-party E2B driver;
+  the e2b SDK exports the same value as `ALL_TRAFFIC`).
+- `buildAllowOut()` → `buildEgressPolicy()`: allowlist mode now returns
+  `{ allowOut: [...hosts], denyOut: ['0.0.0.0/0'] }`; `SKYE_SANDBOX_NETWORK=open`
+  still returns undefined (no network key = allow all). Unit tests assert
+  the deny-all pairing on both default and overridden lists.
+  Gates: unit 10/10, codex 5/5, E2E pass, GUI 83/83, build clean,
+  tsc-clean for touched files, residual 0.
+
+### Fixed (Remote Sandbox Error Visibility + Hardening — PR #103)
+- **Bare "Exit code 126" with no message (user report):** BashTool reads
+  **only `result.stdout`** — local exec merges the stderr fd into stdout
+  ("stderr is interleaved in stdout"), so `result.stderr` is discarded. The
+  remote path returned failures in `result.stderr` only → every error (no
+  key, create/sync/exec failure) rendered as a bare `Exit code 126` in the
+  tool card AND in the model's context (Skye retried blind). `remoteExec`
+  now honors the merged-fd contract: error text is always in `result.stdout`
+  too (normal results, thrown errors, and the not-configured path), and
+  failures are logged to the debug log.
+- **Stage-tagged failures:** `[remoteSandbox:create]` / `[remoteSandbox:sync]`
+  / `[remoteSandbox:exec]` prefixes on every thrown error, so the next
+  failure names its stage (auth vs API 400 vs run) in the tool card.
+- **No-key message now actionable:** says the key must be in the backend
+  process environment (Render env vars — `.env` files are not loaded by the
+  server) or `SKYE_REMOTE_SANDBOX=off` to force host execution.
+- **Sync hardening:** a failed pre-install/sync destroys the just-created
+  sandbox (no leak); sync batches 100 → 25 files to stay under API rate
+  limits (~2k-file repos on first command); `::1` removed from the default
+  egress allowlist (API `allowOut` validator documents CIDR / bare IPv4 /
+  domain only — an IPv6 literal risks a 400 on create; `127.0.0.1` kept).
+- **Sync root consistency:** `ensureSandbox(root)` now syncs the same
+  absolute path later used as exec `cwd` (tracked `pwd()`, not raw
+  `process.cwd()`), guaranteeing the remote working directory exists.
+- **Reproduced & verified:** a bundled repro driving the real `remoteExec`
+  proves both failure paths (no key / create error) now surface the full
+  message in `result.stdout`. Gates: unit 10/10, codex 5/5, E2E pass, GUI
+  green, build clean, tsc-clean for touched files, residual 0.
+
+### Added (Remote Sandbox Execution — PR #102)
+- **Skye stops executing code on the host machine:** new
+  `skye-backend/src/remoteSandbox/` layer — when `E2B_API_KEY` is set (and
+  `SKYE_REMOTE_SANDBOX` is not `off`), `Shell.exec()` branches to
+  `remoteExec()` **before any local spawn**, so every bash command runs
+  inside a real E2B sandbox (no mock provider). The returned `ShellCommand`
+  keeps the local contract: `result` shape, progress streaming via
+  `TaskOutput`, `kill()`/abort, and `$PWD` cwd tracking (the `onCwdAfter`
+  hook mirrors the local post-spawn block — NFC compare, `setCwd`,
+  session-env invalidation, cwd hooks).
+- **Layer files:** `base.ts` (facade → `ShellCommand`), `provider.ts`
+  (enable predicate + lazy provider registry), `manifest.ts` (template,
+  login shell, 15-min idle, workspace-sync caps), `networkAllowedHosts.ts`
+  (outbound allowlist — npm/PyPI/go/crates registries, GitHub + raw/CDN
+  hosts, distro mirrors, loopback; `SKYE_SANDBOX_NETWORK=open` or
+  `SKYE_SANDBOX_ALLOWED_HOSTS` to override), `preInstalledPackages.ts`
+  (`SKYE_SANDBOX_PACKAGES="pip:x, npm:y, apt:z"` idempotent installs),
+  `providers/base.ts` (provider contract), `providers/e2b/e2bSandbox.ts`
+  (the real E2B provider).
+- **E2B provider lifecycle:** one sandbox per backend process, lazy create
+  from the manifest template (`SKYE_SANDBOX_TEMPLATE` override), one-way
+  workspace sync to identical absolute paths (excludes `node_modules`,
+  `.git`, build dirs, `.env*`, `*.pem`/`*.key`, `.npmrc`/`.netrc`/creds,
+  logs; file/byte caps), streaming `commands.run` with timeout + `AbortSignal`,
+  idle timer refreshed after every exec, one transparent rebuild if the
+  sandbox expired mid-chat, best-effort kill on process exit.
+- **Config surface:** no key → host execution byte-identical to before
+  (warning-free local path); `SKYE_REMOTE_SANDBOX=off` forces host even with
+  a key; `=on` forces remote (fails loudly if the key is missing — never
+  silently local). Tests: `test/remoteSandbox.test.mjs` **10/10** (pure
+  logic: manifest, allowlist matching + env parsing, package specs/commands,
+  enable predicate — no network, no mocks); gates: codex 5/5, E2E pass,
+  GUI suite green, `node build.mjs` clean, real `tsc --noEmit` zero errors
+  in all touched files, residual brand scan 0.
+
+### Fixed (LaTeX Rendering Correctness — PR #101)
+- **Uniform math, no tofu (mobile screenshot):** backticked math like
+  `` `$0$` `` leaked placeholder characters — the inline-code stash used NUL
+  (\u0000) slots and markdown-it's CommonMark pass rewrites NUL → U+FFFD,
+  which Android renders as tofu diamonds (the `◇0◇` in the report). Slots
+  are now Private-Use-Area characters (\uE000/\uE001) that markdown-it
+  passes through verbatim, and code is substituted back with `renderInline`
+  (never a wrapping `<p>`).
+- **Structure preserved:** prose is rendered by markdown-it exactly ONCE
+  with math replaced by slots, so `- $\Delta > 0$: two distinct real roots`
+  keeps its `<li>` (formula + text together) and a sentence with inline
+  math stays a single flowing paragraph — no more detached bullets or
+  split lines. Code slots inside a matched tex resolve to their literal
+  content before KaTeX sees them.
+- Tests: gui-markdown math suite extended with the three screenshot
+  regressions (list structure, single-paragraph flow, backticked-math
+  literal + zero placeholder leaks of any kind).
+
+## [Unreleased] — 2026-12-23
+
+### Added (Full Tool Icon Mappings + KaTeX LaTeX — PR #100)
+- **Every backend tool now has a semantic icon** — 29 new `TOOL_MAP` entries
+  (PowerShell/REPL, LSP, Skill, AskUserQuestion, the 6 background-task tools,
+  Cron ×3, worktrees ×2, teams ×2, messaging ×2, ToolSearch, MCP resources,
+  Sleep, Brief, Config, RemoteTrigger, SandboxNetworkAccess, StructuredOutput,
+  classify_result) with tense-aware verbs, backed by 12 new uniform 14 px
+  icons (code, sparkles, ask, list, plus, clock, git-branch, users, send,
+  config, zap, box). MCP tools (`mcp__*`) fall back to the box icon instead
+  of the generic wrench. tool-icons test now sweeps the whole map (required
+  names + icon/verbs completeness + MCP fallback).
+- **LaTeX rendering via vendored KaTeX 0.19.1** (no CDN): `katex.min.js` +
+  20 woff2 fonts under `public/vendor/katex/` (568 KB), CSS vendored into
+  `styles/vendor-katex.css` with font urls rewritten and loaded through the
+  single base.css entry (`?v=2`). `renderMarkdown` segments code (fences +
+  inline spans) away from math first, then renders `$…$`, `$$…$$`, `\(…\)`,
+  `\[…\]` with KaTeX (`throwOnError: false` — invalid tex shows an error
+  span, never crashes); display math scrolls horizontally in bubbles
+  (messages.css `?v=18`). Prices (`$5 and $10`) and code stay literal.
+
+## [Unreleased] — 2026-12-23
+
+### Changed (Plan-Mode Tool Icons — PR #99)
+- **Plan-mode tool icons redesigned:** `EnterPlanMode` and `ExitPlanMode` had no
+  semantic mapping and rendered with the generic wrench. Both now use the
+  researched **ClipboardList** icon (clipboard + list rows, Lucide-style, uniform
+  14 px like every other tool icon) with tense-aware verbs — `Entering plan
+  mode…` / `Entered plan mode` and `Exiting plan mode…` / `Exited plan mode`
+  (fail: `Plan mode`). Covered by tool-icons contract test.
+
+## [Unreleased] — 2026-12-23
+
+### Fixed (Reload Transcript Integrity — PR #98)
+- **Reload transcript integrity (mobile recovery):** restored chats re-seed the
+  item-id counter above every restored id (`seedItemIdCounter` walks items,
+  blocks and sub-blocks) — previously a fresh page restarted ids at 1, so new
+  cards collided with restored ones: replayed blocks mutated the *first*
+  matching card (task work rendering before the file bubble) and every
+  colliding card rendered its own spinner row (duplicated `Cooking…`/`Working…`
+  rows, one more per reload). The active assistant id and live stream positions
+  now travel with the chat record so replay continues into the SAME card, and
+  connect-meta clears a restored card whenever the turn is no longer live.
+  Restored queue entries also seed the queue-id counter (no `q_N` collisions).
+  Covered by session-rejoin tests (12 now): id re-seed, live-card resume,
+  idle-meta clear, queue seeding, persist-source contract.
+
+## [Unreleased] — 2026-12-23
+
+### Added (Always-On Agent Sessions — Reload & Disconnect Proof — PR #97)
+- **Phases 1–3 of the always-on plan.** The CLI process is now owned by a server-side **Session Manager** (`server-modules/session/`), not by the WebSocket: closing a tab, reloading the page, or losing internet only *detaches* the socket — the agent keeps working. Detached sessions with no turn in flight are reaped after a 15-minute idle TTL; explicit ends remain proc exit, supersede (same CLI session id respawned via `--resume` after a model/effort change), and shutdown.
+- **Event replay:** every stdout/stderr envelope carries a monotonic `seq` and lands in a per-session ring buffer (5k events / 8 MB). Reconnecting with `?sessionId=…&lastSeq=…` gets `meta {sessionId, turnActive, lastSeq}` followed by exactly the missed events, then the live stream. `GET /api/sessions` exposes live sessions (pid, sockets, turn state). Multi-tab: all attached sockets fan out from one process; `eof` from a single socket no longer ends the shared stdin; OAuth completion notifies whatever sockets are attached now.
+- **GUI rehydrate:** chat records now persist `cliSessionId` + `lastSeq` atomically with items (throttled ~1 s during a turn, flushed on `beforeunload`/tab-hide), and boot restores the last active chat, composer draft, and message queue from localStorage. Transport auto-reattaches (fresh spawn still forced for settings reconnects via `connect({attach:false})`), detects half-dead links (no server heartbeat for 45 s → force reconnect), and the mapper restores or clears the spinner from `meta.turnActive`. Header dot shows **Reconnecting…** mid-chat; switching chats reattaches to (or `--resume`s) that chat's CLI session.
+- **Exact-page restore:** reload now returns to the *same page*, not a random recent chat — the open chat is resolved by its exact last-active id (never recency), and the open overlay (**settings / plugins / workspace desktop / inspector**) plus sidebar state persist in localStorage (`view` key), reconciled from the DOM on unload so module-internal closes are never stale. `main.js?v=60`.
+- **Verification:** new `session-rejoin.test.js` (buffer ring, manager detach/supersede/idle-GC with fake clock, mapper meta turn-state, view-state round-trip + exact-page source contract, and a full integration: real server + real CLI → detach → session survives → reattach with stale seq → replay includes the missed result → second turn on the **same pid**) → GUI suite **79/79**, Codex 5/5, E2E; live port-3000 repro `LIVE VERIFY PASS`.
 
 ## [Unreleased] — 2026-12-23
 

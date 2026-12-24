@@ -8,6 +8,32 @@ import { loadSessions, makeSessionId } from './sessions.js';
 let nextItemId = 1;
 const makeId = (prefix) => `${prefix}_${nextItemId++}`;
 
+/**
+ * Re-seed the id counter above every id carried by a restored chat record.
+ * The counter restarts at 1 on every page load, so without this a fresh
+ * `asst_1` collides with the restored `asst_1`: mutations then land in the
+ * wrong card (transcript out of order) and every colliding item renders its
+ * own spinner row (duplicated thinking rows, one more per reload).
+ */
+function seedItemIdCounter(items) {
+  let max = 0;
+  const scan = (id) => {
+    if (typeof id !== 'string') return;
+    const m = /_(\d+)$/.exec(id);
+    if (m) max = Math.max(max, Number(m[1]));
+  };
+  const scanItem = (it) => {
+    if (!it || typeof it !== 'object') return;
+    scan(it.id);
+    for (const b of (Array.isArray(it.blocks) ? it.blocks : [])) {
+      scan(b.id);
+      if (Array.isArray(b.subBlocks)) b.subBlocks.forEach((sb) => scan(sb && sb.id));
+    }
+  };
+  (Array.isArray(items) ? items : []).forEach(scanItem);
+  if (max >= nextItemId) nextItemId = max + 1;
+}
+
 export function createInitialState(prefs, existingSessions) {
   return {
     connection: 'connecting', // 'connecting' | 'live' | 'closed' | 'error'
@@ -125,6 +151,20 @@ export function createStore(initialState) {
         next.activeTitle = nextRecord.title || 'New chat';
         next.items = Array.isArray(nextRecord.items) ? nextRecord.items : [];
         next.usage = nextRecord.usage || next.usage;
+        // CLI session id travels with the chat record so switching back or
+        // reloading reattaches / --resumes the same backend conversation.
+        next.session.sessionId = nextRecord.cliSessionId || '';
+        // Never let fresh ids collide with the restored transcript.
+        seedItemIdCounter(next.items);
+        // Live-turn state travels with the record so replay after a reload
+        // continues into the same assistant card (no split/duplicate cards)
+        // and mid-block deltas keep streaming into their block.
+        const resumed = typeof nextRecord.activeAssistantId === 'string'
+          && next.items.some((it) => it.id === nextRecord.activeAssistantId && !it.footer);
+        next.activeAssistantId = resumed ? nextRecord.activeAssistantId : null;
+        next.activeStreamBlocks = resumed && nextRecord.activeStreamBlocks
+          ? { ...nextRecord.activeStreamBlocks }
+          : {};
       }
       state = next;
       notify();

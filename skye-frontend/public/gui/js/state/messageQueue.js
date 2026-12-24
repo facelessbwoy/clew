@@ -13,6 +13,17 @@ const PRIORITY_ORDER = {
 
 let seq = 1;
 
+/** Restored entries carry ids from a previous page life — keep the counter
+ * above them so freshly queued messages never collide with a restored id. */
+function entryId(command) {
+  if (command?.id) {
+    const m = /_(\d+)$/.exec(command.id);
+    if (m && Number(m[1]) >= seq) seq = Number(m[1]) + 1;
+    return command.id;
+  }
+  return `q_${seq++}`;
+}
+
 export function isQueuedItemEditable(item) {
   return Boolean(item) && item.mode !== 'task-notification' && !item.isMeta;
 }
@@ -71,7 +82,7 @@ export function createMessageQueue() {
       const skills = Array.isArray(command?.skills) ? command.skills : [];
       if (!value.trim() && attachments.length === 0 && skills.length === 0) return null;
       const entry = {
-        id: command?.id || `q_${seq++}`,
+        id: entryId(command),
         value,
         attachments,
         skills,
@@ -106,7 +117,7 @@ export function createMessageQueue() {
       const skills = Array.isArray(command?.skills) ? command.skills : [];
       if (!value.trim() && attachments.length === 0 && skills.length === 0) return null;
       const entry = {
-        id: command?.id || `q_${seq++}`,
+        id: entryId(command),
         value,
         attachments,
         skills,
