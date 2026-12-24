@@ -9,6 +9,7 @@
 
 import { generateTaskId } from '../Task.js'
 import { errorMessage } from '../utils/errors.js'
+import { logForDebugging } from '../utils/debug.js'
 import { pwd } from '../utils/cwd.js'
 import {
   createAbortedCommand,
@@ -55,16 +56,16 @@ export async function remoteExec(args: RemoteExecArgs): Promise<ShellCommand> {
     try {
       const provider = await getRemoteSandboxProvider()
       if (!provider.isConfigured()) {
-        return {
-          stdout: '',
-          stderr:
-            'Remote sandbox is enabled but E2B_API_KEY is not set. ' +
-            'Add the key or set SKYE_REMOTE_SANDBOX=off to execute on the host.',
-          code: 126,
-          interrupted: false,
-        }
+        const msg =
+          'Remote sandbox is enabled but E2B_API_KEY is not set in the ' +
+          'backend process environment. Set E2B_API_KEY where the server ' +
+          'runs (e.g. Render env vars — .env files are NOT loaded) or set ' +
+          'SKYE_REMOTE_SANDBOX=off to execute on the host.'
+        logForDebugging(`remoteSandbox: ${msg}`)
+        // stdout carries the message too — BashTool reads ONLY result.stdout.
+        return { stdout: msg, stderr: msg, code: 126, interrupted: false }
       }
-      const handle = await provider.ensureSandbox()
+      const handle = await provider.ensureSandbox(cwd)
       const res = await handle.exec({
         command: args.command,
         cwd,
@@ -86,19 +87,25 @@ export async function remoteExec(args: RemoteExecArgs): Promise<ShellCommand> {
           // Path only exists inside the sandbox — keep the host cwd.
         }
       }
+      // CONTRACT: BashTool reads ONLY result.stdout (local exec merges the
+      // stderr fd into stdout — "stderr is interleaved in stdout"). A remote
+      // failure must surface its message in stdout or the tool card shows a
+      // bare "Exit code 126" with no explanation.
+      const merged =
+        res.stdout && res.stderr
+          ? `${res.stdout}\n${res.stderr}`
+          : res.stdout || res.stderr
       return {
-        stdout: res.stdout,
+        stdout: merged,
         stderr: res.stderr,
         code: res.exitCode,
         interrupted: res.interrupted,
       }
     } catch (error) {
-      return {
-        stdout: '',
-        stderr: errorMessage(error),
-        code: 126,
-        interrupted: false,
-      }
+      const msg = errorMessage(error)
+      logForDebugging(`remoteSandbox exec failed: ${msg}`)
+      // Same merged-fd contract as above: the message must be visible.
+      return { stdout: msg, stderr: msg, code: 126, interrupted: false }
     } finally {
       args.abortSignal.removeEventListener('abort', forwardAbort)
       status = 'completed'
