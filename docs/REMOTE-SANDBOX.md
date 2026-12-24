@@ -124,12 +124,15 @@ Implementation notes:
   (`remotePdf.ts` — the host has no poppler; the template ships
   poppler-utils) and rendered JPEGs are fetched back to the host
   tool-results dir with an unchanged result shape (PR #108).
-- **Cwd**: the tracked cwd is seeded to `/home/user/skye` before the first
-  prompt when a key is present, and every prompt surface (`CWD:`, `<env>
-  Working directory:`, `Primary working directory:`) renders through
-  `toolCwd()` — the model is never told the host cwd (`/app` on Render), so
-  its first command already targets the box (PR #110). Sandbox paths
-  (workspace + upload zone) are never validated
+- **Cwd**: every prompt surface (`CWD:`, `<env> Working directory:`,
+  `Primary working directory:`) renders through `toolCwd()` — sandbox-aware
+  even when the tracked state is the host cwd — so the model is never told
+  the host cwd (`/app` on Render) and its first command already targets the
+  box (PR #110/#111; an earlier attempt to also seed the tracked state was
+  reverted in #111 because host `realpath` aborted startup with
+  `Path "/home/user/skye" does not exist`). Host bootstrap (hooks, config,
+  git, skills, transcripts) keeps the host cwd. Sandbox paths (workspace +
+  upload zone) are never validated
   against the host — `realpath` recovery and project-cwd enforcement skip
   them in remote mode, so cwd can't be reset to a host path (PR #108).
 - File-history snapshots, LSP hooks, and IDE diagnostics are skipped in

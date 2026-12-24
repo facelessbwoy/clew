@@ -5,6 +5,35 @@ Every entry maps to a merged pull request on `main` (PR `#1`–`#104`). Dates in
 
 ## [Unreleased] — 2026-12-23
 
+### Fixed (Silent `[CLI exited: code=0]` with no reply — PR #111)
+
+- **Root cause (reproduced with the real spawn args):** PR #110's cwd seed
+  (`setCwdState('/home/user/skye')` in `cli.tsx`) reached `setup()` →
+  `Shell setCwd()` → host `realpathSync` → `Path "/home/user/skye" does not
+  exist` (the workspace exists only inside the sandbox) → the rejection was
+  swallowed and the process drained to **exit 0 with zero output** — every
+  message became an exit card with no answer. Repro: `E2B_API_KEY` present →
+  instant silent exit 0; key absent → normal lifecycle.
+- **Fix:** the seed is reverted. The three prompt surfaces stay on
+  `toolCwd()` (Fix 2), which was proven with *unseeded* host state to render
+  `/home/user/skye` on all three surfaces — and host bootstrap (hooks,
+  config, git, skills, transcripts) keeps the host cwd exactly as before
+  #110. Sandbox exec/uploads/PDF never needed the seed (zone logic, #106–#108).
+- Also: a user message hitting a dead session now surfaces an explicit
+  `Skye session ended… resend` error instead of being dropped silently.
+
+### Changed (Memory diet, option 1 — PR #111)
+
+- **Heap cap:** every CLI child spawns with `NODE_OPTIONS=
+  --max-old-space-size=192`, bounding one session's runtime heap so it
+  can't balloon the container (node baseline + 27MB bundle sit outside
+  the cap).
+- **Deferred spawn:** `/ws/stdio` no longer spawns a CLI on page connect —
+  the socket stays pending (meta on connect, pong on keepalive) and the
+  process materializes on the **first user message**. Page views cost zero;
+  reconnects to a dead session re-materialize on demand. Idle reaping
+  (15 min) unchanged.
+
 ### Fixed (Model told the host cwd `/app` on turn 1 — PR #110)
 
 - **Why the LLM kept seeing `/app`**: three system-prompt surfaces
