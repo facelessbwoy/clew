@@ -18,7 +18,7 @@ import {
 } from '../src/remoteSandbox/manifest.ts';
 import {
   DEFAULT_ALLOWED_HOSTS,
-  buildAllowOut,
+  buildEgressPolicy,
   isHostAllowed,
   resolveNetworkPolicy,
 } from '../src/remoteSandbox/networkAllowedHosts.ts';
@@ -68,7 +68,7 @@ test('network: default policy is an allowlist of curated hosts', () => {
 test('network: SKYE_SANDBOX_NETWORK=open disables the allowlist', () => {
   const policy = resolveNetworkPolicy({ SKYE_SANDBOX_NETWORK: 'open' });
   assert.equal(policy.mode, 'open');
-  assert.equal(buildAllowOut({ SKYE_SANDBOX_NETWORK: 'open' }), undefined);
+  assert.equal(buildEgressPolicy({ SKYE_SANDBOX_NETWORK: 'open' }), undefined);
 });
 
 test('network: SKYE_SANDBOX_ALLOWED_HOSTS replaces the default list', () => {
@@ -77,10 +77,18 @@ test('network: SKYE_SANDBOX_ALLOWED_HOSTS replaces the default list', () => {
   });
   assert.equal(policy.mode, 'allowlist');
   assert.deepEqual([...policy.hosts], ['example.com', '*.corp.io']);
-  const allowOut = buildAllowOut({
+  const egress = buildEgressPolicy({
     SKYE_SANDBOX_ALLOWED_HOSTS: 'example.com',
   });
-  assert.deepEqual(allowOut, ['example.com']);
+  assert.deepEqual(egress.allowOut, ['example.com']);
+  // API requires an explicit deny-all next to allowOut — and only the CIDR
+  // form is accepted (the 'ALL_TRAFFIC' literal in the error message is
+  // rejected; verified against the live API).
+  assert.deepEqual(egress.denyOut, ['0.0.0.0/0']);
+  // default policy carries the same deny-all
+  const def = buildEgressPolicy({});
+  assert.deepEqual(def.denyOut, ['0.0.0.0/0']);
+  assert.ok(def.allowOut.includes('registry.npmjs.org'));
 });
 
 test('network: isHostAllowed matches exact, wildcard and rejects others', () => {

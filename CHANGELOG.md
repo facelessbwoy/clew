@@ -1,9 +1,26 @@
 # Changelog
 
 All notable changes to **Clew** (`facelessbwoy/clew`) are documented in this file.
-Every entry maps to a merged pull request on `main` (PR `#1`–`#103`). Dates in UTC.
+Every entry maps to a merged pull request on `main` (PR `#1`–`#104`). Dates in UTC.
 
 ## [Unreleased] — 2026-12-23
+
+### Fixed (E2B Egress Policy 400 — PR #104)
+- **`[remoteSandbox:create] 400: When specifying allowed domains in allow
+  out, you must include 'ALL_TRAFFIC' in deny out to block all other
+  traffic.`** (user screenshot — first real E2B API response; the key and
+  stage-tagged diagnostics from #103 pinpointed it immediately): the API
+  requires an explicit deny-all next to any `allowOut` list. The error
+  names the sentinel `'ALL_TRAFFIC'`, but only the CIDR **`0.0.0.0/0`**
+  is actually accepted — literal `'ALL_TRAFFIC'`, `::/0` and `0.0.0.0/8`
+  are rejected (verified against the live API by a third-party E2B driver;
+  the e2b SDK exports the same value as `ALL_TRAFFIC`).
+- `buildAllowOut()` → `buildEgressPolicy()`: allowlist mode now returns
+  `{ allowOut: [...hosts], denyOut: ['0.0.0.0/0'] }`; `SKYE_SANDBOX_NETWORK=open`
+  still returns undefined (no network key = allow all). Unit tests assert
+  the deny-all pairing on both default and overridden lists.
+  Gates: unit 10/10, codex 5/5, E2E pass, GUI 83/83, build clean,
+  tsc-clean for touched files, residual 0.
 
 ### Fixed (Remote Sandbox Error Visibility + Hardening — PR #103)
 - **Bare "Exit code 126" with no message (user report):** BashTool reads
