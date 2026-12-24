@@ -35,6 +35,7 @@ import {
 } from '../utils/fileRead.js'
 import { getFileModificationTimeAsync, writeTextContent } from '../utils/file.js'
 import { getManifest } from './manifest.js'
+import { shq } from './shellCmd.js'
 import { getRemoteSandboxProvider, isRemoteSandboxEnabled } from './provider.js'
 import {
   isSandboxWorkspacePath,
@@ -47,7 +48,8 @@ export function remoteFileMode(): boolean {
   return isRemoteSandboxEnabled()
 }
 
-function uploadRoot(): string {
+/** Host uploads root — the SAME absolute path exists inside the box. */
+export function getUploadRoot(): string {
   return (
     process.env.CLEW_UPLOADS_DIR?.trim() ||
     join(tmpdir(), 'clew-uploads')
@@ -59,7 +61,9 @@ export function toolCwd(): string {
   if (!remoteFileMode()) return pwd()
   const root = getManifest().workspaceRoot
   const current = pwd()
-  return isSandboxWorkspacePath(current, root) ? current : root
+  return isSandboxWorkspacePath(current, root, getUploadRoot())
+    ? current
+    : root
 }
 
 /** Resolve a tool input path (host expandPath in host mode; policy in remote). */
@@ -71,8 +75,7 @@ export function resolveToolPath(input: string): string {
   return resolveSandboxPath(input, {
     toolCwd: toolCwd(),
     workspaceRoot: getManifest().workspaceRoot,
-    uploadRoot: uploadRoot(),
-    uploadsSubdir: getManifest().uploadsSubdir,
+    uploadRoot: getUploadRoot(),
   })
 }
 
@@ -414,12 +417,7 @@ export async function materializeToolFile(path: string): Promise<string> {
 
 // ── remote search (same output shape as host ripgrep) ─────────────────────
 
-/** shell-quote one argument (POSIX). */
-export function shq(arg: string): string {
-  if (arg.length === 0) return "''"
-  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(arg)) return arg
-  return `'${arg.replaceAll("'", `'\\''`)}'`
-}
+export { shq } from './shellCmd.js'
 
 /**
  * PURE: build the in-sandbox rg command for GrepTool — identical flags to

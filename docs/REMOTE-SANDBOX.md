@@ -42,11 +42,12 @@ project files.
 
 1. The frontend uploads attachments to the host (`CLEW_UPLOADS_DIR`, default
    `<tmp>/clew-uploads`).
-2. `E2BSandboxHandle.pushUploads()` copies them into
-   `<workspaceRoot>/uploads/` (one-way, caps `maxUploadFiles: 1000`,
+2. `E2BSandboxHandle.pushUploads()` copies them to the **same absolute path
+   inside the box** (one-way, caps `maxUploadFiles: 1000`,
    `maxUploadBytes: 512 MB`, batch 25).
-3. The file tools map host upload paths → sandbox `uploads/<name>` so
-   `@file.pdf` references keep working.
+3. Prompt `@<absPath>` references therefore resolve identically in **bash**
+   (`ls /tmp/clew-uploads/...`) and the file tools (identity zone in
+   `pathPolicy.ts`) — no translation, no model confusion (PR #108).
 
 ### Sandbox → host write-back
 
@@ -103,7 +104,7 @@ host:
 | --- | --- |
 | relative (`docs/a.md`, `./x`, `..`) | sandbox tool cwd |
 | absolute under `/home/user/skye` | allowed as-is |
-| host upload path (`/…/clew-uploads/f.pdf`) | mapped to `/home/user/skye/uploads/f.pdf` |
+| host upload path (`/…/clew-uploads/f.pdf`) | **same path** in the box (identity zone — pushed there at ensure) |
 | `~/…` | workspace root (tool-side "home") |
 | any other host path (project, `/etc`, …) | **throws `SandboxIsolationError`** — invisible by design |
 
@@ -118,7 +119,14 @@ Implementation notes:
   `remoteGlobFiles`) with identical flags/output to the host path, so result
   parsing is unchanged.
 - **PDFs/notebooks/images** are materialized to a host temp file (extension +
-  mtime preserved) so the existing pdfjs/poppler pipelines run unmodified.
+  mtime preserved) so the existing pdfjs pipeline runs unmodified. **PDF page
+  rendering (`pdftoppm`) and page count (`pdfinfo`) run inside the sandbox**
+  (`remotePdf.ts` — the host has no poppler; the template ships
+  poppler-utils) and rendered JPEGs are fetched back to the host
+  tool-results dir with an unchanged result shape (PR #108).
+- **Cwd**: sandbox paths (workspace + upload zone) are never validated
+  against the host — `realpath` recovery and project-cwd enforcement skip
+  them in remote mode, so cwd can't be reset to a host path (PR #108).
 - File-history snapshots, LSP hooks, and IDE diagnostics are skipped in
   remote mode (they are host-only features).
 

@@ -70,6 +70,10 @@ import {
   toolCwd,
   writeToolContentAsync,
 } from '../../remoteSandbox/fs.js'
+import {
+  extractPDFPagesViaSandbox,
+  getPDFPageCountViaSandbox,
+} from '../../remoteSandbox/remotePdf.js'
 import { extractPDFPages, getPDFPageCount, readPDF } from '../../utils/pdf.js'
 import {
   isPDFExtension,
@@ -909,10 +913,12 @@ async function callInner(
   if (isPDFExtension(ext)) {
     if (pages) {
       const parsedRange = parsePDFPageRange(pages)
-      const extractResult = await extractPDFPages(
-        sourcePath,
-        parsedRange ?? undefined,
-      )
+      const extractResult = remoteFileMode()
+        ? await extractPDFPagesViaSandbox(
+            resolvedFilePath,
+            parsedRange ?? undefined,
+          )
+        : await extractPDFPages(sourcePath, parsedRange ?? undefined)
       if (!extractResult.success) {
         throw new Error(extractResult.error.message)
       }
@@ -960,7 +966,9 @@ async function callInner(
       }
     }
 
-    const pageCount = await getPDFPageCount(sourcePath)
+    const pageCount = remoteFileMode()
+      ? await getPDFPageCountViaSandbox(resolvedFilePath)
+      : await getPDFPageCount(sourcePath)
     if (pageCount !== null && pageCount > PDF_AT_MENTION_INLINE_THRESHOLD) {
       throw new Error(
         `This PDF has ${pageCount} pages, which is too many to read at once. ` +
@@ -975,7 +983,9 @@ async function callInner(
       !isPDFSupported() || stats.size > PDF_EXTRACT_SIZE_THRESHOLD
 
     if (shouldExtractPages) {
-      const extractResult = await extractPDFPages(resolvedFilePath)
+      const extractResult = remoteFileMode()
+        ? await extractPDFPagesViaSandbox(resolvedFilePath)
+        : await extractPDFPages(sourcePath)
       if (extractResult.success) {
         logEvent('tengu_pdf_page_extraction', {
           success: true,

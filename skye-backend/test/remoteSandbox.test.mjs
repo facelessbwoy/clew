@@ -35,6 +35,12 @@ import {
   resolveSandboxPath,
 } from '../src/remoteSandbox/pathPolicy.ts';
 import {
+  buildPdfinfoCommand,
+  buildPdftoppmCommand,
+  parsePdfInfoPages,
+  shq,
+} from '../src/remoteSandbox/shellCmd.ts';
+import {
   DATA_TEMPLATE_DOCKERFILE,
   DATA_TEMPLATE_NAME,
   DATA_TEMPLATE_REQUIRED_PACKAGES,
@@ -49,7 +55,6 @@ test('manifest: defaults describe a bash login sandbox with sane caps', () => {
   assert.equal(DEFAULT_MANIFEST.idleTimeoutMs, 15 * 60 * 1000);
   // Blank box: fixed workspace + upload caps (no project sync at all).
   assert.equal(DEFAULT_MANIFEST.workspaceRoot, '/home/user/skye');
-  assert.equal(DEFAULT_MANIFEST.uploadsSubdir, 'uploads');
   assert.ok(DEFAULT_MANIFEST.maxUploadFiles > 0);
   assert.ok(DEFAULT_MANIFEST.maxUploadBytes > 0);
   assert.ok(/blank[- ]box/i.test(DEFAULT_MANIFEST.description));
@@ -201,8 +206,7 @@ test('provider: remote layer is enabled only with a key (or forced)', () => {
 const POLICY = {
   toolCwd: '/home/user/skye',
   workspaceRoot: '/home/user/skye',
-  uploadRoot: '/data/uploads',
-  uploadsSubdir: 'uploads',
+  uploadRoot: '/tmp/clew-uploads',
 };
 
 test('pathPolicy: relative paths resolve against the sandbox cwd', () => {
@@ -223,10 +227,19 @@ test('pathPolicy: workspace absolute paths are allowed', () => {
   assert.ok(!isSandboxWorkspacePath('/etc', POLICY.workspaceRoot));
 });
 
-test('pathPolicy: uploads map into workspace/uploads', () => {
+test('pathPolicy: upload zone keeps the prompt path identical in the box', () => {
+  // PR #108: uploads are pushed to their host absolute path inside the
+  // sandbox, so bash and the file tools agree on `@<absPath>` references.
   assert.equal(
-    resolveSandboxPath('/data/uploads/report.pdf', POLICY),
-    '/home/user/skye/uploads/report.pdf',
+    resolveSandboxPath('/tmp/clew-uploads/report.pdf', POLICY),
+    '/tmp/clew-uploads/report.pdf',
+  );
+  assert.ok(
+    isSandboxWorkspacePath('/tmp/clew-uploads/x.pdf', POLICY.workspaceRoot, POLICY.uploadRoot),
+  );
+  assert.ok(
+    !isSandboxWorkspacePath('/tmp/clew-uploads/x.pdf', POLICY.workspaceRoot),
+    'workspace-only checks exclude the upload zone',
   );
 });
 
@@ -276,4 +289,25 @@ test('templateSpec: every required data package is in the Dockerfile', () => {
   assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('tesseract-ocr'));
   assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('poppler-utils'));
   assert.ok(DATA_TEMPLATE_DOCKERFILE.includes('pymupdf'));
+});
+
+// ── shell command builders (PR #108) ───────────────────────────────────────
+
+test('shellCmd: pdftoppm/pdfinfo builders quote paths and keep flags', () => {
+  assert.equal(buildPdfinfoCommand('/a/b c.pdf'), "pdfinfo '/a/b c.pdf'");
+  assert.equal(
+    buildPdftoppmCommand('/x/y.pdf', '/tmp/d/page'),
+    'pdftoppm -jpeg -r 100 /x/y.pdf /tmp/d/page',
+  );
+  assert.equal(
+    buildPdftoppmCommand('/x/y.pdf', '/tmp/d/page', { firstPage: 2, lastPage: 5 }),
+    'pdftoppm -jpeg -r 100 -f 2 -l 5 /x/y.pdf /tmp/d/page',
+  );
+  assert.equal(shq("it's"), "'it'\\''s'");
+});
+
+test('shellCmd: parsePdfInfoPages reads Pages and tolerates junk', () => {
+  assert.equal(parsePdfInfoPages('Title: x\nPages: 42\n'), 42);
+  assert.equal(parsePdfInfoPages('nope'), null);
+  assert.equal(parsePdfInfoPages('Pages: abc'), null);
 });

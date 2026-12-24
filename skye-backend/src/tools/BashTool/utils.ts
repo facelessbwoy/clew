@@ -5,6 +5,10 @@ import type {
 } from '@anthropic-ai/sdk/resources/index.mjs'
 import { readFile, stat } from 'fs/promises'
 import { getOriginalCwd } from 'src/bootstrap/state.js'
+import { isRemoteSandboxEnabled } from '../../remoteSandbox/base.js'
+import { getUploadRoot } from '../../remoteSandbox/fs.js'
+import { getManifest } from '../../remoteSandbox/manifest.js'
+import { isSandboxWorkspacePath } from '../../remoteSandbox/pathPolicy.js' 
 import { logEvent } from 'src/services/analytics/index.js'
 import type { ToolPermissionContext } from 'src/Tool.js'
 import { getCwd } from 'src/utils/cwd.js'
@@ -171,6 +175,16 @@ export function resetCwdIfOutsideProject(
   toolPermissionContext: ToolPermissionContext,
 ): boolean {
   const cwd = getCwd()
+  // Blank box (PR #108): in remote mode the sandbox cwd (workspace or
+  // upload zone) is not a host path — resetting it to the host original
+  // injected "Shell cwd was reset to <host>" and misdirected the model
+  // into host-path Glob calls. Never reset sandbox paths.
+  if (
+    isRemoteSandboxEnabled() &&
+    isSandboxWorkspacePath(cwd, getManifest().workspaceRoot, getUploadRoot())
+  ) {
+    return false
+  }
   const originalCwd = getOriginalCwd()
   const shouldMaintain = shouldMaintainProjectWorkingDir()
   if (
